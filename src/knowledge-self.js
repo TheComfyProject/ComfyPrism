@@ -1,4 +1,4 @@
-// ComfyPrism self-knowledge + conversation topics (v1.1-alpha).
+// ComfyPrism self-knowledge + conversation topics (v1.1.1-alpha).
 // Self entries let retrieval answer questions about the app itself; the
 // engine also has dynamic self-answers (live counts, settings) on top.
 // Conversation topics give small talk somewhere to go: films, travel,

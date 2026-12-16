@@ -4,7 +4,7 @@
 // over triples -> template-varied generation with honest confidence.
 const ComfyEngine = (() => {
   'use strict';
-  const APP_VERSION = '1.1-alpha';
+  const APP_VERSION = '1.1.1-alpha';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))

@@ -332,6 +332,7 @@
   if (!Array.isArray(chats)) chats = [];
   let activeId = null;
   let busy = false;
+  let lastDebug = null;
 
   function saveChats() {
     chats = chats.slice(0, 50);
@@ -414,7 +415,9 @@
 
   // ---------- rendering ----------
   function scrollToBottom(smooth = true) {
-    scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    try {
+      scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    } catch (e) { scrollEl.scrollTop = scrollEl.scrollHeight; }
   }
   function nearBottom() {
     return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 160;
@@ -686,10 +689,24 @@
     addUserRow(text);
     scrollToBottom(false);
 
+    let r;
     try {
-      if (typeof engine.setSettings === 'function') engine.setSettings(comfySettings.get());
-    } catch (e) { /* engine does not take settings yet */ }
-    const r = engine.reply(text, { settings: comfySettings.get() });
+      try {
+        if (typeof engine.setSettings === 'function') engine.setSettings(comfySettings.get());
+      } catch (e) { /* engine does not take settings yet */ }
+      r = engine.reply(text, { settings: comfySettings.get() });
+    } catch (e) {
+      // Never leave the composer locked by a reply failure.
+      const msg = { role: 'assistant',
+        text: 'Sorry, something went wrong while answering that. Please try again.',
+        intent: 'error', confidence: 0, topic: null, trace: {}, verifyText: null };
+      chat.messages.push(msg);
+      saveChats();
+      addAssistantRow(msg, { instant: true });
+      busy = false;
+      input.focus();
+      return;
+    }
     lastDebug = {
       query: text,
       intent: r.intent,
@@ -787,8 +804,8 @@
   const settingsBtn = $('settings-btn');
   function openSettings() {
     applySettings();
-    renderDeveloper();
     overlay.classList.add('open');
+    try { renderDeveloper(); } catch (e) { /* developer stats are optional */ }
     $('settings-close').focus();
   }
   function closeSettings() {
