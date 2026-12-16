@@ -2,10 +2,10 @@
 <defs><clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath></defs>
 <rect width="512" height="512" rx="112" fill="#0A0A12"/>
 <g clip-path="url(#tile)">
-<polygon points="342,302 488,330 488,372" fill="#FF5A5A"/><polygon points="342,302 488,372 488,414" fill="#FFD23F"/><polygon points="342,302 488,414 488,456" fill="#3FA7FF"/><polygon points="342,302 488,456 488,498" fill="#8B6FF0"/>
-<line x1="56" y1="232" x2="188" y2="256" stroke="#FFF6E9" stroke-width="26" stroke-linecap="round"/>
+<polygon points="347,288 503,304 503,328" fill="#FF5A5A"/><polygon points="347,288 503,328 503,352" fill="#FFD23F"/><polygon points="347,288 503,352 503,376" fill="#3FA7FF"/><polygon points="347,288 503,376 503,400" fill="#8B6FF0"/>
+<line x1="9" y1="224" x2="183" y2="248" stroke="#FFF6E9" stroke-width="26"/>
 <polygon points="256,96 112,400 400,400" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFF6E9" stroke-width="34" stroke-linejoin="round"/>
-<circle cx="256" cy="96" r="24" fill="#FFB040"/>
+<circle cx="256" cy="96" r="24" fill="#FFB040" stroke="#0A0A12" stroke-width="7"/>
 </g>
 <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#3A3A3A" stroke-width="6"/>
 </svg>
