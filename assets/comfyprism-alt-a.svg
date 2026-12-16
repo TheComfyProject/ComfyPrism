@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>ComfyPrism</title>
+<defs><clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath></defs>
+<rect width="512" height="512" rx="112" fill="#1E3A7A"/>
+<g clip-path="url(#tile)">
+<line x1="330" y1="298" x2="488" y2="322" stroke="#FF5A5A" stroke-width="19" stroke-linecap="round"/><line x1="330" y1="298" x2="488" y2="354" stroke="#FF9F43" stroke-width="19" stroke-linecap="round"/><line x1="330" y1="298" x2="488" y2="386" stroke="#FFD23F" stroke-width="19" stroke-linecap="round"/><line x1="330" y1="298" x2="488" y2="418" stroke="#4CC96F" stroke-width="19" stroke-linecap="round"/><line x1="330" y1="298" x2="488" y2="450" stroke="#3FA7FF" stroke-width="19" stroke-linecap="round"/><line x1="330" y1="298" x2="488" y2="482" stroke="#8B6FF0" stroke-width="19" stroke-linecap="round"/>
+<line x1="64" y1="230" x2="200" y2="254" stroke="#FFF6E9" stroke-opacity="0.35" stroke-width="42" stroke-linecap="round"/>
+<line x1="64" y1="230" x2="200" y2="254" stroke="#FFF6E9" stroke-width="20" stroke-linecap="round"/>
+<polygon points="252,118 138,382 366,382" fill="#2A4C96" fill-opacity="0.55" stroke="#FFF6E9" stroke-width="30" stroke-linejoin="round"/>
+<circle cx="197" cy="253" r="21" fill="#FFB040" stroke="#FFF6E9" stroke-width="6"/>
+</g></svg>

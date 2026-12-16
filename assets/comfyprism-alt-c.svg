@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>ComfyPrism (alt C)</title>
+<path d="M 406.1 382.0 A 196 196 0 1 1 406.1 130.0" fill="none" stroke="#1E3A7A" stroke-width="54" stroke-linecap="round"/>
+<line x1="140" y1="238" x2="206" y2="258" stroke="#1E3A7A" stroke-width="18" stroke-linecap="round"/>
+<polygon points="256,150 168,350 344,350" fill="#1E3A7A" fill-opacity="0.1" stroke="#1E3A7A" stroke-width="24" stroke-linejoin="round"/>
+<circle cx="336" cy="306" r="16" fill="#FF5A5A"/><circle cx="370" cy="332" r="16" fill="#FF9F43"/><circle cx="404" cy="358" r="16" fill="#FFD23F"/><circle cx="438" cy="384" r="16" fill="#4CC96F"/><circle cx="472" cy="410" r="16" fill="#3FA7FF"/>
+<circle cx="206" cy="258" r="18" fill="#FFB040" stroke="#1E3A7A" stroke-width="5"/>
+</svg>

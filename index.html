@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComfyPrism — Offline Cognitive System</title>
+<meta name="description" content="ComfyPrism v1.0-alpha: a conversational system in a single HTML file, fully offline. No real LLM inside — knowledge search, rules, statistics, and visible reasoning.">
+<link rel="icon" type="image/svg+xml" href="assets/comfyprism-favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/comfyprism-logo.svg">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/comfyprism-logo.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/comfyprism-logo.svg">
+<style>
+:root{
+  --bg:#121212; --bg2:#171717; --surface:#1f1f1f; --surface2:#262626;
+  --text:#f5f5f5; --muted:#a8a8a8; --faint:#7c7c7c; --border:#303030;
+  --amber:#e8a020; --radius:18px;
+  --spectrum:linear-gradient(90deg,#ff5a4e,#ff9a3d,#ffd23d,#5fd35f,#3da9fc,#7a5cff);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.spectrum-bar{height:4px;background:var(--spectrum)}
+header{position:sticky;top:0;z-index:10;background:rgba(18,18,18,.88);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.nav{display:flex;align-items:center;gap:14px;padding:12px 0}
+.nav img{width:36px;height:36px;border-radius:9px}
+.nav .brand{font-weight:700;font-size:18px;letter-spacing:.01em}
+.nav .tag{color:var(--muted);font-size:13px}
+.nav nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
+.nav nav a{color:var(--muted);text-decoration:none}
+.nav nav a:hover{color:var(--text)}
+.hero{padding:84px 0 64px;text-align:center;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(640px 320px at 50% 0%,rgba(255,255,255,.07),transparent 70%)}
+.hero>*{position:relative}
+.hero .logo{width:168px;height:168px;border-radius:38px;
+  box-shadow:0 24px 64px rgba(0,0,0,.55),0 0 0 1px var(--border)}
+.hero h1{font-size:clamp(44px,7vw,72px);margin:28px 0 6px;letter-spacing:-.02em;line-height:1.05}
+.hero .tagline{font-size:clamp(19px,3vw,26px);color:var(--text);margin:0 0 6px;font-weight:600}
+.hero .tagline .grad{background:var(--spectrum);-webkit-background-clip:text;
+  background-clip:text;color:transparent}
+.hero p.lede{max-width:680px;margin:14px auto 0;color:var(--muted);font-size:17px}
+.badge{display:inline-block;margin-top:20px;padding:4px 14px;border:1px solid var(--border);
+  border-radius:999px;font-size:13px;color:var(--muted);background:var(--surface)}
+.badge b{color:var(--amber);font-weight:700}
+.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:32px}
+.btn{display:inline-block;padding:14px 30px;border-radius:999px;font-weight:700;
+  font-size:16px;text-decoration:none;transition:transform .15s ease,background .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:#f5f5f5;color:#121212}
+.btn-primary:hover{background:#fff}
+.btn-ghost{border:1px solid var(--border);color:var(--text);background:var(--surface)}
+.btn-ghost:hover{background:var(--surface2)}
+.hero .fine{margin-top:16px;color:var(--faint);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:56px 0 0;text-align:center}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 10px}
+.stat .num{font-size:30px;font-weight:800;letter-spacing:-.01em}
+.stat .lbl{color:var(--muted);font-size:13px;margin-top:2px}
+section{padding:64px 0}
+section.alt{background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+h2{font-size:clamp(28px,4vw,38px);letter-spacing:-.015em;margin:0 0 10px}
+.sub{color:var(--muted);max-width:720px;margin:0 0 36px;font-size:16px}
+.preview{background:var(--surface);border:1px solid var(--border);border-radius:22px;
+  padding:26px;max-width:780px;margin:0 auto;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.preview .bar{display:flex;align-items:center;gap:10px;padding-bottom:16px;
+  border-bottom:1px solid var(--border);margin-bottom:18px}
+.preview .bar img{width:28px;height:28px;border-radius:7px}
+.preview .bar .t{font-weight:700}
+.preview .bar .m{color:var(--muted);font-size:13px}
+.preview .bar .pill{margin-left:auto;font-size:12px;color:var(--muted);
+  border:1px solid var(--border);border-radius:999px;padding:3px 12px}
+.msg{margin:0 0 16px;max-width:88%}
+.msg.user{margin-left:auto;background:var(--surface2);border:1px solid var(--border);
+  border-radius:18px 18px 4px 18px;padding:10px 16px;width:fit-content}
+.msg.bot{display:flex;gap:12px}
+.msg.bot img{width:28px;height:28px;border-radius:7px;flex:none;margin-top:2px}
+.msg.bot p{margin:0}
+.msg code{background:#0d0d0d;border:1px solid var(--border);border-radius:6px;
+  padding:1px 6px;font-size:13px}
+.preview pre{background:#0d0d0d;border:1px solid var(--border);border-radius:12px;
+  padding:14px 16px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:10px 0}
+.caption{text-align:center;color:var(--faint);font-size:13px;margin-top:16px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
+.card .k{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+.card h3{margin:8px 0 8px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:14.5px}
+.card .rule{height:3px;border-radius:2px;background:var(--spectrum);margin-bottom:16px;opacity:.85}
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;justify-content:center}
+.step{flex:1 1 150px;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:20px 16px;text-align:center}
+.step .n{width:30px;height:30px;margin:0 auto 10px;border-radius:50%;
+  border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:14px;background:var(--surface2)}
+.step h3{margin:0 0 6px;font-size:16px}
+.step p{margin:0;color:var(--muted);font-size:13.5px}
+.arrow{align-self:center;padding:0 8px;color:var(--faint);font-size:20px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.steps .card .big{font-size:34px;font-weight:800;color:var(--amber)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.list{margin:0;padding-left:20px;color:var(--muted)}
+.list li{margin:8px 0}
+.list b{color:var(--text)}
+details{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+  padding:16px 20px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:700;font-size:16px}
+details p{color:var(--muted);margin:10px 0 2px;font-size:15px}
+footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted);font-size:14px}
+.foot{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.foot img{width:34px;height:34px;border-radius:8px}
+.foot nav{margin-left:auto;display:flex;gap:20px}
+.foot a{color:var(--muted);text-decoration:none}
+.foot a:hover{color:var(--text)}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}
+  .stats{grid-template-columns:repeat(2,1fr)}.steps{grid-template-columns:1fr}}
+@media(max-width:640px){.grid,.two{grid-template-columns:1fr}
+  .nav nav{display:none}.hero{padding:56px 0 44px}
+  .arrow{transform:rotate(90deg);padding:6px 0}.flow{flex-direction:column}
+  .step{flex:none}.msg{max-width:100%}}
+</style>
+</head>
+<body>
+<div class="spectrum-bar"></div>
+<header>
+  <div class="wrap nav">
+    <img src="assets/comfyprism-logo.svg" alt="ComfyPrism logo" width="36" height="36">
+    <span class="brand">ComfyPrism</span>
+    <span class="tag">Offline Cognitive System</span>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#limits">Limits</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/TheComfyProject/ComfyPrism">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <img class="logo" src="assets/comfyprism-logo.svg" alt="ComfyPrism logo: a prism on a black tile splitting white light into a spectrum" width="168" height="168">
+    <h1>ComfyPrism</h1>
+    <p class="tagline">The <span class="grad">Offline Cognitive System</span></p>
+    <p class="lede">A conversational system that lives in a single HTML file and runs
+      fully offline. No real LLM inside, no trained weights, no server, no account —
+      just structured knowledge, search, statistics, and reasoning you can inspect.</p>
+    <div><span class="badge"><b>v1.0-alpha</b> &nbsp;·&nbsp; single HTML &nbsp;·&nbsp; about 2.40 MB &nbsp;·&nbsp; MIT</span></div>
+    <div class="cta">
+      <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0-alpha/ComfyPrism_v1.0-alpha.html">Download v1.0-alpha</a>
+    </div>
+    <p class="fine">Double-click the downloaded file to run it. Nothing is installed and nothing phones home.</p>
+    <div class="stats">
+      <div class="stat"><div class="num">5,885</div><div class="lbl">knowledge entries</div></div>
+      <div class="stat"><div class="num">33</div><div class="lbl">categories, EN + JA</div></div>
+      <div class="stat"><div class="num">1</div><div class="lbl">HTML file, fully offline</div></div>
+      <div class="stat"><div class="num">0</div><div class="lbl">servers, accounts, tracking</div></div>
+    </div>
+  </div>
+</div>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>It talks. And it shows its work.</h2>
+    <p class="sub">Ask about science, geography, history, everyday things, or code.
+      ComfyPrism answers from the knowledge packed into the file — and says so
+      when it does not know. Turn on Show reasoning and every reply carries its
+      intent classification, search hits with scores, and reasoning steps.</p>
+    <div class="preview" aria-label="Conversation preview">
+      <div class="bar">
+        <img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
+        <span class="t">ComfyPrism</span><span class="m">Offline Cognitive System</span>
+        <span class="pill">Show reasoning</span>
+      </div>
+      <div class="msg user">Who are you, and how do you work?</div>
+      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
+        <p>Inside ComfyPrism is search, statistics, and rules. Knowledge is structured
+        inside the file; I find what matches, follow relations, and compose sentences.
+        Showing the reasoning instead of hiding it is the point.</p></div>
+      <div class="msg user">What is the capital of Australia?</div>
+      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
+        <p>The capital of Australia is Canberra. Australia is a country in Oceania.</p></div>
+      <div class="msg user">how are u</div>
+      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
+        <p>Doing fine. My 5,885 knowledge entries are warmed up. And you?</p></div>
+      <div class="msg user">Write a function that reverses a string</div>
+      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
+        <div><p>Certainly, please try this.</p>
+        <pre>function reverseString(text) {
+  return [...text].reverse().join('');
+}</pre>
+        <p>Split into characters with spread (emoji-safe), reverse, and join.</p></div></div>
+    </div>
+    <p class="caption">Illustrative layout with real replies from the v1.0-alpha engine.
+      Open the app for the actual interface.</p>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Features</h2>
+    <p class="sub">Everything below runs locally in your browser, inside the one file.</p>
+    <div class="grid">
+      <div class="card"><div class="rule"></div><div class="k">Offline</div>
+        <h3>One file, no network</h3>
+        <p>Download it, double-click it, talk to it on a plane. No install, no server,
+        no API key, no external fonts or CDN. The file contains no external URLs.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Honest</div>
+        <h3>Not an LLM, on purpose</h3>
+        <p>No trained weights and no token prediction. Answers are built from knowledge
+        in the file and explicit rules — and when the knowledge is missing, it admits it
+        instead of hallucinating.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Knowledge</div>
+        <h3>5,885 entries, broad and shallow</h3>
+        <p>Science, geography, history, programming, music, food, film, games, animals,
+        sports, everyday life and more, across 33 categories, every entry with an
+        English layer. Japanese questions get Japanese answers.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Transparency</div>
+        <h3>Show reasoning</h3>
+        <p>One toggle reveals the actual trace under each reply: intent, BM25 search
+        hits with scores, knowledge-graph steps, and code-verification results.
+        Nothing is staged.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Conversation</div>
+        <h3>Polite first, slang-aware</h3>
+        <p>Replies start polite and soften as you speak casually. It understands
+        <code>how are u</code>, <code>sup</code>, <code>thx</code>, やっほー, あざす, 草 —
+        and it remembers your name, likes, and what you teach it.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Self-knowledge</div>
+        <h3>It can talk about itself</h3>
+        <p>Ask about its name, logo, mechanism, limits, or privacy. Live values such as
+        the knowledge count and current settings come from real data, not a script.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Backup</div>
+        <h3>.prism export and restore</h3>
+        <p>Settings, chats, learned facts, profile, and imported knowledge packs export
+        to one <code>.prism</code> file with checksum validation. Import restores with a
+        Replace or Merge choice — even after browser data is wiped.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Code</div>
+        <h3>Pattern code, verified</h3>
+        <p>43 JavaScript, Python, and HTML/CSS patterns with your parameters reflected.
+        Pure-function JavaScript is executed in a Worker and honestly reported as
+        verified or mismatched.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Interface</div>
+        <h3>Dark mode and real settings</h3>
+        <p>Neutral charcoal dark theme, sidebar history, streaming replies, suggestion
+        cards, tone and answer-length controls, and a Developer section with knowledge
+        statistics and pack import.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="sub">A prism splits white light into a spectrum. ComfyPrism splits a
+      question into intent, knowledge, and relations, then composes the answer —
+      and lets you watch the split happen.</p>
+    <div class="flow">
+      <div class="step"><div class="n">1</div><h3>Question</h3>
+        <p>Slang is normalized and the text is segmented with a dictionary and character n-grams.</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><div class="n">2</div><h3>Intent</h3>
+        <p>Naive Bayes plus rules classify greeting, fact, why/how, chat, teaching, or code.</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><div class="n">3</div><h3>Search</h3>
+        <p>BM25 retrieval over the embedded knowledge, with a coverage check against false hits.</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><div class="n">4</div><h3>Relations</h3>
+        <p>Knowledge-graph triples are traversed for classification and causal chains.</p></div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step"><div class="n">5</div><h3>Answer</h3>
+        <p>Templates and knowledge sentences are composed with anti-repetition and tone.</p></div>
+    </div>
+    <p class="sub" style="margin-top:36px">The knowledge master copy is structured data
+      embedded in the HTML as chunked, dictionary-encoded JSON. IndexedDB is only a
+      rebuildable cache for imported packs — the file itself is the source of truth,
+      so carrying the file anywhere carries the whole system.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Getting started</h2>
+    <p class="sub">Three steps, none of them an installer.</p>
+    <div class="steps">
+      <div class="card"><div class="big">1</div><h3>Get the file</h3>
+        <p>Download <code>ComfyPrism_v1.0-alpha.html</code> from the release, or open it
+        right here in your browser.</p></div>
+      <div class="card"><div class="big">2</div><h3>Open and ask</h3>
+        <p>Try “Who are you?”, “Explain how photosynthesis works”, or 「富士山の高さは？」.
+        Teach it your name and ask it back later.</p></div>
+      <div class="card"><div class="big">3</div><h3>Back up with .prism</h3>
+        <p>Export from Settings → Data &amp; backup so your chats and learned facts
+        survive clearing browser data or moving machines.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="limits">
+  <div class="wrap">
+    <h2>Honest limits</h2>
+    <p class="sub">This is an alpha, and it is not an LLM. Knowing the edges is part of the design.</p>
+    <div class="two">
+      <div class="card"><h3>What it cannot do</h3>
+        <ul class="list">
+          <li><b>Outside its knowledge, it cannot answer</b> — and it never connects to the internet, so current information is out of reach.</li>
+          <li><b>Complex paraphrase</b>, long-document reading, and free multi-step reasoning are weak points.</li>
+          <li><b>Code generation is pattern-based</b> (43 patterns), not free program synthesis.</li>
+          <li><b>Saved data lives in the browser.</b> Without a .prism backup, clearing browser data loses it.</li>
+        </ul></div>
+      <div class="card"><h3>What to watch for</h3>
+        <ul class="list">
+          <li>Health entries are <b>general knowledge only</b>, never medical advice.</li>
+          <li>Classical literature dates are approximate; animal diets are simplified; film and game entries omit plot summaries.</li>
+          <li>Present-tense descriptions inside entries can go stale.</li>
+          <li>The .prism checksum detects corruption; it is not a tamper-proof signature.</li>
+        </ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <p class="sub">The questions everyone asks a file that talks.</p>
+    <details><summary>Is this an LLM?</summary>
+      <p>No. There are no trained weights and no token prediction. ComfyPrism searches
+      structured knowledge packed into the file, classifies intent with Naive Bayes
+      plus rules, reasons over a knowledge graph, and composes replies from templates.
+      It is weaker than an LLM at fluency and paraphrase, and stronger at showing
+      exactly where an answer came from.</p></details>
+    <details><summary>Does it really work offline?</summary>
+      <p>Yes. The single HTML file contains the interface, the engine, and all 5,885
+      knowledge entries. It makes no external requests and references no external
+      fonts, scripts, or stylesheets.</p></details>
+    <details><summary>Where does my data go?</summary>
+      <p>Nowhere. Chats, settings, learned facts, and your profile are stored only in
+      your browser. Export a .prism file from Settings → Data &amp; backup if you want
+      a copy you control.</p></details>
+    <details><summary>Can it learn new things?</summary>
+      <p>Yes, in two ways. Teach it facts in chat (“remember that my favorite color is
+      blue”), or import a JSONL knowledge pack from Settings → Developer. Both are
+      included in .prism backups.</p></details>
+    <details><summary>Which languages does it speak?</summary>
+      <p>The interface is English-first. Conversation and knowledge work in English
+      and Japanese, including casual slang in both.</p></details>
+    <details><summary>Why “Prism”?</summary>
+      <p>A prism decomposes white light into a spectrum. ComfyPrism decomposes a
+      question into intent, knowledge, and relations — and the Show reasoning toggle
+      lets you see that decomposition. The amber dot on the logo is the shared
+      TheComfyProject marker.</p></details>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap" style="text-align:center">
+    <img src="assets/comfyprism-logo.svg" alt="ComfyPrism logo" width="96" height="96" style="border-radius:22px">
+    <h2 style="margin-top:20px">One file. No cloud. Visible reasoning.</h2>
+    <p class="sub" style="margin-left:auto;margin-right:auto">ComfyPrism v1.0-alpha is part of
+      TheComfyProject, a family of single-file offline tools.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0-alpha/ComfyPrism_v1.0-alpha.html">Download v1.0-alpha</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <img src="assets/comfyprism-logo.svg" alt="" width="34" height="34">
+    <span><b style="color:var(--text)">ComfyPrism</b> — Offline Cognitive System · v1.0-alpha<br>
+    © 2026 TheComfyProject · MIT License</span>
+    <nav>
+      <a href="ComfyPrism.html">Try in browser</a>
+      <a href="https://github.com/TheComfyProject/ComfyPrism">GitHub</a>
+      <a href="https://github.com/TheComfyProject/ComfyPrism/releases">Releases</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
