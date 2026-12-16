@@ -2,7 +2,7 @@
 
 ![ComfyPrism logo](assets/comfyprism-logo.svg)
 
-**ComfyPrism v1.1-alpha** is a conversational system that runs entirely
+**ComfyPrism v1.1.1-alpha** is a conversational system that runs entirely
 inside a single HTML file, fully offline. There is no real LLM inside and
 no trained model weights. Instead, it combines structured knowledge packed
 into the file, BM25 search, statistical intent classification
@@ -16,7 +16,7 @@ answer. That decomposition is visible through the **Show reasoning**
 toggle. When the knowledge is not there, it says so instead of guessing.
 
 - **Try it in the browser:** https://thecomfyproject.github.io/ComfyPrism/
-- **Download:** https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1-alpha/ComfyPrism_v1.1-alpha.html
+- **Download:** https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1.1-alpha/ComfyPrism_v1.1.1-alpha.html
 - **Repository:** https://github.com/TheComfyProject/ComfyPrism
 
 The product surface is English-first. Ask in Japanese and it answers in
@@ -26,7 +26,7 @@ Japanese.
 
 ## Quick start
 
-1. Download `ComfyPrism_v1.1-alpha.html` (about 6.11 MB), or open
+1. Download `ComfyPrism_v1.1.1-alpha.html` (about 6.11 MB), or open
    `ComfyPrism.html` from this repository.
 2. Double-click it. That is the whole install: no server, no account,
    no API key, no network.
@@ -181,7 +181,12 @@ single HTML is about 6.11 MB, fully offline.
 
 ## Version history
 
-### v1.1-alpha
+### v1.1.1-alpha
+
+Hotfix for v1.1-alpha: a missing variable declaration made the send
+handler throw after computing each reply, so answers never rendered
+and Settings would not open. Fixed, with a guard so a reply failure
+can never lock the composer again, plus a regression test.
 
 Knowledge grew from 5,885 to 14,965 entries across 33 categories, all
 with an English layer. Answer lookup and startup were reworked with

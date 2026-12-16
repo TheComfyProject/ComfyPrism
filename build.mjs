@@ -1,4 +1,4 @@
-// Build ComfyPrism_v1.1-alpha.html: single file, knowledge embedded as chunked,
+// Build ComfyPrism_v1.1.1-alpha.html: single file, knowledge embedded as chunked,
 // dictionary-encoded JSON blocks (no Base64). Prints measured sizes.
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -104,7 +104,7 @@ let html = template
   .replace('__UI__', () => ui);
 
 const out = process.env.COMFYPRISM_OUT || (existsSync(join(here, '..', 'your_files'))
-  ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')
+  ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')
   : join(here, 'ComfyPrism.html'));
 writeFileSync(out, html);
 measures.htmlBytes = bytes(html);

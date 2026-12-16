@@ -1,14 +1,22 @@
-# ComfyPrism v1.1-alpha
+# ComfyPrism v1.1.1-alpha
 
 ComfyPrism, the Offline Cognitive System, grows up: a conversational
 system that runs entirely inside one HTML file, fully offline, with no
 real LLM and no trained weights inside.
 
-Download `ComfyPrism_v1.1-alpha.html` (about 6.11 MB) and double-click
+Download `ComfyPrism_v1.1.1-alpha.html` (about 6.11 MB) and double-click
 it. No install, no server, no account, no network. Or try it in the
 browser from the project page.
 
-## What's new in v1.1-alpha
+## What's new in v1.1.1-alpha
+
+- **Hotfix: replies work again.** v1.1-alpha shipped with a missing
+  variable declaration in the UI script: the reply was computed, then
+  the send handler threw before rendering it, leaving the composer
+  locked and Settings unopenable. v1.1.1-alpha declares the variable,
+  adds a guard so a reply failure can never lock the composer again,
+  opens Settings even if the developer stats fail to render, and adds
+  a regression test. Everything below from v1.1-alpha is included.
 
 - **Knowledge: 5,885 to 14,965 entries** across 33 categories, every
   entry with an English layer. The expansion covers geography and
@@ -91,8 +99,8 @@ backup if you want them to survive clearing browser data.
 
 ## Verification
 
-547 headless tests pass, covering conversation behavior in both
+548 headless tests pass, covering conversation behavior in both
 languages, slang normalization, tone adaptation, self-knowledge, profile
 memory, `.prism` export/import round-trips and rejection of broken
 files, embedded-knowledge decoding, logo geometry, favicon validity,
-and the fixed app shell. The single HTML is 6,110,209 bytes.
+and the fixed app shell. The single HTML is 6,110,842 bytes.

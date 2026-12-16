@@ -251,12 +251,15 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 
 // --- embedded knowledge decode (built HTML) ---
 {
-  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html'));
+  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html') : join(here, 'ComfyPrism.html'));
   if (existsSync(htmlPath)) {
     const html = readFileSync(htmlPath, 'utf8');
     const blocks = [...html.matchAll(/<script type="application\/vnd\.comfyprism\+json" data-knowledge-chunk="\d+">([\s\S]*?)<\/script>/g)]
       .map(m => m[1]);
     check('embedded-chunks', blocks.length >= 2, `chunks=${blocks.length}`);
+    // regression (v1.1.1): lastDebug must be declared, or send() throws in
+    // strict mode after computing the reply and the composer locks up
+    check('ui-lastdebug-declared', /let lastDebug = null;/.test(html));
     const data = JSON.parse(blocks.join(''));
     check('embedded-count', data.entries.length === KnowledgeData.entries.length,
       `embedded=${data.entries.length} source=${KnowledgeData.entries.length}`);
@@ -292,7 +295,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
       [...html.matchAll(/<link[^>]*href="([^"]*)"/g)].every(m => m[1].startsWith('data:')),
       'external resource tag found');
   } else {
-    check('embedded-html-exists', false, 'ComfyPrism_v1.1-alpha.html not built yet');
+    check('embedded-html-exists', false, 'ComfyPrism_v1.1.1-alpha.html not built yet');
   }
 }
 
@@ -406,7 +409,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 
 // --- v0.3 UI static checks + conversation reset ---
 {
-  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html'));
+  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html') : join(here, 'ComfyPrism.html'));
   const html = readFileSync(htmlPath, 'utf8');
   // developer-facing surface removed
   for (const gone of ['中身の正直な話', 'ヘルプと設計の話', '知識パック取り込み',
@@ -537,7 +540,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     dbg.trace.entities.length >= 1, JSON.stringify(dbg.trace.entities));
 
   // UI: cards without house, dark mode, settings, developer section
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   const cardQs = [...html.matchAll(/q: '([^']+)'/g)].map(m => m[1]);
   check('v04-cards-no-house', cardQs.length === 4 &&
     !cardQs.some(q => /house|ハウス/i.test(q)), JSON.stringify(cardQs));
@@ -647,7 +650,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 
 // --- rename to ComfyPrism: branding, logo, storage migration ---
 {
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   for (const present of ['<title>ComfyPrism</title>', 'Message ComfyPrism…',
       'Offline Cognitive System', "I'm ComfyPrism",
       'rel="icon"', 'rel="apple-touch-icon"',
@@ -814,14 +817,14 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const selfJa = [
     ['自己紹介して', 'ComfyPrism'], ['あなたは誰？', 'ComfyPrism'],
     ['名前の由来は？', 'プリズム'], ['ロゴの意味は？', '琥珀'],
-    ['作ったのは誰？', 'TheComfyProject'], ['何歳？', 'v1.1-alpha'],
+    ['作ったのは誰？', 'TheComfyProject'], ['何歳？', 'v1.1.1-alpha'],
     ['ChatGPTと何が違うの？', 'LLM'], ['どうやって動いてるの？', 'BM25'],
     ['何ができるの？', '比較'], ['できないことは？', '知らない'],
     ['プライバシーは大丈夫？', 'ブラウザ'], ['オフラインなの？', 'オフライン'],
     ['感情はある？', '感情'], ['疲れる？', '疲れ'],
     ['好きなものは？', '好み'], ['どこに住んでるの？', '場所'],
     ['何語を話せる？', '英語'], ['知識いくつ持ってる？', '件'],
-    ['今の設定は？', '口調'], ['バージョンは？', '1.1-alpha'],
+    ['今の設定は？', '口調'], ['バージョンは？', '1.1.1-alpha'],
     ['コードは書ける？', 'パターン'], ['目的は何？', '目的'],
   ];
   for (const [q, inc] of selfJa) {
@@ -832,14 +835,14 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const selfEn = [
     ['who are you', 'ComfyPrism'], ['introduce yourself', 'ComfyPrism'],
     ['why are you called ComfyPrism?', 'prism'], ['what does your logo mean?', 'amber'],
-    ['who made you?', 'TheComfyProject'], ['how old are you?', '1.1-alpha'],
+    ['who made you?', 'TheComfyProject'], ['how old are you?', '1.1.1-alpha'],
     ['are you an LLM?', 'LLM'], ['how do you work?', 'BM25'],
     ['what can you do?', 'compare'], ["what can't you do?", 'knowledge'],
     ['what about privacy?', 'browser'], ['are you offline?', 'offline'],
     ['do you have feelings?', 'feelings'], ['do you get tired?', 'tired'],
     ['what do you like?', 'preferences'], ['where do you live?', 'home'],
     ['how many knowledge entries do you have?', 'entries'],
-    ['what version are you?', '1.1-alpha'], ['can you write code?', 'patterns'],
+    ['what version are you?', '1.1.1-alpha'], ['can you write code?', 'patterns'],
   ];
   for (const [q, inc] of selfEn) {
     const r = eSelf.reply(q);
@@ -984,7 +987,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     JSON.stringify(backupReplyEn.action));
 
   // built HTML: favicon set, shell fixed, backup UI, tone setting
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   const pngLinks = [...html.matchAll(/<link rel="(?:shortcut )?icon" type="image\/png"[^>]*href="data:image\/png;base64,([^"]+)"/g)];
   check('v05-favicon-png-links', pngLinks.length >= 2, `png favicon links=${pngLinks.length}`);
   for (const [i, m] of pngLinks.entries()) {
@@ -1022,7 +1025,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     'shell scroll design missing');
   for (const present of ['Data &amp; backup', 'Export .prism', 'Import .prism',
       'backup-replace-btn', 'backup-merge-btn', 'data-setting="tone"',
-      'ComfyPrismBackup', 'comfyprism.profile.v1', 'v1.1-alpha', 'Offline Cognitive System']) {
+      'ComfyPrismBackup', 'comfyprism.profile.v1', 'v1.1.1-alpha', 'Offline Cognitive System']) {
     check('v05-ui-present:' + present, html.includes(present), 'missing from built HTML');
   }
   check('v10alpha-no-old-version', !html.includes('v0.5') && !html.includes('0.5.0'),
