@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """ComfyPrism logo set: hand-drawn SVG + PIL-rendered PNGs (same geometry).
 
-Official logo (chosen by Tsuchiya, formerly alt B): black rounded tile, thin
-cream prism outline, white beam in, continuous spectrum wedge out, amber dot
-at the prism apex. A subtle dark outline keeps the tile edge visible on dark
+Official logo (chosen by Tsuchiya, formerly alt B; geometry rebalanced
+2026-12-16): black rounded tile, prism centred on x=256, white beam in from
+the left frame, continuous spectrum wedge out to the right frame, amber dot
+seated at the prism apex with a dark separation ring. A subtle dark outline keeps the tile edge visible on dark
 backgrounds. Small sizes use a simplified variant (thicker strokes, larger
 prism, fewer spectrum stripes). Alt A: deep-cobalt tile, discrete spectrum
 bands, amber entry dot. Alt C: open-C arc around a prism with spectrum dots.
@@ -62,16 +63,16 @@ def alt_a_svg(tile=COBALT, prism_fill=COBALT_LIGHT, mono=None):
 '''
 
 # ---------- official logo B geometry ----------
-B_PRISM = [(256, 132), (156, 368), (356, 368)]
-B_BEAM = ((64, 238), (206, 258))
-B_EXIT = (322, 292)
-# simplified small-size geometry: larger prism, thicker strokes
+B_PRISM = [(256, 132), (146, 388), (366, 388)]
+B_BEAM = ((9, 236), (201, 260))
+B_EXIT = (321, 284)
+# simplified small-size geometry: larger prism, thicker strokes, same balance
 B_PRISM_S = [(256, 96), (112, 400), (400, 400)]
-B_BEAM_S = ((56, 232), (188, 256))
-B_EXIT_S = (342, 302)
+B_BEAM_S = ((9, 224), (183, 248))
+B_EXIT_S = (347, 288)
 TILE_EDGE = '#3A3A3A'
 
-def wedge_svg(origin=B_EXIT, x_end=488, y0=352, step=30, colors=SPECTRUM):
+def wedge_svg(origin=B_EXIT, x_end=503, y0=300, step=16, colors=SPECTRUM):
     return ''.join(
         f'<polygon points="{origin[0]},{origin[1]} {x_end},{y0+i*step} '
         f'{x_end},{y0+(i+1)*step}" fill="{c}"/>'
@@ -82,20 +83,20 @@ def primary_b_svg(simple=False, ui=False, mono=None):
     display (sidebar/avatar), same geometry with legible stroke weights."""
     if simple:
         pts, beam, exit_pt = B_PRISM_S, B_BEAM_S, B_EXIT_S
-        wedge = wedge_svg(exit_pt, 488, 330, 42, SPECTRUM[::2] + [SPECTRUM[-1]])
+        wedge = wedge_svg(exit_pt, 503, 304, 24, SPECTRUM[::2] + [SPECTRUM[-1]])
         beam_w, glow_w, prism_w, dot_r = 26, 0, 34, 24
     elif ui:
         pts, beam, exit_pt = B_PRISM, B_BEAM, B_EXIT
         wedge = wedge_svg()
-        beam_w, glow_w, prism_w, dot_r = 17, 34, 22, 17
+        beam_w, glow_w, prism_w, dot_r = 17, 0, 22, 17
     else:
         pts, beam, exit_pt = B_PRISM, B_BEAM, B_EXIT
         wedge = wedge_svg()
-        beam_w, glow_w, prism_w, dot_r = 10, 26, 14, 13
+        beam_w, glow_w, prism_w, dot_r = 12, 0, 14, 13
     if mono:
         beam_c = prism_c = dot_c = mono
-        wedge = wedge_svg(exit_pt, 488, 352 if not simple else 330,
-                          30 if not simple else 42, [mono] * (6 if not simple else 4))
+        wedge = wedge_svg(exit_pt, 503, 300 if not simple else 304,
+                          16 if not simple else 24, [mono] * (6 if not simple else 4))
         fill, fill_op = mono, 0.10
     else:
         beam_c = prism_c = CREAM; dot_c = AMBER
@@ -108,22 +109,22 @@ def primary_b_svg(simple=False, ui=False, mono=None):
 <rect width="512" height="512" rx="112" fill="{BLACK}"/>
 <g clip-path="url(#tile)">
 {wedge}
-{glow}<line x1="{beam[0][0]}" y1="{beam[0][1]}" x2="{beam[1][0]}" y2="{beam[1][1]}" stroke="{beam_c}" stroke-width="{beam_w}" stroke-linecap="round"/>
+{glow}<line x1="{beam[0][0]}" y1="{beam[0][1]}" x2="{beam[1][0]}" y2="{beam[1][1]}" stroke="{beam_c}" stroke-width="{beam_w}"/>
 {prism_svg(prism_c, prism_w, fill, fill_op, pts)}
-<circle cx="{pts[0][0]}" cy="{pts[0][1]}" r="{dot_r}" fill="{dot_c}"/>
+<circle cx="{pts[0][0]}" cy="{pts[0][1]}" r="{dot_r}" fill="{dot_c}" stroke="{BLACK}" stroke-width="7"/>
 </g>
 <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="{TILE_EDGE}" stroke-width="6"/>
 </svg>
 '''
 
-def mark_svg(prism_c=INK, beam_c=INK):
+def mark_svg(prism_c=INK, beam_c=INK, ring='#FFFFFF'):
     """Transparent mark in the official B geometry (for light backgrounds;
     pass CREAM for dark backgrounds)."""
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><title>ComfyPrism</title>
-{wedge_svg(B_EXIT, 488)}
+{wedge_svg(B_EXIT, 503)}
 <line x1="{B_BEAM[0][0]}" y1="{B_BEAM[0][1]}" x2="{B_BEAM[1][0]}" y2="{B_BEAM[1][1]}" stroke="{beam_c}" stroke-width="14" stroke-linecap="round"/>
 {prism_svg(prism_c, 18, prism_c, 0.06, B_PRISM)}
-<circle cx="256" cy="132" r="15" fill="{AMBER}"/>
+<circle cx="256" cy="132" r="15" fill="{AMBER}" stroke="{ring}" stroke-width="7"/>
 </svg>
 '''
 
@@ -210,19 +211,19 @@ def draw_alt_a(size, tile=COBALT, prism_fill=COBALT_LIGHT, mono=None, simple=Fal
     img.alpha_composite(layer)
     return img.resize((size, size), Image.LANCZOS)
 
-def draw_mark(size, prism_c=INK):
+def draw_mark(size, prism_c=INK, ring='#FFFFFF'):
     S = size * SS; s = S / 512
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img, 'RGBA')
     for i, c in enumerate(SPECTRUM):
-        d.polygon(scaled([B_EXIT, (488, 352+i*30), (488, 382+i*30)], s), fill=hx(c))
+        d.polygon(scaled([B_EXIT, (503, 300+i*16), (503, 316+i*16)], s), fill=hx(c))
     line(d, (B_BEAM[0][0]*s, B_BEAM[0][1]*s), (B_BEAM[1][0]*s, B_BEAM[1][1]*s),
          hx(prism_c), int(14*s))
     d.polygon(scaled(B_PRISM, s), fill=hx(prism_c, 15))
     for a, b in zip(B_PRISM, B_PRISM[1:] + B_PRISM[:1]):
         line(d, (a[0]*s, a[1]*s), (b[0]*s, b[1]*s), hx(prism_c), int(18*s))
-    r = 15*s
-    d.ellipse([256*s-r, 132*s-r, 256*s+r, 132*s+r], fill=hx(AMBER))
+    for rr, col in ((18.5*s, hx(ring)), (15*s, hx(AMBER))):
+        d.ellipse([256*s-rr, 132*s-rr, 256*s+rr, 132*s+rr], fill=col)
     return img.resize((size, size), Image.LANCZOS)
 
 def draw_primary_b(size, simple=False, mono=None):
@@ -238,7 +239,7 @@ def draw_primary_b(size, simple=False, mono=None):
         pts, beam, exit_pt = B_PRISM_S, B_BEAM_S, B_EXIT_S
         colors = [mono] * 4 if mono else SPECTRUM[::2] + [SPECTRUM[-1]]
         for i, c in enumerate(colors):
-            ld.polygon(scaled([exit_pt, (488, 330+i*42), (488, 372+i*42)], s), fill=hx(c))
+            ld.polygon(scaled([exit_pt, (503, 304+i*24), (503, 328+i*24)], s), fill=hx(c))
         line(ld, (beam[0][0]*s, beam[0][1]*s), (beam[1][0]*s, beam[1][1]*s),
              hx(beam_c), int(26*s))
         beam_w, prism_w, dot_r = 26, 34, 24
@@ -246,18 +247,16 @@ def draw_primary_b(size, simple=False, mono=None):
         pts, beam, exit_pt = B_PRISM, B_BEAM, B_EXIT
         colors = [mono] * 6 if mono else SPECTRUM
         for i, c in enumerate(colors):
-            ld.polygon(scaled([exit_pt, (488, 352+i*30), (488, 382+i*30)], s), fill=hx(c))
+            ld.polygon(scaled([exit_pt, (503, 300+i*16), (503, 316+i*16)], s), fill=hx(c))
         line(ld, (beam[0][0]*s, beam[0][1]*s), (beam[1][0]*s, beam[1][1]*s),
-             hx(beam_c, 76), int(26*s))
-        line(ld, (beam[0][0]*s, beam[0][1]*s), (beam[1][0]*s, beam[1][1]*s),
-             hx(beam_c), int(10*s))
+             hx(beam_c), int(12*s))
         prism_w, dot_r = 14, 13
     ld.polygon(scaled(pts, s), fill=hx(mono, 26) if mono else (255, 255, 255, 20))
     for a, b in zip(pts, pts[1:] + pts[:1]):
         line(ld, (a[0]*s, a[1]*s), (b[0]*s, b[1]*s), hx(prism_c), int(prism_w*s))
-    r = dot_r * s
-    ld.ellipse([pts[0][0]*s-r, pts[0][1]*s-r, pts[0][0]*s+r, pts[0][1]*s+r],
-               fill=hx(dot_c))
+    for rr, col in (((dot_r+3.5)*s, hx(BLACK)), (dot_r*s, hx(dot_c))):
+        ld.ellipse([pts[0][0]*s-rr, pts[0][1]*s-rr, pts[0][0]*s+rr, pts[0][1]*s+rr],
+                   fill=col)
     mask = Image.new('L', (S, S), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, S-1, S-1], radius=112*s, fill=255)
     la = layer.getchannel('A')
@@ -327,7 +326,7 @@ write('comfyprism-logo-ui.svg', primary_b_svg(ui=True))
 write('comfyprism-favicon.svg', primary_b_svg(simple=True))
 write('comfyprism-logo-dark.svg', primary_b_svg())
 write('comfyprism-mark.svg', mark_svg())
-write('comfyprism-mark-light.svg', mark_svg(prism_c=CREAM, beam_c=CREAM))
+write('comfyprism-mark-light.svg', mark_svg(prism_c=CREAM, beam_c=CREAM, ring=BLACK))
 write('comfyprism-logo-mono.svg', primary_b_svg(mono='#FFFFFF'))
 write('comfyprism-mark-mono.svg', mark_svg(prism_c='#111111', beam_c='#111111'))
 write('comfyprism-alt-a.svg', alt_a_svg())
@@ -345,7 +344,7 @@ save(draw_primary_b(32, simple=True), 'comfyprism-logo-32.png')
 save(draw_primary_b(16, simple=True), 'comfyprism-logo-16.png')
 save(draw_primary_b(512), 'comfyprism-logo-dark-512.png')
 save(draw_mark(512), 'comfyprism-mark-512.png')
-save(draw_mark(512, prism_c=CREAM), 'comfyprism-mark-light-512.png')
+save(draw_mark(512, prism_c=CREAM, ring=BLACK), 'comfyprism-mark-light-512.png')
 save(draw_primary_b(512, mono='#FFFFFF'), 'comfyprism-logo-mono-512.png')
 save(draw_alt_a(512), 'comfyprism-alt-a-512.png')
 save(draw_alt_c(512), 'comfyprism-alt-c-512.png')
@@ -369,7 +368,7 @@ fs = ImageFont.truetype(FONT_JP_R, 23)
 d.text((70, 48), 'ComfyPrism ロゴ確定版', font=ft, fill=hx(INK)[:3])
 d.text((70, 118), 'Bを正式ロゴとしてアプリに組み込み済み。A・Cは代替案として保存。', font=fb, fill=hx('#6B7290')[:3])
 cards = [
-    ('B 正式ロゴ', '黒タイル＋細いプリズム\n連続スペクトルの楔＋頂点の琥珀の点', draw_primary_b(420)),
+    ('B 正式ロゴ', '黒タイル＋中心に置いたプリズム\n枠まで届く光とスペクトル＋頂点の琥珀の点', draw_primary_b(420)),
     ('A 代替', '深コバルトタイル＋クリーム\n離散スペクトル帯＋琥珀の光点', draw_alt_a(420)),
     ('C 代替', '開いたC＋プリズム\nスペクトルのドット列', draw_alt_c(420)),
 ]
