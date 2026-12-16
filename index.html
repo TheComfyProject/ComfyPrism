@@ -6,9 +6,9 @@
 <title>ComfyPrism — Offline Cognitive System</title>
 <meta name="description" content="ComfyPrism v1.0-alpha: a conversational system in a single HTML file, fully offline. No real LLM inside — knowledge search, rules, statistics, and visible reasoning.">
 <link rel="icon" type="image/svg+xml" href="assets/comfyprism-favicon.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/comfyprism-logo.svg">
-<link rel="icon" type="image/png" sizes="16x16" href="assets/comfyprism-logo.svg">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/comfyprism-logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/comfyprism-logo-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/comfyprism-logo-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <style>
 :root{
   --bg:#121212; --bg2:#171717; --surface:#1f1f1f; --surface2:#262626;
@@ -64,25 +64,9 @@ section{padding:64px 0}
 section.alt{background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
 h2{font-size:clamp(28px,4vw,38px);letter-spacing:-.015em;margin:0 0 10px}
 .sub{color:var(--muted);max-width:720px;margin:0 0 36px;font-size:16px}
-.preview{background:var(--surface);border:1px solid var(--border);border-radius:22px;
-  padding:26px;max-width:780px;margin:0 auto;box-shadow:0 20px 50px rgba(0,0,0,.4)}
-.preview .bar{display:flex;align-items:center;gap:10px;padding-bottom:16px;
-  border-bottom:1px solid var(--border);margin-bottom:18px}
-.preview .bar img{width:28px;height:28px;border-radius:7px}
-.preview .bar .t{font-weight:700}
-.preview .bar .m{color:var(--muted);font-size:13px}
-.preview .bar .pill{margin-left:auto;font-size:12px;color:var(--muted);
-  border:1px solid var(--border);border-radius:999px;padding:3px 12px}
-.msg{margin:0 0 16px;max-width:88%}
-.msg.user{margin-left:auto;background:var(--surface2);border:1px solid var(--border);
-  border-radius:18px 18px 4px 18px;padding:10px 16px;width:fit-content}
-.msg.bot{display:flex;gap:12px}
-.msg.bot img{width:28px;height:28px;border-radius:7px;flex:none;margin-top:2px}
-.msg.bot p{margin:0}
-.msg code{background:#0d0d0d;border:1px solid var(--border);border-radius:6px;
-  padding:1px 6px;font-size:13px}
-.preview pre{background:#0d0d0d;border:1px solid var(--border);border-radius:12px;
-  padding:14px 16px;overflow-x:auto;font-size:13.5px;line-height:1.55;margin:10px 0}
+.shot{margin:0 auto;max-width:960px}
+.shot img{display:block;width:100%;height:auto;border:1px solid var(--border);
+  border-radius:22px;box-shadow:0 20px 50px rgba(0,0,0,.4);background:var(--surface)}
 .caption{text-align:center;color:var(--faint);font-size:13px;margin-top:16px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
@@ -120,7 +104,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
 @media(max-width:640px){.grid,.two{grid-template-columns:1fr}
   .nav nav{display:none}.hero{padding:56px 0 44px}
   .arrow{transform:rotate(90deg);padding:6px 0}.flow{flex-direction:column}
-  .step{flex:none}.msg{max-width:100%}}
+  .step{flex:none}}
 </style>
 </head>
 <body>
@@ -171,33 +155,11 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       ComfyPrism answers from the knowledge packed into the file — and says so
       when it does not know. Turn on Show reasoning and every reply carries its
       intent classification, search hits with scores, and reasoning steps.</p>
-    <div class="preview" aria-label="Conversation preview">
-      <div class="bar">
-        <img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
-        <span class="t">ComfyPrism</span><span class="m">Offline Cognitive System</span>
-        <span class="pill">Show reasoning</span>
-      </div>
-      <div class="msg user">Who are you, and how do you work?</div>
-      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
-        <p>Inside ComfyPrism is search, statistics, and rules. Knowledge is structured
-        inside the file; I find what matches, follow relations, and compose sentences.
-        Showing the reasoning instead of hiding it is the point.</p></div>
-      <div class="msg user">What is the capital of Australia?</div>
-      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
-        <p>The capital of Australia is Canberra. Australia is a country in Oceania.</p></div>
-      <div class="msg user">how are u</div>
-      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
-        <p>Doing fine. My 5,885 knowledge entries are warmed up. And you?</p></div>
-      <div class="msg user">Write a function that reverses a string</div>
-      <div class="msg bot"><img src="assets/comfyprism-logo.svg" alt="" width="28" height="28">
-        <div><p>Certainly, please try this.</p>
-        <pre>function reverseString(text) {
-  return [...text].reverse().join('');
-}</pre>
-        <p>Split into characters with spread (emoji-safe), reverse, and join.</p></div></div>
-    </div>
-    <p class="caption">Illustrative layout with real replies from the v1.0-alpha engine.
-      Open the app for the actual interface.</p>
+    <figure class="shot">
+      <img src="docs/screenshots/comfyprism.png" alt="Screenshot of the ComfyPrism v1.0-alpha interface">
+      <figcaption class="caption">ComfyPrism v1.0-alpha, running in the browser.
+        Open the app to try it yourself.</figcaption>
+    </figure>
   </div>
 </section>
 

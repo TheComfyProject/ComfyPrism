@@ -15,12 +15,14 @@ a question into intent, knowledge, and relations before composing an
 answer. That decomposition is visible through the **Show reasoning**
 toggle. When the knowledge is not there, it says so instead of guessing.
 
-- **Try it in the browser:** https://thecomfyproject.github.io/ComfyPrism/ComfyPrism.html
+- **Try it in the browser:** https://thecomfyproject.github.io/ComfyPrism/
 - **Download:** https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0-alpha/ComfyPrism_v1.0-alpha.html
 - **Repository:** https://github.com/TheComfyProject/ComfyPrism
 
 The product surface is English-first. Ask in Japanese and it answers in
 Japanese.
+
+![ComfyPrism](docs/screenshots/comfyprism.png)
 
 ## Quick start
 
