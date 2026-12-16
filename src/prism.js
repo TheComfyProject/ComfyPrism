@@ -9,7 +9,7 @@ const ComfyPrismBackup = (() => {
   'use strict';
   const FORMAT = 'comfyprism-backup';
   const SCHEMA = 1;
-  const APP_VERSION = '1.0-alpha';
+  const APP_VERSION = '1.1-alpha';
 
   // cyrb53: small synchronous hash, enough to detect a corrupted/truncated
   // file before it touches existing data (not a security mechanism).

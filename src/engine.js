@@ -4,7 +4,7 @@
 // over triples -> template-varied generation with honest confidence.
 const ComfyEngine = (() => {
   'use strict';
-  const APP_VERSION = '1.0-alpha';
+  const APP_VERSION = '1.1-alpha';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -20,6 +20,77 @@ const ComfyEngine = (() => {
   // Whole-word match for ASCII terms in spaced text. Never substring.
   const wordBoundaryRe = (term) =>
     new RegExp('(^|[^a-z0-9])' + escapeRe(term) + '([^a-z0-9]|$)');
+  // "Everest" should match "Mount Everest", "Fuji" -> "Mount Fuji", etc.
+  const nameVariants = (raw) => {
+    const out = [raw];
+    const stripped = String(raw).replace(/^(Mount|Lake|River|the)\s+/i, '');
+    if (stripped !== raw && stripped.length >= 3) out.push(stripped);
+    return out;
+  };
+  // Index format version: bump when index construction semantics change,
+  // so a cached index from an older build is never restored.
+  const INDEX_VERSION = 1;
+  // Fingerprint of everything the index is built from (entry text fields,
+  // triples, categories, English layer, plus caller-supplied extras such as
+  // the raw learned-facts storage string). Used to key the disposable
+  // IndexedDB index cache: any change misses the cache and rebuilds.
+  function indexFingerprint(lists, extras) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57, count = 0;
+    const feed = (raw) => {
+      const str = raw == null ? '' : String(raw);
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ 0x1f, 2654435761);
+      h2 = Math.imul(h2 ^ 0x1f, 1597334677);
+    };
+    for (const list of lists || []) {
+      for (const e of list || []) {
+        if (!e) continue;
+        count++;
+        feed(e.title); feed(e.body); feed(e.category);
+        for (const k of e.keywords || []) feed(k);
+        for (const tr of e.triples || []) { feed(tr[0]); feed(tr[1]); feed(tr[2]); }
+        if (e.en) {
+          feed(e.en.t); feed(e.en.b);
+          for (const a of e.en.a || []) feed(a);
+          if (e.en.f) for (const [k, v] of Object.entries(e.en.f)) { feed(k); feed(v); }
+        }
+      }
+    }
+    for (const x of extras || []) feed(x);
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    const hex = (h2 >>> 0).toString(16).padStart(8, '0') +
+      (h1 >>> 0).toString(16).padStart(8, '0');
+    return 'idx' + INDEX_VERSION + ':' + count + ':' + hex;
+  }
+  function sanitizePackEntry(e, idOverride, fallbackId) {
+    return { id: idOverride || e.id || fallbackId, title: String(e.title),
+      keywords: Array.isArray(e.keywords) ? e.keywords.map(String) : [],
+      body: String(e.body),
+      triples: Array.isArray(e.triples)
+        ? e.triples.filter(t => Array.isArray(t) && t.length === 3) : [],
+      category: e.category ? String(e.category) : '追加パック',
+      attrs: (e.attrs && typeof e.attrs === 'object') ? e.attrs : {},
+      en: (e.en && typeof e.en === 'object') ? {
+        t: e.en.t ? String(e.en.t) : null,
+        b: e.en.b ? String(e.en.b) : null,
+        a: Array.isArray(e.en.a) ? e.en.a.map(String) : [],
+        f: (e.en.f && typeof e.en.f === 'object') ? e.en.f : undefined,
+      } : undefined };
+  }
+  function sanitizePackEntries(packs) {
+    const out = [];
+    for (const pack of Array.isArray(packs) ? packs : [])
+      for (const e of (pack && pack.entries) || []) {
+        if (!e || !e.title || !e.body) continue;
+        out.push(sanitizePackEntry(e, null, 'pack-' + out.length));
+      }
+    return out;
+  }
   const EN_STOP = new Set(['the','a','an','is','are','was','were','be','been','am',
     'what','where','who','whom','when','why','how','which','whose','do','does','did',
     'can','could','will','would','should','you','your','yours','i','me','my','mine',
@@ -42,19 +113,47 @@ const ComfyEngine = (() => {
     'って','とは','について','教えて','ください','何','なに','なん','どう','なぜ','なんで','いつ','どこ','だれ','誰',
     'これ','それ','あれ','この','その','あの','こと','もの','ため','から','まで','より','ほど','くらい','ある','いる','する','なる','できる']);
 
-  function ngrams(text) {
-    // Keep spaces so English stays word-tokenized ("house music" must not
-    // collapse into "housemusic"); Japanese runs are unaffected.
+  // Keep spaces so English stays word-tokenized ("house music" must not
+  // collapse into "housemusic"); Japanese runs are unaffected.
+  // Manual run scan instead of regex match + per-run test: identical output,
+  // measurably cheaper when indexing every entry at startup. `emit` receives
+  // each gram; ngrams() collects them, countNgrams() folds them into a tf map
+  // without building the intermediate array.
+  function scanNgrams(text, emit) {
     const t = normSpaced(text).replace(/[、。？?！!・「」『』（）()]/g, '');
-    const out = [];
-    const runs = t.match(/[a-z0-9]+|[^\x00-\x7f\s]+/g) || [];
-    for (const run of runs) {
-      if (/^[a-z0-9]+$/.test(run)) { out.push(run); continue; }
-      for (let n = 2; n <= 3; n++)
-        for (let i = 0; i + n <= run.length; i++) out.push(run.slice(i, i + n));
-      if (run.length === 1) out.push(run);
+    const L = t.length;
+    let i = 0;
+    while (i < L) {
+      const c = t.charCodeAt(i);
+      const ascii = (c >= 97 && c <= 122) || (c >= 48 && c <= 57);
+      if (!ascii && c < 128) { i++; continue; }
+      let j = i + 1;
+      if (ascii) {
+        while (j < L) {
+          const d = t.charCodeAt(j);
+          if (!((d >= 97 && d <= 122) || (d >= 48 && d <= 57))) break;
+          j++;
+        }
+        emit(t.slice(i, j));
+      } else {
+        while (j < L && t.charCodeAt(j) >= 128) j++;
+        const run = t.slice(i, j);
+        if (run.length === 1) emit(run);
+        else {
+          for (let k = 0; k + 2 <= run.length; k++) emit(run.slice(k, k + 2));
+          for (let k = 0; k + 3 <= run.length; k++) emit(run.slice(k, k + 3));
+        }
+      }
+      i = j;
     }
+  }
+  function ngrams(text) {
+    const out = [];
+    scanNgrams(text, g => out.push(g));
     return out;
+  }
+  function countNgrams(text, tf, w) {
+    scanNgrams(text, g => tf.set(g, (tf.get(g) || 0) + w));
   }
 
   // ---------- Naive Bayes intent classifier (char n-gram features) ----------
@@ -170,7 +269,7 @@ const ComfyEngine = (() => {
     const storage = opts.storage || null;
     const baseEntries = (opts.entries || []).slice();
     let entries = baseEntries.slice();
-    let packEntries = [];
+    let packEntries = sanitizePackEntries(opts.packs);
     let learned = [];
     let profile = {};
     if (storage) {
@@ -180,55 +279,421 @@ const ComfyEngine = (() => {
     if (storage) {
       try { learned = JSON.parse(storage.get('comfyprism.learned') || storage.get('comfymind.learned') || '[]'); } catch (e) { learned = []; }
     }
-    entries = baseEntries.concat(learned);
+    entries = baseEntries.concat(learned, packEntries);
 
     // ---- index ----
-    let postings, docLen, avgLen, dictJp, dictAscii, byTitle;
+    // Candidate indexes: a query only ever tests dictionary terms / names
+    // that could possibly match it, instead of scanning the whole dictionary
+    // (13k terms) and every entry title/keyword (32k names) per question.
+    // ASCII terms are keyed by their first word token (a whole-word match
+    // implies that token appears in the query); non-ASCII terms by their
+    // first two characters (a substring match implies that bigram appears).
+    // Candidates are then checked with the exact original predicates and
+    // processed in the original order, so results are unchanged.
+    let postings, compactPostings, docNorm, byTitle, exactByName, byCategory;
+    let dictAsciiByToken, dictJpByBigram, nameAsciiByToken, nameJpByBigram, dictTermCount = 0;
+    let parentOf, causeFwd, causeBack, capitalTriples, elementBySymbol, entryByEnCapital;
+    let indexGeneration = 0;
+    const descRe = (d) => d.re || (d.re = wordBoundaryRe(d.spaced || d.term));
     function rebuild() {
-      postings = new Map(); docLen = []; byTitle = new Map();
+      indexGeneration++;
+      postings = new Map(); compactPostings = null; byTitle = new Map(); exactByName = new Map();
+      byCategory = new Map();
+      dictAsciiByToken = new Map(); dictJpByBigram = new Map();
+      nameAsciiByToken = new Map(); nameJpByBigram = new Map();
+      parentOf = new Map(); causeFwd = new Map(); causeBack = new Map();
+      capitalTriples = []; elementBySymbol = new Map(); entryByEnCapital = new Map();
+      const docLen = [];
       const dict = new Set();
-      const addDict = (raw) => {
-        const term = normSpaced(raw);
-        if (!term) return;
+      let nameOrder = 0;
+      // Titles/keywords/aliases repeat a lot across entries (32,801 short
+      // fields, 13,778 unique), so cache their analysis and n-grams for
+      // the duration of this rebuild.
+      const analyzeCache = new Map();
+      const analyze = (raw) => {
+        let a = analyzeCache.get(raw);
+        if (!a) {
+          const spaced = normSpaced(raw);
+          a = { spaced, needle: spaced.replace(/ /g, ''), ascii: isAsciiTerm(spaced) };
+          analyzeCache.set(raw, a);
+        }
+        return a;
+      };
+      const gramsCache = new Map();
+      const countShort = (text, tf, w) => {
+        let grams = gramsCache.get(text);
+        if (!grams) { grams = ngrams(text); gramsCache.set(text, grams); }
+        for (const g of grams) tf.set(g, (tf.get(g) || 0) + w);
+      };
+      const pushIndex = (map, key, value) => {
+        const list = map.get(key);
+        if (list) list.push(value); else map.set(key, [value]);
+      };
+      const addDict = (a) => {
+        if (!a.spaced) return;
         // Short ASCII terms (element symbols like "he", "i", "k") never go
         // into the dictionary: substring/word matching them is what turned
         // "hello" into helium. They stay reachable via exact-token search.
-        if (isAsciiTerm(term) && term.replace(/ /g, '').length < 3) return;
-        if (!isAsciiTerm(term) && norm(term).length < 2) return;
-        dict.add(term);
+        if (a.ascii && a.needle.length < 3) return;
+        if (!a.ascii && a.needle.length < 2) return;
+        dict.add(a.spaced);
+      };
+      // Name descriptors drive both the search title/keyword boost and
+      // findEntities. Regexes compile lazily on first candidate check, so
+      // startup does not pay for thousands of patterns nobody queries.
+      const addName = (a, i, kind) => {
+        if (!a.spaced) return;
+        if (kind === 'name' && !exactByName.has(a.needle))
+          exactByName.set(a.needle, entries[i]);
+        if (a.ascii && a.needle.length < 3) return;
+        const hitLen = a.ascii ? a.spaced.length
+          : (a.needle.length >= 2 ? a.needle.length : 1);
+        if (kind === 'keyword' && hitLen < 3) return;
+        const d = { i, kind, order: nameOrder++, spaced: a.spaced,
+          needle: a.needle, ascii: a.ascii, hitLen,
+          entLen: a.ascii ? a.spaced.length : a.needle.length, re: null };
+        if (a.ascii) pushIndex(nameAsciiByToken, a.spaced.match(/[a-z0-9]+/)[0], d);
+        else pushIndex(nameJpByBigram,
+          a.needle.length >= 2 ? a.needle.slice(0, 2) : a.needle, d);
       };
       entries.forEach((e, i) => {
-        byTitle.set(norm(e.title), e);
-        if (e.en && e.en.t) byTitle.set(norm(e.en.t), e);
+        const titleA = analyze(e.title);
+        byTitle.set(titleA.needle, e);
         const tf = new Map();
-        const addTerms = (text, w) => {
-          for (const t of ngrams(text)) tf.set(t, (tf.get(t) || 0) + w);
-        };
-        addTerms(e.title, 4);
-        for (const k of e.keywords || []) { addTerms(k, 3); addDict(k); }
-        addDict(e.title);
-        addTerms(e.body, 1);
+        countShort(e.title, tf, 4);
+        for (const k of e.keywords || []) {
+          countShort(k, tf, 3);
+          const ka = analyze(k);
+          addDict(ka);
+          addName(ka, i, 'keyword');
+        }
+        addDict(titleA);
+        addName(titleA, i, 'name');
+        countNgrams(e.body, tf, 1);
         if (e.en) {
-          if (e.en.t) { addTerms(e.en.t, 4); addDict(e.en.t); }
-          for (const a of e.en.a || []) { addTerms(a, 3); addDict(a); }
-          if (e.en.b) addTerms(e.en.b, 1);
-          if (e.en.f) for (const v of Object.values(e.en.f)) addTerms(String(v), 2);
+          if (e.en.t) {
+            const enA = analyze(e.en.t);
+            byTitle.set(enA.needle, e);
+            countShort(e.en.t, tf, 4);
+            addDict(enA);
+            for (const v of nameVariants(e.en.t)) addName(analyze(v), i, 'name');
+          }
+          for (const a of e.en.a || []) {
+            countShort(a, tf, 3);
+            const aa = analyze(a);
+            addDict(aa);
+            addName(aa, i, 'name');
+          }
+          if (e.en.b) countNgrams(e.en.b, tf, 1);
+          if (e.en.f) {
+            for (const v of Object.values(e.en.f)) countShort(String(v), tf, 2);
+            if (e.en.f.capital) {
+              const key = norm(e.en.f.capital);
+              if (!entryByEnCapital.has(key)) entryByEnCapital.set(key, e);
+            }
+          }
+        }
+        pushIndex(byCategory, e.category, i);
+        for (const tr of e.triples || []) {
+          const [subj, pred, obj] = tr;
+          if ((pred === 'is-a' || pred === 'part-of') && !parentOf.has(subj))
+            parentOf.set(subj, obj);
+          if (pred === 'cause') {
+            if (!causeFwd.has(subj)) causeFwd.set(subj, obj);
+            if (!causeBack.has(obj)) causeBack.set(obj, subj);
+          }
+          if (pred === '元素記号' && !elementBySymbol.has(obj))
+            elementBySymbol.set(obj, e);
+          if (pred === '首都' || pred === '県庁所在地' || pred === '州都')
+            capitalTriples.push({ s: subj, p: pred, o: obj, normO: norm(obj), e });
         }
         let len = 0;
         for (const [t, c] of tf) {
           len += c;
-          if (!postings.has(t)) postings.set(t, new Map());
-          postings.get(t).set(i, c);
+          // Flat [doc, tf, doc, tf, ...] posting lists: cheaper to build
+          // and scan than a Map per term.
+          let post = postings.get(t);
+          if (!post) { post = []; postings.set(t, post); }
+          post.push(i, c);
         }
         docLen.push(len);
       });
-      avgLen = docLen.reduce((a, b) => a + b, 0) / Math.max(1, docLen.length);
-      const terms = [...dict].sort((a, b) => b.length - a.length);
-      dictJp = terms.filter(t => !isAsciiTerm(t));
-      dictAscii = terms.filter(isAsciiTerm)
-        .map(term => ({ term, re: wordBoundaryRe(term) }));
+      const avgLen = docLen.reduce((a, b) => a + b, 0) / Math.max(1, docLen.length);
+      const k1 = 1.2, b = 0.75;
+      docNorm = docLen.map(len => k1 * (1 - b + b * len / avgLen));
+      const terms = [...dict].sort((a, b2) => b2.length - a.length);
+      dictTermCount = terms.length;
+      compactifyPostings();
+      let asciiOrder = 0, jpOrder = 0;
+      for (const term of terms) {
+        if (isAsciiTerm(term)) {
+          const d = { term, order: asciiOrder++, re: null, grams: null };
+          pushIndex(dictAsciiByToken, term.match(/[a-z0-9]+/)[0], d);
+        } else {
+          const needle = term.replace(/ /g, '');
+          const d = { term, needle, order: jpOrder++, grams: null };
+          pushIndex(dictJpByBigram, needle.slice(0, 2), d);
+        }
+      }
     }
-    rebuild();
+    // Convert the Map-of-arrays postings built during rebuild into the
+    // compact typed-array form and drop the Map. The Map form is fastest
+    // to build, but at 15k entries it holds well over 100MB of small
+    // arrays; the compact form is a few MB and searches just as fast.
+    // Each (doc, tf) pair packs into one Uint32 (doc << 8 | tf) when it
+    // fits; tf is a weighted gram count and stays far below 256.
+    function compactifyPostings() {
+      if (!postings) return;
+      let packed = entries.length < 16777216;
+      if (packed) {
+        for (const post of postings.values()) {
+          for (let i = 1; i < post.length; i += 2)
+            if (post[i] > 255) { packed = false; break; }
+          if (!packed) break;
+        }
+      }
+      const termIndex = new Map();
+      const offsets = new Int32Array(postings.size + 1);
+      let total = 0, id = 0;
+      for (const [term, post] of postings) {
+        termIndex.set(term, id);
+        total += packed ? post.length / 2 : post.length;
+        offsets[++id] = total;
+      }
+      const data = packed ? new Uint32Array(total) : new Int32Array(total);
+      id = 0;
+      for (const post of postings.values()) {
+        let pos = offsets[id++];
+        if (packed) {
+          for (let i = 0; i < post.length; i += 2)
+            data[pos++] = (post[i] << 8) | post[i + 1];
+        } else {
+          for (let i = 0; i < post.length; i++) data[pos++] = post[i];
+        }
+      }
+      compactPostings = { termIndex, offsets, data, packed };
+      postings = null;
+    }
+    // Serialize the built index in a compact form (joined strings + typed
+    // arrays, entry references as indices) so the UI can cache it in
+    // IndexedDB and skip the rebuild on the next launch. A naive object
+    // graph of the index is ~8.5MB and structured-cloning it costs almost
+    // as much as rebuilding; typed arrays and single joined strings clone
+    // as plain memory copies. The knowledge itself always comes from the
+    // HTML; this cache is disposable and fingerprint-checked by the caller.
+    const encodeStrings = (arr) => ({
+      text: arr.join(''),
+      lens: Int32Array.from(arr, (x) => x.length),
+    });
+    const decodeStrings = (enc) => {
+      const out = new Array(enc.lens.length);
+      let pos = 0;
+      for (let i = 0; i < enc.lens.length; i++) {
+        out[i] = enc.text.slice(pos, pos + enc.lens[i]);
+        pos += enc.lens[i];
+      }
+      return out;
+    };
+    // Candidate map (key -> descriptors) as keys + offsets + descriptor
+    // strings + flat numeric fields.
+    const encodeCand = (map, getString, getNums) => {
+      const keys = [], strings = [], nums = [], offsets = [0];
+      for (const [key, list] of map) {
+        keys.push(key);
+        for (const d of list) { strings.push(getString(d)); nums.push(...getNums(d)); }
+        offsets.push(strings.length);
+      }
+      return { keys: encodeStrings(keys), offsets: Int32Array.from(offsets),
+        strings: encodeStrings(strings), nums: Int32Array.from(nums) };
+    };
+    const decodeCand = (enc, stride, makeDesc) => {
+      const keys = decodeStrings(enc.keys);
+      const strings = decodeStrings(enc.strings);
+      const map = new Map();
+      for (let k = 0; k < keys.length; k++) {
+        const list = [];
+        for (let i = enc.offsets[k]; i < enc.offsets[k + 1]; i++)
+          list.push(makeDesc(strings[i], enc.nums, i * stride));
+        map.set(keys[k], list);
+      }
+      return map;
+    };
+    const encodeEntryMap = (map, entryIndex) => {
+      const keys = [], idx = [];
+      for (const [k, e] of map) { keys.push(k); idx.push(entryIndex.get(e)); }
+      return { keys: encodeStrings(keys), idx: Int32Array.from(idx) };
+    };
+    const decodeEntryMap = (enc) => {
+      const keys = decodeStrings(enc.keys);
+      const map = new Map();
+      for (let i = 0; i < keys.length; i++) map.set(keys[i], entries[enc.idx[i]]);
+      return map;
+    };
+    const encodeStringMap = (map) => ({
+      keys: encodeStrings([...map.keys()]),
+      vals: encodeStrings([...map.values()]),
+    });
+    const decodeStringMap = (enc) => {
+      const keys = decodeStrings(enc.keys), vals = decodeStrings(enc.vals);
+      const map = new Map();
+      for (let i = 0; i < keys.length; i++) map.set(keys[i], vals[i]);
+      return map;
+    };
+    function exportIndex() {
+      const entryIndex = new Map(entries.map((e, i) => [e, i]));
+      let postingsEnc;
+      if (compactPostings) {
+        postingsEnc = {
+          terms: encodeStrings([...compactPostings.termIndex.keys()]),
+          offsets: compactPostings.offsets.slice(),
+          data: compactPostings.data.slice(),
+          packed: compactPostings.packed,
+        };
+      } else {
+        // Pack each (doc, tf) pair into one Uint32 (doc << 8 | tf) when
+        // it fits; tf is a weighted gram count and stays far below 256
+        // in practice. Falls back to flat Int32 pairs if it ever does not.
+        const terms = [], offsets = [0], data = [];
+        let packed = entries.length < 16777216;
+        for (const [term, post] of postings) {
+          terms.push(term);
+          if (packed) {
+            for (let i = 0; i < post.length; i += 2) {
+              if (post[i + 1] > 255) { packed = false; break; }
+              data.push((post[i] << 8) | post[i + 1]);
+            }
+            if (!packed) { data.length = 0; offsets.length = 1; }
+          }
+          if (!packed) {
+            // rebuild offsets/data unpacked from scratch
+            terms.length = 0; offsets.length = 1; data.length = 0;
+            for (const [t2, post2] of postings) {
+              terms.push(t2);
+              for (const n of post2) data.push(n);
+              offsets.push(data.length);
+            }
+            break;
+          }
+          offsets.push(data.length);
+        }
+        postingsEnc = { terms: encodeStrings(terms),
+          offsets: Int32Array.from(offsets),
+          data: packed ? Uint32Array.from(data) : Int32Array.from(data),
+          packed };
+      }
+      const nameNums = (d) => [d.i, d.kind === 'keyword' ? 1 : 0, d.order,
+        d.ascii ? 1 : 0, d.hitLen, d.entLen];
+      const catKeys = [], catOffsets = [0], catIdx = [];
+      for (const [cat, list] of byCategory) {
+        catKeys.push(cat);
+        for (const i of list) catIdx.push(i);
+        catOffsets.push(catIdx.length);
+      }
+      return {
+        v: INDEX_VERSION,
+        dictTermCount,
+        docNorm: Float64Array.from(docNorm),
+        postings: postingsEnc,
+        dictAscii: encodeCand(dictAsciiByToken, d => d.term, d => [d.order]),
+        dictJp: encodeCand(dictJpByBigram, d => d.term, d => [d.order]),
+        nameAscii: encodeCand(nameAsciiByToken, d => d.spaced, nameNums),
+        nameJp: encodeCand(nameJpByBigram, d => d.spaced, nameNums),
+        byTitle: encodeEntryMap(byTitle, entryIndex),
+        exactByName: encodeEntryMap(exactByName, entryIndex),
+        byCategory: { keys: encodeStrings(catKeys),
+          offsets: Int32Array.from(catOffsets), idx: Int32Array.from(catIdx) },
+        parentOf: encodeStringMap(parentOf),
+        causeFwd: encodeStringMap(causeFwd),
+        causeBack: encodeStringMap(causeBack),
+        capitalTriples: capitalTriples.map(c => ({ s: c.s, p: c.p, o: c.o,
+          normO: c.normO, i: entryIndex.get(c.e) })),
+        elementBySymbol: encodeEntryMap(elementBySymbol, entryIndex),
+        entryByEnCapital: encodeEntryMap(entryByEnCapital, entryIndex),
+      };
+    }
+    function restoreIndex(data) {
+      try {
+        if (!data || data.v !== INDEX_VERSION) return false;
+        if (!ArrayBuffer.isView(data.docNorm) ||
+            data.docNorm.length !== entries.length) return false;
+        if (!data.postings || !ArrayBuffer.isView(data.postings.data) ||
+            !data.postings.terms || typeof data.postings.terms.text !== 'string')
+          return false;
+        const terms = decodeStrings(data.postings.terms);
+        const termIndex = new Map();
+        for (let i = 0; i < terms.length; i++) termIndex.set(terms[i], i);
+        postings = null;
+        compactPostings = { termIndex, offsets: data.postings.offsets,
+          data: data.postings.data, packed: !!data.postings.packed };
+        docNorm = data.docNorm;
+        dictAsciiByToken = decodeCand(data.dictAscii, 1,
+          (term, nums, o) => ({ term, order: nums[o] }));
+        dictJpByBigram = decodeCand(data.dictJp, 1,
+          (term, nums, o) => ({ term, needle: term.replace(/ /g, ''), order: nums[o] }));
+        const makeName = (spaced, nums, o) => ({ i: nums[o],
+          kind: nums[o + 1] ? 'keyword' : 'name', order: nums[o + 2],
+          spaced, needle: spaced.replace(/ /g, ''), ascii: !!nums[o + 3],
+          hitLen: nums[o + 4], entLen: nums[o + 5] });
+        nameAsciiByToken = decodeCand(data.nameAscii, 6, makeName);
+        nameJpByBigram = decodeCand(data.nameJp, 6, makeName);
+        byTitle = decodeEntryMap(data.byTitle);
+        exactByName = decodeEntryMap(data.exactByName);
+        {
+          const cats = decodeStrings(data.byCategory.keys);
+          byCategory = new Map();
+          for (let k = 0; k < cats.length; k++)
+            byCategory.set(cats[k],
+              [...data.byCategory.idx.slice(data.byCategory.offsets[k],
+                data.byCategory.offsets[k + 1])]);
+        }
+        parentOf = decodeStringMap(data.parentOf);
+        causeFwd = decodeStringMap(data.causeFwd);
+        causeBack = decodeStringMap(data.causeBack);
+        capitalTriples = data.capitalTriples.map(c => ({ s: c.s, p: c.p,
+          o: c.o, normO: c.normO, e: entries[c.i] }));
+        elementBySymbol = decodeEntryMap(data.elementBySymbol);
+        entryByEnCapital = decodeEntryMap(data.entryByEnCapital);
+        dictTermCount = data.dictTermCount || 0;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+    if (!(opts.prebuiltIndex && restoreIndex(opts.prebuiltIndex))) rebuild();
+
+    // Descriptors that could match this query, via the candidate indexes.
+    function asciiCandidates(map, tSpaced, out) {
+      const tokens = tSpaced.match(/[a-z0-9]+/g) || [];
+      for (const token of new Set(tokens)) {
+        const list = map.get(token);
+        if (list) for (const d of list) out.add(d);
+      }
+      return out;
+    }
+    function jpCandidates(map, t, out, singleChar) {
+      const seen = new Set();
+      for (let i = 0; i < t.length; i++) {
+        if (singleChar && !seen.has(t[i])) {
+          seen.add(t[i]);
+          const list = map.get(t[i]);
+          if (list) for (const d of list) out.add(d);
+        }
+        if (i + 2 <= t.length) {
+          const key = t.slice(i, i + 2);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const list = map.get(key);
+          if (list) for (const d of list) out.add(d);
+        }
+      }
+      return out;
+    }
+    function nameCandidates(t, tSpaced) {
+      const out = new Set();
+      asciiCandidates(nameAsciiByToken, tSpaced, out);
+      jpCandidates(nameJpByBigram, t, out, true);
+      return out;
+    }
 
     function tokenize(text) {
       const t = norm(text);
@@ -236,16 +701,22 @@ const ComfyEngine = (() => {
       const terms = new Map();
       const bump = (term, w) => terms.set(term, (terms.get(term) || 0) + w);
       // ASCII dictionary terms: whole-word match only (word boundaries).
-      for (const { term, re } of dictAscii) {
-        if (re.test(tSpaced)) {
-          bump(term, 3);
-          for (const g of ngrams(term)) if (!EN_STOP.has(g)) bump(g, 1);
+      const asciiCands = [...asciiCandidates(dictAsciiByToken, tSpaced, new Set())]
+        .sort((a, b) => a.order - b.order);
+      for (const d of asciiCands) {
+        if (descRe(d).test(tSpaced)) {
+          bump(d.term, 3);
+          if (!d.grams) d.grams = ngrams(d.term).filter(g => !EN_STOP.has(g));
+          for (const g of d.grams) bump(g, 1);
         }
       }
-      // Japanese dictionary longest-match (greedy, longest terms first)
+      // Japanese dictionary longest-match (greedy, longest terms first;
+      // candidate order preserves the original dictionary order exactly)
+      const jpCands = [...jpCandidates(dictJpByBigram, t, new Set(), false)]
+        .sort((a, b) => a.order - b.order);
       const consumed = new Array(t.length).fill(false);
-      for (const term of dictJp) {
-        const needle = norm(term);
+      for (const d of jpCands) {
+        const needle = d.needle;
         let idx = t.indexOf(needle);
         while (idx >= 0) {
           let free = true;
@@ -253,7 +724,8 @@ const ComfyEngine = (() => {
           if (free) {
             for (let i = idx; i < idx + needle.length; i++) consumed[i] = true;
             bump(needle, 3);
-            for (const g of ngrams(term)) bump(g, 1);
+            if (!d.grams) d.grams = ngrams(d.term);
+            for (const g of d.grams) bump(g, 1);
           }
           idx = t.indexOf(needle, idx + 1);
         }
@@ -266,46 +738,54 @@ const ComfyEngine = (() => {
     function search(text, limit) {
       const q = tokenize(text);
       const scores = new Map();
-      const N = entries.length, k1 = 1.2, b = 0.75;
+      const N = entries.length, k1 = 1.2;
       for (const [term, qw] of q) {
-        const post = postings.get(term);
-        if (!post) continue;
-        const df = post.size;
+        let post, start, end;
+        if (compactPostings) {
+          const id = compactPostings.termIndex.get(term);
+          if (id === undefined) continue;
+          post = compactPostings.data;
+          start = compactPostings.offsets[id];
+          end = compactPostings.offsets[id + 1];
+        } else {
+          post = postings.get(term);
+          if (!post) continue;
+          start = 0; end = post.length;
+        }
+        const packed = compactPostings && compactPostings.packed;
+        const df = packed ? (end - start) : (end - start) / 2;
         const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
-        for (const [doc, tf] of post) {
-          const denom = tf + k1 * (1 - b + b * docLen[doc] / avgLen);
+        for (let p = start; p < end; p += packed ? 1 : 2) {
+          const doc = packed ? post[p] >>> 8 : post[p];
+          const tf = packed ? post[p] & 255 : post[p + 1];
+          const denom = tf + docNorm[doc];
           scores.set(doc, (scores.get(doc) || 0) + qw * idf * tf * (k1 + 1) / denom);
         }
       }
-      // exact title / keyword containment boost.
-      // ASCII names match on word boundaries only, never as substrings.
+      // Exact title / keyword containment boost. ASCII names match on word
+      // boundaries only, never as substrings. Only candidate names are
+      // tested; per entry the earliest matching name wins, as before, and
+      // boosts are applied in entry order so score ties break identically.
       const t = norm(text);
       const tSpaced = normSpaced(text);
-      const nameHit = (raw) => {
-        const spaced = normSpaced(raw);
-        if (!spaced) return 0;
-        if (isAsciiTerm(spaced)) {
-          if (spaced.replace(/ /g, '').length < 3) return 0;
-          return wordBoundaryRe(spaced).test(tSpaced) ? spaced.length : 0;
-        }
-        const n = norm(raw);
-        if (n.length >= 2) return t.includes(n) ? n.length : 0;
-        return singleTitleAt(t, n) >= 0 ? 1 : 0;
-      };
-      entries.forEach((e, i) => {
-        let hit = nameHit(e.title);
-        if (!hit && e.en) {
-          for (const v of nameVariants(e.en.t || '')) { hit = nameHit(v); if (hit) break; }
-          if (!hit) for (const a of e.en.a || []) { hit = nameHit(a); if (hit) break; }
-        }
-        if (hit) {
-          scores.set(i, (scores.get(i) || 0) + 12 + hit);
-          return;
-        }
-        for (const k of e.keywords || []) {
-          if (nameHit(k) >= 3) { scores.set(i, (scores.get(i) || 0) + 4); break; }
-        }
-      });
+      const titleHit = new Map(); // entry index -> {order, hit}
+      const keywordHit = new Set();
+      for (const d of nameCandidates(t, tSpaced)) {
+        const matched = d.ascii ? descRe(d).test(tSpaced)
+          : d.needle.length >= 2 ? t.includes(d.needle)
+          : singleTitleAt(t, d.needle) >= 0;
+        if (!matched) continue;
+        if (d.kind === 'keyword') { keywordHit.add(d.i); continue; }
+        const prev = titleHit.get(d.i);
+        if (!prev || d.order < prev.order) titleHit.set(d.i, { order: d.order, hit: d.hitLen });
+      }
+      const boosted = [...new Set([...titleHit.keys(), ...keywordHit])]
+        .sort((a, b) => a - b);
+      for (const i of boosted) {
+        const th = titleHit.get(i);
+        if (th) scores.set(i, (scores.get(i) || 0) + 12 + th.hit);
+        else scores.set(i, (scores.get(i) || 0) + 4);
+      }
       return [...scores.entries()]
         .map(([i, score]) => ({ entry: entries[i], score }))
         .sort((a, b2) => b2.score - a.score)
@@ -326,31 +806,27 @@ const ComfyEngine = (() => {
     function findEntities(text) {
       const t = norm(text);
       const tSpaced = normSpaced(text);
+      const bestByEntry = new Map();
+      for (const d of nameCandidates(t, tSpaced)) {
+        if (d.kind !== 'name') continue;
+        let idx = -1;
+        if (d.ascii) {
+          const m = descRe(d).exec(tSpaced);
+          if (m) idx = m.index + m[1].length;
+        } else {
+          idx = d.needle.length >= 2 ? t.indexOf(d.needle) : singleTitleAt(t, d.needle);
+        }
+        if (idx < 0) continue;
+        const prev = bestByEntry.get(d.i);
+        if (!prev || d.entLen > prev.len ||
+            (d.entLen === prev.len && d.order < prev.order))
+          bestByEntry.set(d.i, { e: entries[d.i], i: d.i, idx, len: d.entLen, order: d.order });
+      }
+      // Entry order first, then stable longest-first, as the full scan did.
+      const cands = [...bestByEntry.values()].sort((a, b) => a.i - b.i);
+      cands.sort((a, b) => b.len - a.len);
       const found = [];
       const used = []; // spans in the spaced text (JP spans approximated by index)
-      const cands = [];
-      for (const e of entries) {
-        const names = [e.title];
-        if (e.en) { if (e.en.t) names.push(...nameVariants(e.en.t)); for (const a of e.en.a || []) names.push(a); }
-        let best = null;
-        for (const raw of names) {
-          const spaced = normSpaced(raw);
-          if (!spaced) continue;
-          let idx = -1, len = spaced.length;
-          if (isAsciiTerm(spaced)) {
-            if (spaced.replace(/ /g, '').length < 3) continue;
-            const m = wordBoundaryRe(spaced).exec(tSpaced);
-            if (m) idx = m.index + m[1].length;
-          } else {
-            const n = norm(raw);
-            len = n.length;
-            idx = n.length >= 2 ? t.indexOf(n) : singleTitleAt(t, n);
-          }
-          if (idx >= 0 && (!best || len > best.len)) best = { e, idx, len };
-        }
-        if (best) cands.push(best);
-      }
-      cands.sort((a, b) => b.len - a.len);
       for (const c of cands) {
         if (used.some(([s, en]) => c.idx < en && c.idx + c.len > s)) continue;
         used.push([c.idx, c.idx + c.len]);
@@ -364,27 +840,18 @@ const ComfyEngine = (() => {
       return isAsciiTerm(normSpaced(title)) ? title : null;
     };
     const enChain = (titles) => titles.map(enName).filter(Boolean);
-    // "Everest" should match "Mount Everest", "Fuji" -> "Mount Fuji", etc.
-    const nameVariants = (raw) => {
-      const out = [raw];
-      const stripped = String(raw).replace(/^(Mount|Lake|River|the)\s+/i, '');
-      if (stripped !== raw && stripped.length >= 3) out.push(stripped);
-      return out;
-    };
 
     // ---- knowledge graph ----
-    function triplesAll() {
-      const out = [];
-      for (const e of entries) for (const tr of e.triples || []) out.push(tr);
-      return out;
-    }
+    // First-match graph edges are indexed in rebuild() (parentOf / causeFwd /
+    // causeBack); walking a chain is a map lookup per step instead of
+    // rescanning every triple in the knowledge base per step.
     function ancestors(title) {
       const chain = [title]; const seen = new Set([title]);
       let cur = title;
       for (let depth = 0; depth < 6; depth++) {
-        const tr = triplesAll().find(([s, p]) => s === cur && (p === 'is-a' || p === 'part-of'));
-        if (!tr || seen.has(tr[2])) break;
-        chain.push(tr[2]); seen.add(tr[2]); cur = tr[2];
+        const next = parentOf.get(cur);
+        if (next === undefined || seen.has(next)) break;
+        chain.push(next); seen.add(next); cur = next;
       }
       return chain;
     }
@@ -392,12 +859,8 @@ const ComfyEngine = (() => {
       const chain = []; const seen = new Set([title]);
       let cur = title;
       for (let depth = 0; depth < 5; depth++) {
-        const tr = direction === 'back'
-          ? triplesAll().find(([s, p, o]) => p === 'cause' && o === cur)
-          : triplesAll().find(([s, p]) => p === 'cause' && s === cur);
-        if (!tr) break;
-        const next = direction === 'back' ? tr[0] : tr[2];
-        if (seen.has(next)) break;
+        const next = direction === 'back' ? causeBack.get(cur) : causeFwd.get(cur);
+        if (next === undefined || seen.has(next)) break;
         chain.push(next); seen.add(next); cur = next;
       }
       return chain;
@@ -407,6 +870,7 @@ const ComfyEngine = (() => {
     const state = { lastEntry: null, lastEntities: [], turn: 0, saidIds: new Set(),
       userName: profile.name || null, lang: 'ja', recentLines: [], casualScore: 0,
       lastUserText: null, lastAnswerText: null, pendingRiddle: null, shiritori: null,
+      topicHistory: [],
       contextProvider: null,
       settings: (() => {
         const merged = Object.assign({ answerLength: 'balanced', language: 'auto', tone: 'auto' },
@@ -530,10 +994,10 @@ const ComfyEngine = (() => {
       // reverse: 「パリはどこの首都？」
       if (/どこの|どの国|何県|どの州/.test(query)) {
         const t = norm(query);
-        for (const e of entries) for (const [s, p, o] of e.triples || []) {
-          if (['首都', '県庁所在地', '州都'].includes(p) && t.includes(norm(o))) {
-            trace.steps.push(`三つ組を逆向きに参照：${s} -${p}-> ${o}`);
-            return { text: `${o}は${s}の${p}だよ。`, entry: e, confidence: 0.95 };
+        for (const c of capitalTriples) {
+          if (t.includes(c.normO)) {
+            trace.steps.push(`三つ組を逆向きに参照：${c.s} -${c.p}-> ${c.o}`);
+            return { text: `${c.o}は${c.s}の${c.p}だよ。`, entry: c.e, confidence: 0.95 };
           }
         }
       }
@@ -833,7 +1297,7 @@ const ComfyEngine = (() => {
         'どういたしまして。また思いついたら投げてね。',
         'うん、任せて。他の疑問も遠慮なくどうぞ。',
         'こちらこそ、聞いてくれてありがとう。続きがあればどうぞ。']],
-      [/バイバイ|さようなら|またね|おやすみ|じゃあね/, 'chat', () => [
+      [/バイバイ|さようなら|またね|また明日|また今度|おやすみ|じゃあね/, 'chat', () => [
         'またね。覚えたことは次に開いたときも残っているよ。',
         'うん、またいつでも。会話の続きからでも大丈夫だよ。',
         'じゃあね。何か思いついたら戻ってきて。',
@@ -865,7 +1329,7 @@ const ComfyEngine = (() => {
         'じゃあ雑談しようか。最近気になってることとかある？',
         '暇なときほど変な疑問が浮かぶよね。何かある？',
         'よし、暇つぶし担当だね。科学でも地理でもコードでも、好きなの選んで。']],
-      [/忙しい|忙しかった|バタバタ/, 'chat', () => [
+      [/忙し(い|く|かった)|バタバタ|大変だった|大変だよ|大変な一日/, 'chat', () => [
         '忙しい中ありがとう。短く答える設定もあるから、要点だけ欲しいときは言ってね。',
         'お疲れさま。忙しいときは無理せず、必要なことだけ聞いてくれればいいよ。',
         'バタバタしてるんだね。手短に答えるから、何かあればどうぞ。',
@@ -984,6 +1448,59 @@ const ComfyEngine = (() => {
         '学校お疲れさま。今日は何か面白いことあった？',
         'お疲れさま。勉強の質問でも雑談でもどうぞ。',
         '一日頑張ったね。帰ってからの楽しみは何？']],
+      [/^(うん|うんうん|そうか|そっか|なるほどね|ふーん|へー|ほんとに|本当に)[。？?]?$/, 'chat', () => {
+        const t = topicNameJa();
+        return t ? [
+          `うん。${t}の話、続きが気になったら言ってね。`,
+          'そうなんだよね。他に気になる部分ある？',
+          `うんうん。${t}については、他にも話せることがあるよ。`]
+          : ['うん。何か話したいことがあれば、気軽にどうぞ。',
+             'そうだね。次は何の話をしようか。',
+             'うんうん。聞いてるよ、続きがあればどうぞ。'];
+      }],
+      [/(それは)?(大変だね|大変だったね|よかったね|残念だね|いいなあ|羨ましい|うらやましい|すごいじゃん|大変そう)/, 'chat', () => [
+        'ありがとう、そう言ってもらえると嬉しいよ。そっちはどう？',
+        'うん、まあね。気にかけてくれてありがとう。',
+        'へへ、ありがとう。次は何の話をしようか。',
+        'そうなんだよね。聞いてくれてありがとう。']],
+      [/(見てみる|やってみる|買ってみる|行ってみる|読んでみる|聞いてみる|試してみる|始めてみる|作ってみる)/, 'chat', () => [
+        'いいね、やってみるのが一番だと思う。感想も聞かせてね。',
+        'お、行動派だね。どうだったか、後で教えて。',
+        'うん、ぜひ。合うかどうかは試してみないと分からないからね。',
+        'いいと思う。楽しめるといいね。']],
+      [/^(寝る|帰る|出かける|行ってくる|仕事行く|学校行く|風呂入る|ご飯食べる)[。よね]?$/, 'chat', () => [
+        'うん、いってらっしゃい。また話そうね。',
+        '了解。ゆっくりしてきて。またいつでもどうぞ。',
+        'おう、気をつけてね。戻ってきたら続きを話そう。']],
+      [/^どう思う[？?]?$/, 'chat', () => {
+        const t = topicNameJa();
+        return t ? [
+          `好みはないから断定はしないけど、${t}は掘るほど面白い話題だとは思うよ。そっちはどう感じた？`,
+          `${t}については、材料を並べるのが俺の役目だね。そっちの感想も聞かせて。`]
+          : ['何について？話題をくれたら、知識の範囲で材料を並べるよ。',
+             'どう思うかは話題次第だね。何の話？'];
+      }],
+      [/今日どうだった|最近どう|どうしてた|何してるの|何してたの/, 'chat', () => [
+        'こっちはいつも通り、知識の棚卸しをして待ってたよ。そっちは今日どうだった？',
+        '変わらず元気だよ。質問に答える準備はできてる。そっちは最近どう？',
+        'のんびり待機してたよ。そっちは何か面白いことあった？']],
+      [/お腹いっぱい|腹いっぱい/, 'chat', () => [
+        '満腹は幸せだね。何食べたの？',
+        'いいね。食後の眠気には気をつけて。',
+        'それはよかった。美味しいものは正義だと思う。']],
+      [/^(暑い|寒い|雨だ|晴れた|涼しい|蒸し暑い)/, 'chat', () => [
+        '天気で気分も変わるよね。無理せず過ごしてね。',
+        'そっか。体調に気をつけて。何か話したいことある？',
+        '季節の変わり目は体に来るよね。ゆっくり行こう。']],
+      [/(合格した|成功した|終わった|できた)[。よ]?$/, 'chat', () => [
+        'おお、お疲れさま。よく頑張ったね。どうだった？',
+        'やったね。終わったあとの開放感、いいよね。',
+        'よかったね。少し休んで、自分を労ってあげて。']],
+      [/^.{1,30}(てさ|んだよね|なんだよね|んだよな)[。]?$/, 'chat', () => [
+        'うんうん、それで？続きを聞かせて。',
+        'へえ、そうなんだ。詳しく聞いてもいい？',
+        'なるほどね。その話、もう少し聞きたいな。',
+        'そっかそっか。大変だった？それとも楽しかった？']],
       [/今日は.{1,30}(した|行った|食べた|見た|買った|作った)/, 'chat', (text) => {
         const m = text.match(/今日は(.{1,30}?)(した|行った|食べた|見た|買った|作った)/);
         const what = m ? m[1].trim() : 'それ';
@@ -1144,6 +1661,42 @@ const ComfyEngine = (() => {
       [/\b(work|school) (is|was) (hard|tough|busy|exhausting)\b|\blong day at (work|school)\b/, 'chat', () => [
         'Long day, huh. How did it go overall?',
         'You made it through. Work talk, or shall we talk about anything else?']],
+      [/^that sounds (tough|hard|rough|great|fun|interesting|amazing|nice|bad|awful)\b/, 'chat', () => [
+        'Thanks for saying that. How about you — how is your day going?',
+        'Yeah, it is what it is. Appreciate you listening.',
+        'Right? Anyway, what else is on your mind?']],
+      [/\bi'?ll (try|check|watch|read|listen|give it a try)\b|\bi will try\b|\bgoing to try\b/, 'chat', () => [
+        'Nice, trying it is the best way to know. Tell me how it goes.',
+        'Good call. I am curious what you will think of it.',
+        'Go for it. Report back when you have tried it.']],
+      [/\bgoing to (sleep|bed)\b|\bi'?m off to bed\b|\btime for bed\b/, 'chat', () => [
+        'Sleep well. I will be here tomorrow.',
+        'Good night. Rest up, and tell me how it went tomorrow.',
+        'Off you go. Sweet dreams.']],
+      [/^see you tomorrow\b|^see you next time\b|^talk tomorrow\b/, 'chat', () => [
+        'See you tomorrow. I will remember where we left off.',
+        'Tomorrow it is. Sleep well until then.',
+        'See you then. Come back with questions.']],
+      [/^what do you think[?.]?$/, 'chat', () => {
+        const t = topicNameEn();
+        return t ? [
+          `I do not have preferences, but ${t} is a topic with more depth than it first looks. What did you make of it?`,
+          `My job is to lay out the material on ${t}; the verdict is yours. How did it land with you?`]
+          : ['About what? Give me a topic and I will lay out what I know.',
+             'That depends on the topic. What are we talking about?'];
+      }],
+      [/how was your day|how'?s your day|what are you doing|what have you been up to/, 'chat', () => [
+        'Same as always here — keeping the knowledge shelves tidy and waiting for questions. How was your day?',
+        'All quiet on my side, ready whenever you are. Anything interesting happen on yours?',
+        'Running fine, thanks. More importantly, how are you doing?']],
+      [/\bi'?m (so )?full\b|\bjust ate\b/, 'chat', () => [
+        'A full stomach is a happy one. What did you have?',
+        'Nice. Beware the post-meal sleepiness.',
+        'Good food fixes a lot of things. What was on the menu?']],
+      [/\bi had a (busy|long|rough|great) day\b|\bbusy day today\b/, 'chat', () => [
+        'Sounds like a full day. Want to unwind with some chat, or is there something you need?',
+        'Long days earn a quiet evening. How are you holding up?',
+        'That kind of day deserves a break. Anything I can take off your plate?']],
       [/^i (went|did|ate|saw|bought|made|visited|watched) .+ today\b/, 'chat', (low) => {
         const m = low.match(/^i (went|did|ate|saw|bought|made|visited|watched) (.+?) today/);
         const what = m ? m[2] : 'that';
@@ -1203,7 +1756,8 @@ const ComfyEngine = (() => {
       [/そっちの/g, 'あなたの'], [/そっち/g, 'あなた'],
       [/^やあ[。、]/g, 'こんにちは。'], [/やあ、/g, 'こんにちは、'],
       [/知ってる範囲だと、/g, '知っている範囲では、'], [/えっとね、/g, ''],
-      [/うん、/g, 'はい、'], [/うんうん。/g, 'はい。'], [/ね、/g, ''],
+      [/うん、/g, 'はい、'], [/うんうん。/g, 'はい。'],
+      [/^ね、/g, ''], [/。ね、/g, '。'],
       [/だよ。/g, 'です。'], [/だね。/g, 'ですね。'], [/だよ、/g, 'です、'],
       [/だね、/g, 'ですね、'], [/なんだ。/g, 'なのです。'], [/なんだね。/g, 'なのですね。'],
       [/である。/g, 'です。'], [/である、/g, 'であり、'],
@@ -1240,6 +1794,8 @@ const ComfyEngine = (() => {
       [/記憶したよ/g, '記憶しました'], [/忘れたよ/g, '忘れました'],
       [/書いたよ/g, '書きました'], [/書けた。/g, '書けました。'],
       [/こんな感じ。/g, 'こんな感じです。'], [/どうかな。/g, 'いかがでしょうか。'],
+      [/しないけど/g, 'しませんが'], [/できないけど/g, 'できませんが'],
+      [/じゃないけど/g, 'ではありませんが'],
       [/持っていないけど/g, '持っていませんが'], [/分からないけど/g, '分かりませんが'],
       [/ないけど/g, 'ありませんが'], [/けど、/g, 'が、'],
       [/になる。/g, 'になります。'], [/していく。/g, 'していきます。'],
@@ -1807,8 +2363,9 @@ const ComfyEngine = (() => {
       ];
       const hit = catMap.find(([re]) => re.test(lang === 'en' ? low : text));
       if (!hit) return null;
-      const pool = entries.filter(e => hit[1].includes(e.category) &&
-        (lang !== 'en' || (e.en && e.en.b && e.en.t)));
+      const pool = hit[1].flatMap(cat => byCategory.get(cat) || [])
+        .sort((a, b) => a - b).map(i => entries[i])
+        .filter(e => lang !== 'en' || (e.en && e.en.b && e.en.t));
       if (pool.length < 3) return null;
       const picks = [];
       let seed = state.turn * 7 + pool.length;
@@ -2343,13 +2900,19 @@ const ComfyEngine = (() => {
         trace.steps.push(`added ${related.length} related entries for the follow-up`);
         return done(answer, 'followup', 0.85, topic);
       }
-      if ((isWhyFollow || isMoreFollow) && !state.lastEntry)
+      if ((isWhyFollow || isMoreFollow) && !state.lastEntry) {
+        if (state.turn > 1)
+          return done(pick([
+            'Hmm, I cannot pin down a single reason. Tell me which part caught your attention and we can dig into it.',
+            'Which part are you wondering about? Let us pull on that thread.'],
+            text + 'why-no-topic'), 'followup', 0.6, null);
         return done('There is no previous topic yet, so I do not know what "it" refers to. Ask me something first.', 'followup', 0.6, null);
+      }
 
       // --- element symbol exact lookup (case-sensitive) ---
       const symM = text.trim().match(/^(?:what is|what does|symbol)?\s*([A-Z][a-z]?)\s*(?:stand for)?\??$/);
       if (symM && /[A-Z]/.test(text)) {
-        const e = entries.find(x => (x.triples || []).some(([, p, o]) => p === '元素記号' && o === symM[1]));
+        const e = elementBySymbol.get(symM[1]);
         if (e && (text.trim() === symM[1] || /\b(what|symbol|stand)\b/i.test(text))) {
           trace.steps.push(`element symbol exact lookup: ${symM[1]} = ${enTitleOf(e) || e.title}`);
           return done(composeEn(e, 'definition', low, trace), 'fact', 0.95, e);
@@ -2365,7 +2928,7 @@ const ComfyEngine = (() => {
         low.match(/^which country'?s capital is ([a-z][a-z .'-]*)$/);
       if (revCap) {
         const target = revCap[1].trim();
-        const e = entries.find(x => x.en && x.en.f && norm(x.en.f.capital || '') === norm(target));
+        const e = entryByEnCapital.get(norm(target));
         if (e) {
           trace.steps.push(`reverse structured lookup: capital ${target} -> ${enTitleOf(e)}`);
           return done(`${target.charAt(0).toUpperCase() + target.slice(1)} is the capital of ${enTitleOf(e) || e.title}.`, 'fact', 0.95, e);
@@ -2411,11 +2974,7 @@ const ComfyEngine = (() => {
       // --- exact entity phrase ("house music", "what is house music") ---
       const phrase = low.replace(/^(what is|what'?s|what are|define|describe|explain how|explain|tell me about|who is|where is|when was|how does|how do|why is|why does)\s+/, '')
         .replace(/^(the|a|an)\s+/, '').replace(/\s+works$/, '').trim();
-      const exact = entries.find(e => {
-        const names = [e.title, ...(e.en && e.en.t ? nameVariants(e.en.t) : []),
-          ...((e.en && e.en.a) || [])].filter(Boolean);
-        return names.some(n => norm(n) === norm(phrase));
-      });
+      const exact = exactByName.get(norm(phrase));
       const questionish = /^(what|where|who|when|why|how|which|whose|can|could|do|does|is|are|tell|describe|explain|define|compare|give|capital|symbol|atomic number)\b/.test(low) ||
         /\?$/.test(text.trim());
       if (exact && (questionish || norm(phrase) === norm(low))) {
@@ -2494,7 +3053,14 @@ const ComfyEngine = (() => {
         trace.tone = effectiveTone();
         trace.entities = (state.lastEntities || []).map(e =>
           state.lang === 'en' && e.en && e.en.t ? e.en.t : e.title);
-        if (entry) { state.lastEntry = entry; state.saidIds.add(entry.id); }
+        if (entry) {
+          state.lastEntry = entry; state.saidIds.add(entry.id);
+          const hist = state.topicHistory;
+          if (!hist.length || hist[hist.length - 1].id !== entry.id) {
+            hist.push(entry);
+            if (hist.length > 20) hist.splice(0, hist.length - 20);
+          }
+        }
         const topicEntry = state.lastEntry;
         return { text: answer, intent, confidence, trace, verify: verify || null, action: action || null,
           topic: topicEntry
@@ -2629,6 +3195,39 @@ const ComfyEngine = (() => {
       const codeJa = tryCodeGen(text, 'ja', trace);
       if (codeJa) return done(codeJa.text, codeJa.intent, codeJa.confidence, null, codeJa.verify);
 
+      // --- return to an earlier topic ---
+      const backM = text.match(/(?:さっき|前|以前|最初)の(.{1,20}?)の話に戻/) ||
+        text.match(/^(.{1,20}?)の話に戻って/) ||
+        (/さっきの話|前の話に戻|話を戻/.test(text) ? [null, null] : null);
+      if (backM) {
+        const key = backM[1] ? backM[1].trim() : null;
+        const hist = state.topicHistory;
+        let target = null;
+        if (key) {
+          target = [...hist].reverse().find(e =>
+            e.category === key || e.title.includes(key) || key.includes(e.title) ||
+            (e.keywords || []).includes(key)) || null;
+          if (!target) {
+            const ents = findEntities(key);
+            target = ents[0] || null;
+          }
+        } else if (hist.length >= 2) {
+          target = hist[hist.length - 2];
+        } else if (hist.length === 1) {
+          target = hist[0];
+        }
+        if (target) {
+          trace.steps.push(`話題復帰：「${target.title}」に戻った`);
+          return done(pick([
+            `うん、${target.title}の話に戻ろう。${sentences(target.body)[0]}どこから続きを話そうか。`,
+            `了解、${target.title}だね。${sentences(target.body)[0]}気になってたのはどのあたり？`,
+            `いいよ、${target.title}の続きだね。${sentences(target.body)[0]}もっと掘り下げる？`],
+            text + 'back'), 'followup', 0.9, target);
+        }
+        return done('ごめん、その話はまだしてなかったみたい。話題をくれたら、そこから話そう。',
+          'followup', 0.5, null);
+      }
+
       // --- follow-up / anaphora ---
       const isFollow = /^(それ|あれ|その|あの)(は|って|について)?[？?]?$/.test(text) ||
         /^(なんで|なぜ|どうして)[？?]?$/.test(text) ||
@@ -2650,8 +3249,8 @@ const ComfyEngine = (() => {
             'why', 0.5, topic);
         }
         if (/他には|例えば|たとえば/.test(text)) {
-          const related = entries.filter(e => e.category === topic.category &&
-            e.id !== topic.id && !state.saidIds.has(e.id)).slice(0, 3);
+          const related = (byCategory.get(topic.category) || []).map(i => entries[i])
+            .filter(e => e.id !== topic.id && !state.saidIds.has(e.id)).slice(0, 3);
           if (related.length) {
             trace.steps.push(`同じカテゴリ「${topic.category}」の未提示エントリを出した`);
             return done(`同じ${topic.category}の話題だと、${related.map(e => e.title).join('、')}あたりがある。例えば${related[0].title}は、${sentences(related[0].body)[0]}気になるものがあれば名前で聞いてみて。`,
@@ -2683,8 +3282,15 @@ const ComfyEngine = (() => {
         trace.steps.push(`追随質問として「${topic.title}」の関連知識を${related.length}件追加した`);
         return done(answer, 'followup', 0.85, topic);
       }
-      if (isFollow && !state.lastEntry)
+      if (isFollow && !state.lastEntry) {
+        if (state.turn > 1)
+          return done(pick([
+            'うーん、うまく説明できないけど、気になったところを言葉にしてくれたら一緒に考えよう。',
+            'どのあたりが引っかかった？そこを掘り下げてみようか。',
+            '理由を断定できるほど材料がないんだ。何が気になったか聞かせて。'],
+            text + 'why-no-topic'), 'followup', 0.6, null);
         return done('直前の話題がまだないから、「それ」が何を指すか分からないんだ。先に何か質問してみて。', 'followup', 0.6, null);
+      }
 
       // --- conditional reasoning ---
       const condM = text.match(/もし(.{1,40}?)(?:ならば|なら|だったら|としたら|たら|れば)[、,]?(.*)/);
@@ -2732,6 +3338,32 @@ const ComfyEngine = (() => {
         return done('まだ何も教えてもらっていないよ。「XはYだよ」と言ってくれたら覚える。', 'recall', 1, null);
       }
 
+      // --- opinion about a named topic ---
+      if (isOpinion && !/おすすめ/.test(text)) {
+        let e0 = entities[0] || null;
+        if (!e0) {
+          // topic may be a category word with no entry of its own (音楽 etc.):
+          // search the topic phrase and use a clearly matching hit
+          const tm = text.match(/(?:ところで)?(.{1,20}?)(?:は|って)?(?:好き|どう思う)[？?]?$/);
+          if (tm) {
+            const topic = tm[1].trim();
+            const th = search(topic, 3);
+            if (th.length && th[0].score >= 4 &&
+                (th[0].entry.title.includes(topic) ||
+                 (th[0].entry.keywords || []).some(k => k.includes(topic)) ||
+                 th[0].entry.category === topic))
+              e0 = th[0].entry;
+          }
+        }
+        if (e0) {
+        trace.steps.push(`意見質問として「${e0.title}」の材料を出した`);
+        return done(pick([
+          `俺自身に好みはないから断定はしないけど、${e0.title}についてはこういう材料があるよ。${sentences(e0.body).join('')}そっちはどう感じる？`,
+          `好みはないので材料だけね。${sentences(e0.body).join('')}気に入るかどうかは人それぞれだと思う。`],
+          text + 'opinion-entity'), 'opinion', 0.85, e0);
+        }
+      }
+
       // --- search-based answer ---
       let intent = nbRes.intent;
       if (/なぜ|なんで|どうして|理由/.test(text)) intent = 'why';
@@ -2743,7 +3375,16 @@ const ComfyEngine = (() => {
       const hits = search(text, 5);
       trace.hits = hits.map(h => ({ title: h.entry.title, score: +h.score.toFixed(2) }));
       trace.steps.push(`BM25検索の上位：${trace.hits.map(h => `${h.title}(${h.score})`).join('、') || 'なし'}`);
-      const top = hits[0];
+      let top = hits[0];
+      // An entry whose exact title is named in the question beats a BM25
+      // hit that merely mentions the word often (e.g. プログラミングの
+      // 始め方 vs a framework entry repeating プログラミング).
+      const named = entities.filter(e => e.title.length >= 3)
+        .sort((a, b) => b.title.length - a.title.length)[0];
+      if (named && (!top || top.entry !== named)) {
+        trace.steps.push(`質問中で名指しされた「${named.title}」を優先した`);
+        top = { entry: named, score: Math.max(top ? top.score : 0, 10) };
+      }
       const confidence = top ? Math.min(0.97, top.score / (top.score + 8)) : 0;
 
       // Hiragana included: without it, nonsense like 「あいうえお」 had no
@@ -2771,7 +3412,12 @@ const ComfyEngine = (() => {
           'それは守備範囲の外みたい。知ったかぶりはしない主義なので、ここは正直に分からないと言わせて。'], text + 'unknown');
         if (near.length)
           answer += `近い話題なら、${near.map(h => h.entry.title).join('、')}あたりの知識はある。そっちの話なら答えられるよ。`;
-        answer += '答えを知っていたら「XはYだよ」と教えてくれると覚えるし、言い方を変えて聞き直してもらってもいい。';
+        answer += pick([
+          '答えを知っていたら「XはYだよ」と教えてくれると覚えるし、言い方を変えて聞き直してもらってもいい。',
+          '別の話題でもいいよ。最近気になってること、ある？',
+          '言い方を変えて聞き直してもらえると、拾えることがあるよ。',
+          '知っていたら教えてくれると覚えるよ。次からは答えられるようになる。'],
+          text + 'unknown-close');
         trace.steps.push(`最高スコアが閾値未満のため、未知として正直に返した`);
         return done(answer, 'unknown', confidence, null);
       }
@@ -2799,8 +3445,9 @@ const ComfyEngine = (() => {
       stats: () => ({ total: entries.length, learned: learned.length, builtin: baseEntries.length,
         packEntries: packEntries.length, version: APP_VERSION,
         categories: entries.reduce((acc, e) => { acc[e.category] = (acc[e.category] || 0) + 1; return acc; }, {}),
-        indexTerms: postings ? postings.size : 0,
-        dictTerms: (dictJp ? dictJp.length : 0) + (dictAscii ? dictAscii.length : 0) }),
+        indexTerms: compactPostings ? compactPostings.termIndex.size
+          : (postings ? postings.size : 0),
+        dictTerms: dictTermCount }),
       setSettings(next) {
         if (next && typeof next === 'object') {
           if (['short', 'balanced', 'detailed'].includes(next.answerLength))
@@ -2855,18 +3502,8 @@ const ComfyEngine = (() => {
         let added = 0;
         for (const e of list) {
           if (!e || !e.title || !e.body) continue;
-          packEntries.push({ id: 'pack-' + Date.now() + '-' + added, title: String(e.title),
-            keywords: Array.isArray(e.keywords) ? e.keywords.map(String) : [],
-            body: String(e.body),
-            triples: Array.isArray(e.triples) ? e.triples.filter(t => Array.isArray(t) && t.length === 3) : [],
-            category: e.category ? String(e.category) : '追加パック',
-            attrs: (e.attrs && typeof e.attrs === 'object') ? e.attrs : {},
-            en: (e.en && typeof e.en === 'object') ? {
-              t: e.en.t ? String(e.en.t) : null,
-              b: e.en.b ? String(e.en.b) : null,
-              a: Array.isArray(e.en.a) ? e.en.a.map(String) : [],
-              f: (e.en.f && typeof e.en.f === 'object') ? e.en.f : undefined,
-            } : undefined });
+          packEntries.push(sanitizePackEntry(e,
+            'pack-' + Date.now() + '-' + added, null));
           added++;
         }
         if (added) syncEntries();
@@ -2876,6 +3513,7 @@ const ComfyEngine = (() => {
         state.lastEntry = null;
         state.lastEntities = [];
         state.saidIds = new Set();
+        state.topicHistory = [];
         state.recentLines = [];
         state.turn = 0;
       },
@@ -2884,11 +3522,14 @@ const ComfyEngine = (() => {
         if (e) { state.lastEntry = e; state.saidIds.add(e.id); }
         return !!e;
       },
+      exportIndex,
+      indexGeneration: () => indexGeneration,
       learnedList: () => learned.slice(),
       entries: () => entries.slice(),
     };
   }
 
-  return { createEngine, parseCalc, detectLang, APP_VERSION, _nb: nb, _ngrams: ngrams };
+  return { createEngine, parseCalc, detectLang, APP_VERSION, INDEX_VERSION,
+    indexFingerprint, _nb: nb, _ngrams: ngrams };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ComfyEngine;

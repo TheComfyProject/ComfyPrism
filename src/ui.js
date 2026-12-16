@@ -1,10 +1,12 @@
 // ComfyPrism UI + boot sequence.
 // Knowledge master copy lives inside this HTML as chunked JSON blocks.
-// Boot parses one chunk at a time (yielding to the browser between chunks)
-// and removes each block from the DOM after parsing, so the full knowledge
-// payload is never retained as DOM. IndexedDB is only a rebuildable cache
-// on the browser side; it does not travel with the file. Chat history is
-// kept in localStorage (browser-side only, same caveat).
+// Boot concatenates the knowledge chunks (yielding to the browser when a
+// time slice runs out) and removes each block from the DOM, so the full
+// knowledge payload is never retained as DOM. The search index is cached
+// in IndexedDB under a fingerprint of the knowledge + learned facts +
+// imported packs, so repeat launches skip the index rebuild; the cache is
+// disposable and does not travel with the file. Chat history is kept in
+// localStorage (browser-side only, same caveat).
 (async () => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -203,13 +205,22 @@
   };
 
   // ---- decode chunked, dictionary-encoded knowledge ----
+  // Replaced by build.mjs with the fingerprint of the embedded knowledge,
+  // so boot does not have to hash every entry to key the index cache.
+  const BUILTIN_FINGERPRINT = '__KNOWLEDGE_FINGERPRINT__';
   async function loadKnowledge() {
     const blocks = [...document.querySelectorAll('script[data-knowledge-chunk]')];
     let text = '';
+    let lastYield = performance.now();
     for (const block of blocks) {
       text += block.textContent;
       block.remove();
-      await new Promise(r => setTimeout(r, 0));
+      // Yield only when a time slice runs out: yielding per chunk costs a
+      // timer round-trip each (30 chunks) for no visible benefit.
+      if (performance.now() - lastYield > 12) {
+        await new Promise(r => setTimeout(r, 0));
+        lastYield = performance.now();
+      }
     }
     const data = JSON.parse(text);
     const entries = data.entries.map(([title, kwIdx, body, triples, catIdx, attrs, en]) => {
@@ -236,25 +247,16 @@
   }
 
   const { entries, chunkCount } = await loadKnowledge();
-  const engine = ComfyEngine.createEngine({ entries, storage, settings: comfySettings.get() });
-  let importedPackCount = 0;
-  let importedEntryCount = 0;
-  let importedPacks = [];
-  let indexCacheStatus = 'not checked yet';
-  let lastDebug = null;
 
-  // imported packs from previous sessions (browser-side only, not in the file;
-  // there is deliberately no import UI in the product surface)
+  // Imported packs (browser-side only) load before the engine is created,
+  // so they are part of the initial index instead of triggering a rebuild
+  // per pack, and the index cache fingerprint can cover them.
   await idb.open();
-  for (const pack of await idb.all('packs')) {
-    importedPackCount++;
-    importedPacks.push(pack);
-    importedEntryCount += engine.addEntries(pack.entries || []);
-  }
+  let importedPacks = await idb.all('packs');
 
   // rename migration: imported packs from the pre-rename database
   // ('comfymind') are copied into the new one ('comfyprism') once.
-  if (idb.db && importedPackCount === 0 && window.indexedDB) {
+  if (idb.db && importedPacks.length === 0 && window.indexedDB) {
     try {
       const legacyDb = await new Promise((resolve) => {
         const req = indexedDB.open('comfymind', 1);
@@ -272,24 +274,51 @@
           req.onerror = () => resolve([]);
         });
         for (const pack of legacyPacks) {
-          importedPackCount++;
           importedPacks.push(pack);
-          importedEntryCount += engine.addEntries(pack.entries || []);
           await idb.put('packs', pack);
         }
         legacyDb.close();
       }
     } catch (e) { /* legacy packs unavailable: built-in knowledge still works */ }
   }
+  let importedPackCount = importedPacks.length;
 
-  // index cache bookkeeping: master copy is in the HTML, cache is disposable
-  const fingerprint = entries.length + ':' + (entries[0] ? entries[0].title : '');
-  const cached = await idb.get('cache', 'index-meta');
-  if (!idb.db) indexCacheStatus = 'IndexedDB unavailable; index rebuilt in memory';
-  else if (!cached || cached.fingerprint !== fingerprint) {
-    await idb.put('cache', { fingerprint, builtAt: Date.now(), entries: entries.length }, 'index-meta');
-    indexCacheStatus = 'rebuilt and cached (fingerprint changed or first run)';
-  } else indexCacheStatus = 'cache fingerprint matches the knowledge in this file';
+  // Index cache: fingerprint covers the embedded knowledge, the learned
+  // facts (raw storage string), and every imported pack entry. Any change
+  // misses the cache and rebuilds; the rebuilt index is then cached during
+  // idle time so saving it never blocks the first interaction.
+  const builtinFp = BUILTIN_FINGERPRINT.startsWith('__')
+    ? ComfyEngine.indexFingerprint([entries]) : BUILTIN_FINGERPRINT;
+  const fingerprint = builtinFp + '|' + ComfyEngine.indexFingerprint(
+    importedPacks.map(pack => pack.entries || []),
+    [storage.get('comfyprism.learned') || '']);
+  const cachedIndex = idb.db ? await idb.get('cache', 'index-v1') : null;
+  const prebuiltIndex = cachedIndex && cachedIndex.fingerprint === fingerprint
+    ? cachedIndex.index : null;
+  const engine = ComfyEngine.createEngine({ entries, storage,
+    settings: comfySettings.get(), packs: importedPacks, prebuiltIndex });
+  let importedEntryCount = engine.stats().packEntries;
+  let indexCacheStatus;
+  if (!idb.db) {
+    indexCacheStatus = 'IndexedDB unavailable; index rebuilt in memory';
+  } else if (prebuiltIndex && engine.indexGeneration() === 0) {
+    indexCacheStatus = 'restored from IndexedDB cache; index rebuild skipped';
+  } else {
+    indexCacheStatus = 'rebuilt in memory; caching index for next launch';
+    const generation = engine.indexGeneration();
+    const saveCache = () => {
+      // Skip if the index changed since boot (taught fact, pack import,
+      // backup restore): the fingerprint would no longer describe it.
+      if (engine.indexGeneration() !== generation) return;
+      try {
+        idb.put('cache', { fingerprint, index: engine.exportIndex(),
+          builtAt: Date.now() }, 'index-v1');
+      } catch (e) { /* cache is disposable; next launch rebuilds */ }
+    };
+    if (window.requestIdleCallback)
+      requestIdleCallback(saveCache, { timeout: 3000 });
+    else setTimeout(saveCache, 0);
+  }
 
   function refreshStats() {
     $('stat-entries').textContent = engine.stats().total.toLocaleString('en-US');

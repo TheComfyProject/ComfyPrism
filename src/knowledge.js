@@ -542,6 +542,14 @@ const KnowledgeData = (() => {
     try { require('./knowledge-v04.js')({ entries, add, H }); } catch (e) {
       if (e.code !== 'MODULE_NOT_FOUND') throw e;
     }
+    // ---- v0.5 broad expansion (six domain modules) ----
+    for (const mod of ['knowledge-v05-geo.js', 'knowledge-v05-science.js',
+        'knowledge-v05-culture.js', 'knowledge-v05-language.js',
+        'knowledge-v05-life.js', 'knowledge-v05-tech.js']) {
+      try { require('./' + mod)({ entries, add, H }); } catch (e) {
+        if (e.code !== 'MODULE_NOT_FOUND') throw e;
+      }
+    }
     // ---- self-knowledge + conversation topics ----
     try { require('./knowledge-self.js')({ entries, add, H }); } catch (e) {
       if (e.code !== 'MODULE_NOT_FOUND') throw e;
