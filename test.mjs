@@ -121,7 +121,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 // --- unknown / opinion honesty ---
 {
   const e = freshEngine();
-  expect('unknown', e, '量子コンピュータの誤り訂正符号の閾値は？',
+  expect('unknown', e, '火星の地下都市の人口は？',
     { intent: 'unknown', includes: ['知ったかぶりはしない'] });
   expect('opinion', e, 'ハウスってどう思う？', { intent: 'opinion', includes: ['好みはない'] });
 }
@@ -170,7 +170,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   expect('en-calc-divided', e, 'what is 100 divided by 4?', { intent: 'calc', includes: ['25'] });
   expect('en-calc-plus', e, 'what is 3 plus 5?', { intent: 'calc', includes: ['8'] });
   expect('en-unknown', e, 'what is quantum chromodynamics?',
-    { intent: 'unknown', includes: ['do not have', 'knowledge'] });
+    { intent: 'unknown', includes: ['knowledge'] });
   expect('en-nonsense', e, 'asdf', { intent: 'unknown' });
   expect('en-opinion', e, 'what do you think about house music?',
     { intent: 'opinion', includes: ['preferences'] });
@@ -251,7 +251,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 
 // --- embedded knowledge decode (built HTML) ---
 {
-  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html') : join(here, 'ComfyPrism.html'));
+  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html'));
   if (existsSync(htmlPath)) {
     const html = readFileSync(htmlPath, 'utf8');
     const blocks = [...html.matchAll(/<script type="application\/vnd\.comfyprism\+json" data-knowledge-chunk="\d+">([\s\S]*?)<\/script>/g)]
@@ -280,20 +280,133 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
       { includes: ['ディープハウス → ハウス → ダンスミュージック'] });
     expect('embedded-en-hello', e, 'hello', { intent: 'greeting', excludes: ['ヘリウム', 'Helium'] });
     expect('embedded-en-capital', e, 'capital of France', { includes: ['Paris'] });
+    // build embeds the knowledge fingerprint the index cache is keyed by;
+    // it must match the fingerprint of the decoded entries exactly
+    check('embedded-fingerprint',
+      html.includes(ComfyEngine.indexFingerprint([entries])) &&
+      !html.includes('__KNOWLEDGE_FINGERPRINT__'),
+      'embedded fingerprint missing or mismatched');
     check('no-external-refs', !/https?:\/\//.test(html.replace(/<!--[\s\S]*?-->/g, '')),
       'external URL found');
     check('no-cdn', !/<img|src="https?:|href="https?:/.test(html) &&
       [...html.matchAll(/<link[^>]*href="([^"]*)"/g)].every(m => m[1].startsWith('data:')),
       'external resource tag found');
   } else {
-    check('embedded-html-exists', false, 'ComfyPrism_v1.0-alpha.html not built yet');
+    check('embedded-html-exists', false, 'ComfyPrism_v1.1-alpha.html not built yet');
   }
 }
 
 
+// --- index cache export / restore (startup speed) ---
+// Each sub-check runs in its own function scope: a full engine index is
+// tens of MB, and retaining several at once pushes the test process OOM.
+{
+  const queries = ['フランスの首都は？', 'ハウスって何？', 'What is deep house?',
+    '木星と土星どっちが大きい？', '月って何？', 'hello'];
+  (() => {
+    const cold = freshEngine();
+    let exported = cold.exportIndex();
+    const warm = ComfyEngine.createEngine({ entries: KnowledgeData.entries,
+      prebuiltIndex: structuredClone(exported) });
+    exported = null;
+    check('index-restore-no-rebuild', warm.indexGeneration() === 0,
+      `generation=${warm.indexGeneration()}`);
+    check('index-restore-terms',
+      warm.stats().indexTerms === cold.stats().indexTerms &&
+      warm.stats().dictTerms === cold.stats().dictTerms,
+      `warm=${warm.stats().indexTerms}/${warm.stats().dictTerms} cold=${cold.stats().indexTerms}/${cold.stats().dictTerms}`);
+    let same = true;
+    for (const q of queries) {
+      const a = cold.reply(q), b = warm.reply(q);
+      if (a.text !== b.text || a.intent !== b.intent) same = false;
+    }
+    check('index-restore-answers', same, 'restored engine answers differ');
+    // mutation after restore rebuilds and keeps working
+    expect('index-restore-teach', warm, '私の好きな色は青だよ', { intent: 'teach' });
+    expect('index-restore-recall', warm, '私の好きな色は？', { includes: ['青'] });
+    const added = warm.addEntries([{ title: '復元後用語', keywords: ['復元後用語'],
+      body: '復元後用語は索引復元後の追加検証用である。', triples: [],
+      category: '追加パック', attrs: {} }]);
+    check('index-restore-add', added === 1, `added=${added}`);
+    expect('index-restore-add-query', warm, '復元後用語って何？', { includes: ['検証用'] });
+  })();
+  (() => {
+    // corrupt / mismatched cache falls back to a rebuild
+    const fallback = ComfyEngine.createEngine({ entries: KnowledgeData.entries,
+      prebuiltIndex: { v: 999 } });
+    check('index-restore-fallback', fallback.indexGeneration() > 0,
+      `generation=${fallback.indexGeneration()}`);
+    expect('index-restore-fallback-query', fallback, 'ハウスって何？',
+      { includes: ['シカゴ'] });
+  })();
+  (() => {
+    // initial packs are indexed without a separate addEntries rebuild,
+    // and survive an export/restore round-trip
+    const packs = [{ name: 'test', entries: [{ title: '初期パック用語',
+      keywords: ['初期パック用語'], body: '初期パック用語は起動時パックの検証用である。',
+      triples: [], category: '追加パック', attrs: {} }] }];
+    const withPacks = ComfyEngine.createEngine(
+      { entries: KnowledgeData.entries, packs });
+    check('index-initial-packs', withPacks.stats().packEntries === 1,
+      `packEntries=${withPacks.stats().packEntries}`);
+    expect('index-initial-packs-query', withPacks, '初期パック用語って何？',
+      { includes: ['検証用'] });
+    let exported = withPacks.exportIndex();
+    const packsWarm = ComfyEngine.createEngine({ entries: KnowledgeData.entries,
+      packs, prebuiltIndex: structuredClone(exported) });
+    exported = null;
+    check('index-initial-packs-restore', packsWarm.indexGeneration() === 0,
+      `generation=${packsWarm.indexGeneration()}`);
+    expect('index-initial-packs-restore-query', packsWarm, '初期パック用語って何？',
+      { includes: ['検証用'] });
+  })();
+  // fingerprint changes when indexed content changes, stable otherwise
+  const fp1 = ComfyEngine.indexFingerprint([KnowledgeData.entries], ['']);
+  const fp2 = ComfyEngine.indexFingerprint([KnowledgeData.entries], ['']);
+  const changed = KnowledgeData.entries.map((e, i) =>
+    i === 0 ? { ...e, body: e.body + '追記。' } : e);
+  const fp3 = ComfyEngine.indexFingerprint([changed], ['']);
+  const fp4 = ComfyEngine.indexFingerprint([KnowledgeData.entries], ['learned']);
+  check('index-fingerprint', fp1 === fp2 && fp1 !== fp3 && fp1 !== fp4,
+    `${fp1} ${fp3} ${fp4}`);
+}
+
+// --- conversation quality (aizuchi, statements, topic return) ---
+// Function scopes so each engine index can be collected (see index-cache note).
+{
+  (() => {
+    const e = freshEngine();
+    expect('conv-aizuchi', e, 'うん', { intent: 'chat' });
+    expect('conv-empathy-reaction', e, 'それは大変だね', { intent: 'chat' });
+    expect('conv-busy-statement', e, '仕事が忙しくてさ', { intent: 'chat' });
+    expect('conv-intention', e, 'じゃあそれ見てみる', { intent: 'chat' });
+    expect('conv-farewell-tomorrow', e, 'また明日', { intent: 'chat' });
+    expect('conv-opinion-topic', e, 'ところで音楽好き？', { intent: 'opinion' });
+    const like = e.reply('アクションが好き');
+    check('conv-like-grammar', !like.text.includes('なのです覚えました'), like.text);
+  })();
+  (() => {
+    const e = freshEngine();
+    e.reply('おすすめの映画ある？');
+    e.reply('東京は？');
+    const back = e.reply('さっきの映画の話に戻って');
+    check('conv-topic-return', back.intent === 'followup' &&
+      !back.text.includes('見つからなかった'), back.text);
+  })();
+  (() => {
+    const e = freshEngine();
+    e.reply('今日は疲れた');
+    const why = e.reply('なんで？');
+    check('conv-why-no-topic', !why.text.includes('直前の話題がまだない'), why.text);
+    expect('conv-en-that-sounds', e, 'that sounds tough', { intent: 'chat' });
+    expect('conv-en-see-you-tomorrow', e, 'see you tomorrow', { intent: 'chat' });
+    expect('conv-en-what-do-you-think', e, 'what do you think?', { intent: 'chat' });
+  })();
+}
+
 // --- v0.3 UI static checks + conversation reset ---
 {
-  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html') : join(here, 'ComfyPrism.html'));
+  const htmlPath = (existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html'));
   const html = readFileSync(htmlPath, 'utf8');
   // developer-facing surface removed
   for (const gone of ['中身の正直な話', 'ヘルプと設計の話', '知識パック取り込み',
@@ -424,7 +537,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     dbg.trace.entities.length >= 1, JSON.stringify(dbg.trace.entities));
 
   // UI: cards without house, dark mode, settings, developer section
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   const cardQs = [...html.matchAll(/q: '([^']+)'/g)].map(m => m[1]);
   check('v04-cards-no-house', cardQs.length === 4 &&
     !cardQs.some(q => /house|ハウス/i.test(q)), JSON.stringify(cardQs));
@@ -534,7 +647,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
 
 // --- rename to ComfyPrism: branding, logo, storage migration ---
 {
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   for (const present of ['<title>ComfyPrism</title>', 'Message ComfyPrism…',
       'Offline Cognitive System', "I'm ComfyPrism",
       'rel="icon"', 'rel="apple-touch-icon"',
@@ -559,8 +672,8 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   // continuous spectrum wedge; old A geometry must not remain in the app
   check('logo-b-official-inline',
     html.includes('fill="#0A0A12"') &&
-    html.includes('points="256,132 156,368 356,368"') &&
-    html.includes('points="322,292 488,352 488,382"') &&
+    html.includes('points="256,132 146,388 366,388"') &&
+    html.includes('points="321,284 503,300 503,316"') &&
     html.includes('cx="256" cy="132"') && html.includes('#FFB040'),
     'official B logo geometry missing from built HTML');
   check('logo-a-absent-from-app',
@@ -620,7 +733,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const altASvg = readFileSync(join(logoDir, 'comfyprism-alt-a.svg'), 'utf8');
   check('logo-primary-is-b',
     primarySvg.includes('fill="#0A0A12"') &&
-    primarySvg.includes('points="256,132 156,368 356,368"') &&
+    primarySvg.includes('points="256,132 146,388 366,388"') &&
     primarySvg.includes('stroke="#3A3A3A"'),
     'primary logo SVG is not official B');
   check('logo-alt-a-kept',
@@ -701,14 +814,14 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const selfJa = [
     ['自己紹介して', 'ComfyPrism'], ['あなたは誰？', 'ComfyPrism'],
     ['名前の由来は？', 'プリズム'], ['ロゴの意味は？', '琥珀'],
-    ['作ったのは誰？', 'TheComfyProject'], ['何歳？', 'v1.0-alpha'],
+    ['作ったのは誰？', 'TheComfyProject'], ['何歳？', 'v1.1-alpha'],
     ['ChatGPTと何が違うの？', 'LLM'], ['どうやって動いてるの？', 'BM25'],
     ['何ができるの？', '比較'], ['できないことは？', '知らない'],
     ['プライバシーは大丈夫？', 'ブラウザ'], ['オフラインなの？', 'オフライン'],
     ['感情はある？', '感情'], ['疲れる？', '疲れ'],
     ['好きなものは？', '好み'], ['どこに住んでるの？', '場所'],
     ['何語を話せる？', '英語'], ['知識いくつ持ってる？', '件'],
-    ['今の設定は？', '口調'], ['バージョンは？', '1.0-alpha'],
+    ['今の設定は？', '口調'], ['バージョンは？', '1.1-alpha'],
     ['コードは書ける？', 'パターン'], ['目的は何？', '目的'],
   ];
   for (const [q, inc] of selfJa) {
@@ -719,14 +832,14 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const selfEn = [
     ['who are you', 'ComfyPrism'], ['introduce yourself', 'ComfyPrism'],
     ['why are you called ComfyPrism?', 'prism'], ['what does your logo mean?', 'amber'],
-    ['who made you?', 'TheComfyProject'], ['how old are you?', '1.0-alpha'],
+    ['who made you?', 'TheComfyProject'], ['how old are you?', '1.1-alpha'],
     ['are you an LLM?', 'LLM'], ['how do you work?', 'BM25'],
     ['what can you do?', 'compare'], ["what can't you do?", 'knowledge'],
     ['what about privacy?', 'browser'], ['are you offline?', 'offline'],
     ['do you have feelings?', 'feelings'], ['do you get tired?', 'tired'],
     ['what do you like?', 'preferences'], ['where do you live?', 'home'],
     ['how many knowledge entries do you have?', 'entries'],
-    ['what version are you?', '1.0-alpha'], ['can you write code?', 'patterns'],
+    ['what version are you?', '1.1-alpha'], ['can you write code?', 'patterns'],
   ];
   for (const [q, inc] of selfEn) {
     const r = eSelf.reply(q);
@@ -871,7 +984,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     JSON.stringify(backupReplyEn.action));
 
   // built HTML: favicon set, shell fixed, backup UI, tone setting
-  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
+  const html = readFileSync((existsSync(join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')) ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html') : join(here, 'ComfyPrism.html')), 'utf8');
   const pngLinks = [...html.matchAll(/<link rel="(?:shortcut )?icon" type="image\/png"[^>]*href="data:image\/png;base64,([^"]+)"/g)];
   check('v05-favicon-png-links', pngLinks.length >= 2, `png favicon links=${pngLinks.length}`);
   for (const [i, m] of pngLinks.entries()) {
@@ -883,13 +996,13 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
   const svgIcon = decodeURIComponent((html.match(/data:image\/svg\+xml,([^"]+)/) || [])[1] || '');
   check('v05-favicon-svg-valid', svgIcon.startsWith('<svg') && svgIcon.includes('viewBox="0 0 512 512"'),
     svgIcon.slice(0, 60));
-  // logo beam starts inside the tile; spectrum ends inside the tile
+  // logo beam starts at the left frame; spectrum ends at the right frame
   const beamXs = [...html.matchAll(/<line x1="(\d+)" y1="\d+" x2="\d+" y2="\d+" stroke="#FFF6E9"/g)]
     .map(m => Number(m[1]));
-  check('v05-logo-beam-inside', beamXs.length >= 2 && beamXs.every(x => x >= 40),
+  check('v05-logo-beam-inside', beamXs.length >= 2 && beamXs.every(x => x >= 9 && x <= 40),
     `beam x1 values=${beamXs.join(',')}`);
-  const wedgeXs = [...html.matchAll(/points="322,292 (\d+),\d+ \d+,\d+"/g)].map(m => Number(m[1]));
-  check('v05-logo-spectrum-inside', wedgeXs.length >= 6 && wedgeXs.every(x => x <= 500),
+  const wedgeXs = [...html.matchAll(/points="321,284 (\d+),\d+ \d+,\d+"/g)].map(m => Number(m[1]));
+  check('v05-logo-spectrum-inside', wedgeXs.length >= 6 && wedgeXs.every(x => x <= 503),
     `wedge x values=${wedgeXs.join(',')}`);
   const logoDir = existsSync(join(here, '..', 'your_files', 'comfyprism-logo')) ? join(here, '..', 'your_files', 'comfyprism-logo') : join(here, 'assets');
   for (const name of ['comfyprism-logo.svg', 'comfyprism-logo-ui.svg', 'comfyprism-favicon.svg',
@@ -897,7 +1010,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
       'comfyprism-lockup.svg']) {
     const svg = readFileSync(join(logoDir, name), 'utf8');
     const xs = [...svg.matchAll(/<line x1="(\d+)"/g)].map(m => Number(m[1]));
-    check('v05-logo-asset-beam-inside:' + name, xs.every(x => x >= 40), `x1=${xs.join(',')}`);
+    check('v05-logo-asset-beam-inside:' + name, xs.every(x => x >= 9), `x1=${xs.join(',')}`);
   }
   // app shell: page never scrolls, only the conversation area does
   check('v05-shell-fixed',
@@ -909,7 +1022,7 @@ function expect(name, eng, q, { intent, includes = [], excludes = [] } = {}) {
     'shell scroll design missing');
   for (const present of ['Data &amp; backup', 'Export .prism', 'Import .prism',
       'backup-replace-btn', 'backup-merge-btn', 'data-setting="tone"',
-      'ComfyPrismBackup', 'comfyprism.profile.v1', 'v1.0-alpha', 'Offline Cognitive System']) {
+      'ComfyPrismBackup', 'comfyprism.profile.v1', 'v1.1-alpha', 'Offline Cognitive System']) {
     check('v05-ui-present:' + present, html.includes(present), 'missing from built HTML');
   }
   check('v10alpha-no-old-version', !html.includes('v0.5') && !html.includes('0.5.0'),

@@ -1,4 +1,4 @@
-// Build ComfyPrism_v1.0-alpha.html: single file, knowledge embedded as chunked,
+// Build ComfyPrism_v1.1-alpha.html: single file, knowledge embedded as chunked,
 // dictionary-encoded JSON blocks (no Base64). Prints measured sizes.
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const KnowledgeData = require(join(here, 'src/knowledge.js'));
+const ComfyEngine = require(join(here, 'src/engine.js'));
 const entries = KnowledgeData.entries;
 
 // ---- dictionary encoding (dedup of categories / predicates / keywords) ----
@@ -55,6 +56,7 @@ const measures = {
   gzipNaiveBytes: gzipSync(naiveJson).length,
   gzipEncodedBytes: gzipSync(encodedJson).length,
   dictSize: dict.length,
+  knowledgeFingerprint: ComfyEngine.indexFingerprint([entries]),
 };
 
 // ---- chunk the encoded JSON (lazy parse + DOM removal at boot) ----
@@ -86,7 +88,8 @@ const faviconPng32 = 'data:image/png;base64,' +
 const faviconPng16 = 'data:image/png;base64,' +
   readFileSync(join(logoDir, 'comfyprism-logo-16.png')).toString('base64');
 const engine = readFileSync(join(here, 'src/engine.js'), 'utf8');
-const ui = readFileSync(join(here, 'src/ui.js'), 'utf8');
+const ui = readFileSync(join(here, 'src/ui.js'), 'utf8')
+  .replace('__KNOWLEDGE_FINGERPRINT__', measures.knowledgeFingerprint);
 const prism = readFileSync(join(here, 'src/prism.js'), 'utf8');
 
 let html = template
@@ -101,7 +104,7 @@ let html = template
   .replace('__UI__', () => ui);
 
 const out = process.env.COMFYPRISM_OUT || (existsSync(join(here, '..', 'your_files'))
-  ? join(here, '..', 'your_files', 'ComfyPrism_v1.0-alpha.html')
+  ? join(here, '..', 'your_files', 'ComfyPrism_v1.1-alpha.html')
   : join(here, 'ComfyPrism.html'));
 writeFileSync(out, html);
 measures.htmlBytes = bytes(html);

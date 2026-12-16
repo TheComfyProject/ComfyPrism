@@ -2,7 +2,7 @@
 
 ![ComfyPrism logo](assets/comfyprism-logo.svg)
 
-**ComfyPrism v1.0-alpha** is a conversational system that runs entirely
+**ComfyPrism v1.1-alpha** is a conversational system that runs entirely
 inside a single HTML file, fully offline. There is no real LLM inside and
 no trained model weights. Instead, it combines structured knowledge packed
 into the file, BM25 search, statistical intent classification
@@ -16,7 +16,7 @@ answer. That decomposition is visible through the **Show reasoning**
 toggle. When the knowledge is not there, it says so instead of guessing.
 
 - **Try it in the browser:** https://thecomfyproject.github.io/ComfyPrism/
-- **Download:** https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0-alpha/ComfyPrism_v1.0-alpha.html
+- **Download:** https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1-alpha/ComfyPrism_v1.1-alpha.html
 - **Repository:** https://github.com/TheComfyProject/ComfyPrism
 
 The product surface is English-first. Ask in Japanese and it answers in
@@ -26,7 +26,7 @@ Japanese.
 
 ## Quick start
 
-1. Download `ComfyPrism_v1.0-alpha.html` (about 2.40 MB), or open
+1. Download `ComfyPrism_v1.1-alpha.html` (about 6.11 MB), or open
    `ComfyPrism.html` from this repository.
 2. Double-click it. That is the whole install: no server, no account,
    no API key, no network.
@@ -43,7 +43,7 @@ IndexedDB) and are never sent anywhere.
 
 ## What it can do
 
-- **Knowledge questions** from 5,885 built-in entries across 33 categories
+- **Knowledge questions** from 14,965 built-in entries across 33 categories
   (science, geography, history, programming, music, food, film, games,
   animals, sports, everyday life, and more), every entry with an English
   layer. Broad and shallow by design.
@@ -160,8 +160,8 @@ type stays in your browser unless you export a `.prism` file yourself.
 The single-file app is built from the sources in this repository:
 
 - `src/knowledge.js`, `src/knowledge-extra.js`, `src/knowledge-v04.js`,
-  `src/knowledge-self.js` — structured knowledge (5,885 entries, 33
-  categories, all with an English layer)
+  `src/knowledge-v05-*.js`, `src/knowledge-self.js` — structured
+  knowledge (14,965 entries, 33 categories, all with an English layer)
 - `src/engine.js` — intent classification, retrieval, reasoning,
   conversation, code patterns
 - `src/prism.js` — `.prism` backup data layer
@@ -175,20 +175,21 @@ node build.mjs   # builds ComfyPrism.html (or the release file) + measurements
 node test.mjs    # headless conversation + UI static tests
 ```
 
-Measured in Node: engine build about 0.66 s at 5,885 entries; the built
-single HTML is about 2.40 MB, fully offline.
+Measured in Node at 14,965 entries: cold start about 1.5 s, warm start
+about 0.17 s with the cached index, median answer about 0.6 ms. The built
+single HTML is about 6.11 MB, fully offline.
 
 ## Version history
 
-### v1.0-alpha
+### v1.1-alpha
 
-First public alpha. Knowledge grew to 5,885 entries across 33 categories;
-polite-by-default adaptive tone with slang normalization in English and
-Japanese; self-knowledge with live values; profile memory and stronger
-conversation (follow-ups, correction repair, jokes, riddles, shiritori,
-recommendations); `.prism` backup/restore with Replace/Merge and checksum
-validation; neutral charcoal dark mode; fixed app shell with no page
-scroll; favicon set; official black-tile prism logo. See
+Knowledge grew from 5,885 to 14,965 entries across 33 categories, all
+with an English layer. Answer lookup and startup were reworked with
+candidate indexes and a cached compact index, so the larger knowledge
+base stays fast. Everyday conversation improved (backchannels, small
+talk, preference questions, returning to an earlier topic). The official
+logo geometry was rebalanced: prism centred, beam and spectrum reaching
+the tile frame, amber apex dot seated with a separation ring. See
 `RELEASE_NOTES.md` for details.
 
 ## License
