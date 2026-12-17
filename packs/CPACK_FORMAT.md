@@ -57,6 +57,11 @@ which domain words mean what, in both languages.
 ```
 
 `name` is what the Select pack list shows (English first, Japanese fallback).
+Since Core v1.1 the manifest may also carry `examples`
+(`{"ja": [...], "en": [...]}` starter questions shown on the empty state
+while the pack is inserted) and `topics` (words that make the Core suggest
+inserting this pack when another cartridge cannot answer). Both are
+optional; the official packs have built-in fallbacks.
 `core` is an informational compatibility note; the hard gate is the format
 `version`. `updated` / `knowledgeDate` record when the pack content was
 last refreshed, so stale knowledge is visible instead of silent.
@@ -338,6 +343,10 @@ at import time.
   rejected with a reason. A newer format version is rejected whole.
 - Imported packs (manifest, lexicon, knowledge, engine) are stored in
   IndexedDB and re-validated on every load and after backup restore.
+  Since Core v1.1, pack metadata lives on a shelf separate from pack
+  bodies: only the inserted cartridge is loaded, re-importing the same
+  `manifest.id` replaces the old copy, and each selection keeps its own
+  fingerprint-keyed index cache.
 
 ## Limits (v1, Core-enforced)
 
@@ -382,9 +391,9 @@ detection falls. Templates are single-language; `explain` carries ja/en.
 
 ## Pack lineup and builds
 
-Formal-release lineup (2026-12-17): Workbench (`coding`) v1.0.0,
-Inkwell (`writing`) v1.0.0, Passport (`english`) v1.0.0, Groovebox
-(`music`) v1.0.0, Atlas (`study`) v1.0.0. Pack files are named after
+Formal-release lineup (2026-12-17): Workbench (`coding`) v1.1.0,
+Inkwell (`writing`) v1.1.0, Passport (`english`) v1.1.0, Groovebox
+(`music`) v1.1.0, Atlas (`study`) v1.1.0. Pack files are named after
 the proper name (`Workbench.cpack`, `Inkwell.cpack`, `Passport.cpack`,
 `Groovebox.cpack`, `Atlas.cpack`); `manifest.id` stays the stable
 internal id. The archived knowledge
