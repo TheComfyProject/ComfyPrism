@@ -45,7 +45,7 @@ which domain words mean what, in both languages.
 ```json
 {
   "id": "coding",
-  "name": { "ja": "コーディング", "en": "Coding" },
+  "name": { "ja": "Workbench（コーディング）", "en": "Workbench — Coding" },
   "version": "1.0.0",
   "kind": "coding",
   "languages": ["ja", "en"],
@@ -227,7 +227,7 @@ Composition rules in Core:
 - Generated functions never mutate their input.
 - In Core-only mode no pack operations exist, so composition is disabled.
 
-Examples that compose with the Coding pack:
+Examples that compose with Workbench:
 
 - 「偶数だけ取り出して2倍にして合計する関数を書いて」
 - "write a function that keeps even numbers, doubles them, and returns the sum"
@@ -347,7 +347,7 @@ template ≤ 20000 chars, explanation ≤ 1200 chars, verify call ≤ 300
 chars, expression ≤ 90 chars, 80 app fields / 80 app features /
 80 app types / 60 app hints.
 
-## Coding pack build
+## Workbench (coding) pack build
 
 `packs/coding/pack-source.mjs` is the source definition (manifest, lexicon,
 pipeline, diagnostics) and merges `patterns-extra.mjs`,
@@ -362,8 +362,8 @@ knowledge (`packs/archive-2026-12-16/jsonl/プログラミング.jsonl`), then
 replaces the older one and the override count is reported.
 `node tools/build_coding_pack.mjs` checks duplicate ids/titles, validates
 through the Core's `parseCpack` (failing if anything is dropped), and
-writes minified `packs/coding/coding.cpack` plus
-`~/workspace/your_files/coding.cpack`. Same inputs, same bytes.
+writes minified `packs/coding/Workbench.cpack` plus
+`~/workspace/your_files/Workbench.cpack`. Same inputs, same bytes.
 
 ## Non-code packs (generic routing, Core >= 1.0)
 
@@ -382,8 +382,12 @@ detection falls. Templates are single-language; `explain` carries ja/en.
 
 ## Pack lineup and builds
 
-Formal-release lineup (2026-12-17): `coding` v1.0.0, `writing` v1.0.0,
-`english` v1.0.0, `music` v1.0.0, `study` v1.0.0. The archived knowledge
+Formal-release lineup (2026-12-17): Workbench (`coding`) v1.0.0,
+Inkwell (`writing`) v1.0.0, Passport (`english`) v1.0.0, Groovebox
+(`music`) v1.0.0, Atlas (`study`) v1.0.0. Pack files are named after
+the proper name (`Workbench.cpack`, `Inkwell.cpack`, `Passport.cpack`,
+`Groovebox.cpack`, `Atlas.cpack`); `manifest.id` stays the stable
+internal id. The archived knowledge
 base (`packs/archive-2026-12-16/`, 25,125 entries) is fully distributed:
 programming into coding, language/proverbs/literature/work/events into
 writing, English into english, music into music, and the remaining 23
@@ -392,6 +396,8 @@ categories into study. Each pack adds curated `extraKnowledge` on top.
 `node tools/build_pack.mjs <id>` builds a non-coding pack from
 `packs/<id>/pack-source.mjs` (manifest, lexicon, engine,
 `knowledgeCategories`, `extraKnowledge`), validates through `parseCpack`
-failing if anything is dropped, and writes `packs/<id>/<id>.cpack` plus
-`~/workspace/your_files/<id>.cpack`. Coding keeps its own builder.
+failing if anything is dropped, and writes `packs/<id>/<File>.cpack` plus
+`~/workspace/your_files/<File>.cpack`, where `<File>` is the pack's
+proper name (Inkwell, Passport, Groovebox, Atlas). Workbench keeps
+its own builder.
 `node tools/test_packs.mjs` runs the cross-pack smoke battery.
