@@ -319,6 +319,75 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
   }
 }
 
+// --- v1.1: provenance, manifest hints, per-selection index cache ---
+{
+  const pack = {
+    name: 'TestPack', manifest: { id: 'testpack',
+      name: { en: 'TestPack', ja: 'TestPack' }, version: '1.0.0' },
+    entries: [{ title: 'フランス', keywords: ['フランス', '首都'],
+      body: 'フランスの首都はパリである。ヨーロッパの国である。',
+      triples: [['フランス', '首都', 'パリ']], category: '地理', attrs: {},
+      en: { t: 'France', b: 'The capital of France is Paris.', a: ['France'],
+        f: { capital: 'Paris' } } }],
+  };
+  const e = fresh(null, [pack]);
+  const r = e.reply('フランスの首都は？');
+  check('v11-source-pack', r.source && r.source.pack === 'TestPack' &&
+    r.source.title === 'フランス', JSON.stringify(r.source));
+  const parsed = ComfyEngine.parseCpack(JSON.stringify({
+    format: 'comfyprism.cpack', version: 2,
+    manifest: { id: 'hinted', name: { en: 'Hinted' },
+      examples: { ja: ['例の質問'], en: ['Example question'] },
+      topics: ['首都', 'capital'] },
+    knowledge: [{ title: 'x', body: 'y' }],
+  }));
+  check('v11-manifest-hints', parsed.ok &&
+    parsed.pack.manifest.examples.ja[0] === '例の質問' &&
+    parsed.pack.manifest.topics.includes('capital'),
+    JSON.stringify(parsed.pack && parsed.pack.manifest));
+  // setPacks with a cached index restores instead of rebuilding
+  const idx = e.exportIndex();
+  const gen = e.indexGeneration();
+  e.setPacks([], null);
+  const genAfterClear = e.indexGeneration();
+  e.setPacks([pack], idx);
+  check('v11-index-cache-restore', e.indexGeneration() === genAfterClear &&
+    genAfterClear > gen, `gen=${gen} clear=${genAfterClear} now=${e.indexGeneration()}`);
+  const r2 = e.reply('フランスの首都は？');
+  check('v11-index-cache-answer', r2.text.includes('パリ'), r2.text);
+  const detail = e.entryDetail('フランス', 'TestPack');
+  check('v11-entry-detail', detail && detail.body.includes('パリ') &&
+    detail.category === '地理', JSON.stringify(detail));
+  // async pack loading reports progress and answers afterwards
+  const e2 = fresh(null, []);
+  const ticks = [];
+  const added = await e2.setPacksAsync([pack], null,
+    (done, total) => ticks.push([done, total]));
+  check('v11-async-setpacks', added === 1 && ticks.length >= 1 &&
+    e2.reply('フランスの首都は？').text.includes('パリ'),
+    `added=${added} ticks=${ticks.length}`);
+}
+// --- v1.1 power-up: iterative app editing with the real Workbench ---
+{
+  const wbPath = join(here, 'packs/Workbench.cpack');
+  if (existsSync(wbPath)) {
+    const parsed = ComfyEngine.parseCpack(readFileSync(wbPath, 'utf8'));
+    const e = fresh(null, [parsed.pack]);
+    e.setSettings({ language: 'ja' });
+    const r1 = e.reply('読書記録アプリ作って');
+    check('v11-app-assemble', r1.intent === 'code' &&
+      r1.text.includes('id="search"'), r1.intent);
+    const r2 = e.reply('ダークモードも付けて');
+    check('v11-app-edit-add', r2.intent === 'code' &&
+      r2.text.includes('ダークモードを足した'), r2.text.slice(0, 80));
+    const r3 = e.reply('検索は外して');
+    check('v11-app-edit-remove', r3.intent === 'code' &&
+      !r3.text.includes('id="search"'), r3.text.slice(0, 80));
+    const r4 = e.reply('こんにちは');
+    check('v11-app-edit-chat-safe', r4.intent === 'greeting', r4.intent);
+  }
+}
+
 // --- built HTML: single file, offline, core-sized ---
 {
   const htmlPath = join(here, 'ComfyPrism.html');
@@ -330,7 +399,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
       !html.includes('Music is my thing'), 'suggestion cards should be gone');
     check('html-pack-selector', html.includes('Select pack') &&
       html.includes('Search packs...') && html.includes('Core only') &&
-      html.includes('One cartridge at a time'), 'pack selector missing');
+      html.includes('Drop .cpack files anywhere'), 'pack selector missing');
     check('html-cpack-import', html.includes('accept=".cpack,.jsonl,.json,.txt"') &&
       html.includes('parseCpack') && html.includes('generators'),
       'cpack import missing from built HTML');
@@ -342,7 +411,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
         `embedded=${data.entries.length}`);
     }
   } else {
-    check('html-exists', false, htmlPath + ' (run node build.mjs)');
+    check('html-exists', false, htmlPath);
   }
 }
 

@@ -1,4 +1,4 @@
-// Build the ComfyPrism v1.0 HTML: single file, core entries embedded as chunked,
+// Build the ComfyPrism v1.1 HTML: single file, core entries embedded as chunked,
 // dictionary-encoded JSON blocks (no Base64). Prints measured sizes.
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync, existsSync } from 'fs';

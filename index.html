@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ComfyPrism — Offline Cognitive System</title>
-<meta name="description" content="ComfyPrism v1.0: an offline conversational system in a single HTML file, with swappable .cpack knowledge cartridges. No real LLM inside. Five free packs, no server, no account.">
+<meta name="description" content="ComfyPrism v1.1: an offline conversational system in a single HTML file, with swappable .cpack knowledge cartridges. No real LLM inside. Five free packs, no server, no account.">
 <link rel="icon" type="image/svg+xml" href="assets/comfyprism-favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/comfyprism-logo-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/comfyprism-logo-16.png">
@@ -134,17 +134,20 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <p class="lede">A conversational system that lives in a single HTML file and runs
       fully offline. No real LLM inside, no trained weights, no server, no account.
       The Core talks and remembers; knowledge arrives on swappable cartridges
-      called packs.</p>
-    <div><span class="badge"><b>v1.0</b> &nbsp;·&nbsp; single HTML Core &nbsp;·&nbsp; about 581 KB &nbsp;·&nbsp; MIT</span></div>
+      called packs. New in v1.1: a pack shelf with bulk and drag-and-drop
+      import, starter questions with shelf guidance, source display,
+      generated-app preview, and a Prism that learns from the questions
+      it cannot answer.</p>
+    <div><span class="badge"><b>v1.1</b> &nbsp;·&nbsp; single HTML Core &nbsp;·&nbsp; about 643 KB &nbsp;·&nbsp; MIT</span></div>
     <div class="cta">
       <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
-      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/ComfyPrism_v1.0.html">Download v1.0</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/ComfyPrism_v1.1.html">Download v1.1</a>
     </div>
     <p class="fine">Open the downloaded file to run it. Then import a pack from Select pack. Nothing is installed and nothing phones home.</p>
     <div class="stats">
-      <div class="stat"><div class="num">581 KB</div><div class="lbl">Core, one HTML file</div></div>
+      <div class="stat"><div class="num">643 KB</div><div class="lbl">Core, one HTML file</div></div>
       <div class="stat"><div class="num">5</div><div class="lbl">free cartridge packs</div></div>
-      <div class="stat"><div class="num">26,137</div><div class="lbl">knowledge entries in packs</div></div>
+      <div class="stat"><div class="num">26,199</div><div class="lbl">knowledge entries in packs</div></div>
       <div class="stat"><div class="num">0</div><div class="lbl">servers, accounts, tracking</div></div>
     </div>
   </div>
@@ -160,8 +163,8 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       reply carries its intent classification, search hits with scores, and
       reasoning steps.</p>
     <figure class="shot">
-      <img src="docs/screenshots/comfyprism.png" alt="Screenshot of the ComfyPrism v1.0 interface">
-      <figcaption class="caption">ComfyPrism v1.0, running in the browser.
+      <img src="docs/screenshots/comfyprism.png" alt="Screenshot of the ComfyPrism v1.1 interface">
+      <figcaption class="caption">ComfyPrism v1.1, running in the browser.
         Open the app to try it yourself.</figcaption>
     </figure>
   </div>
@@ -174,48 +177,51 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       from <b>Select pack</b> at the bottom of the app, pick one pack, or run Core only.
       Packs are declarative JSON; JavaScript inside a pack is never executed. Imported
       packs persist in IndexedDB and are included in <code>.prism</code> backups.
-      All five packs are free.</p>
+      All five packs are free. In v1.1 the shelf keeps pack metadata apart
+      from pack bodies and loads only the inserted cartridge; import many
+      packs at once or drop them anywhere on the page, re-import to update
+      without duplicates, and remove packs individually.</p>
     <div class="grid">
-      <div class="card"><div class="rule"></div><div class="k">Workbench — Coding v1.0.0</div>
+      <div class="card"><div class="rule"></div><div class="k">Workbench — Coding v1.1.0</div>
         <h3>Code and app generation</h3>
-        <p>2,972 knowledge entries, 323 generation patterns, 59 composition operations,
-        and 195 diagnostics for bug fixing, code generation, and app generation. Apps are
+        <p>2,980 knowledge entries, 343 generation patterns, 59 composition operations,
+        and 197 diagnostics for bug fixing, code generation, and app generation. Apps are
         assembled into a single HTML file from 28 field types, 30 feature parts (search,
         charts, timers, dark mode, CSV import/export, calendar, notifications, printing,
         sharing, undo, paging, progress bars, streaks, and more), and 18 app types.
         Unknown app names become generic CRUD apps by field estimation. PeerJS apps,
         quizzes, and games use templates.</p>
         <p style="margin-top:14px"><a href="packs/Workbench.cpack">packs/Workbench.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Workbench.cpack">release asset</a></p></div>
-      <div class="card"><div class="rule"></div><div class="k">Inkwell — Writing v1.0.0</div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Workbench.cpack">release asset</a></p></div>
+      <div class="card"><div class="rule"></div><div class="k">Inkwell — Writing v1.1.0</div>
         <h3>Writing and keigo</h3>
-        <p>2,134 knowledge entries, 43 generation patterns, and 62 diagnostics.
+        <p>2,146 knowledge entries, 57 generation patterns, and 72 diagnostics.
         Business email and other writing templates, with polite-language correction
         diagnostics.</p>
         <p style="margin-top:14px"><a href="packs/Inkwell.cpack">packs/Inkwell.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Inkwell.cpack">release asset</a></p></div>
-      <div class="card"><div class="rule"></div><div class="k">Passport — English v1.0.0</div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Inkwell.cpack">release asset</a></p></div>
+      <div class="card"><div class="rule"></div><div class="k">Passport — English v1.1.0</div>
         <h3>English learning</h3>
-        <p>3,494 knowledge entries, 34 generation patterns, and 62 diagnostics.
+        <p>3,508 knowledge entries, 46 generation patterns, and 72 diagnostics.
         Words, phrasal verbs, idioms, conversation, grammar, and phrase collections,
         with corrections for mistakes Japanese speakers commonly make.</p>
         <p style="margin-top:14px"><a href="packs/Passport.cpack">packs/Passport.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Passport.cpack">release asset</a></p></div>
-      <div class="card"><div class="rule"></div><div class="k">Groovebox — Music v1.0.0</div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Passport.cpack">release asset</a></p></div>
+      <div class="card"><div class="rule"></div><div class="k">Groovebox — Music v1.1.0</div>
         <h3>DTM and DJ practice</h3>
-        <p>1,628 knowledge entries, 33 generation patterns, and 38 diagnostics.
+        <p>1,644 knowledge entries, 45 generation patterns, and 48 diagnostics.
         Chord progressions, arrangement and set plans, checklists, and BPM delay
         and Camelot tables.</p>
         <p style="margin-top:14px"><a href="packs/Groovebox.cpack">packs/Groovebox.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Groovebox.cpack">release asset</a></p></div>
-      <div class="card"><div class="rule"></div><div class="k">Atlas — Study v1.0.0</div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Groovebox.cpack">release asset</a></p></div>
+      <div class="card"><div class="rule"></div><div class="k">Atlas — Study v1.1.0</div>
         <h3>General knowledge</h3>
-        <p>15,909 knowledge entries, 30 generation patterns, and 33 diagnostics.
+        <p>15,921 knowledge entries, 44 generation patterns, and 45 diagnostics.
         Geography, science, history, animals, film, everyday life, and more, with
         quiz, memorization-sheet, and study-plan generation and misconception
         diagnostics.</p>
         <p style="margin-top:14px"><a href="packs/Atlas.cpack">packs/Atlas.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Atlas.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Atlas.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Core only</div>
         <h3>No cartridge loaded</h3>
         <p>Conversation, English and Japanese understanding, memory, and 40
@@ -232,7 +238,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <div class="grid">
       <div class="card"><div class="rule"></div><div class="k">Offline</div>
         <h3>One Core file, no network</h3>
-        <p>The Core is a single HTML file of about 581 KB. Download it, open it, talk
+        <p>The Core is a single HTML file of about 643 KB. Download it, open it, talk
         to it on a plane. No install, no server, no API key, no external requests.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Honest</div>
         <h3>Not an LLM, on purpose</h3>
@@ -242,7 +248,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       <div class="card"><div class="rule"></div><div class="k">Cartridges</div>
         <h3>Swap what it knows</h3>
         <p>Factual knowledge and domain engines live in <code>.cpack</code> packs, not in
-        the Core. Five free packs carry 26,137 knowledge entries in total. One pack is
+        the Core. Five free packs carry 26,199 knowledge entries in total. One pack is
         active at a time, or none in Core only mode.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Transparency</div>
         <h3>Show reasoning</h3>
@@ -269,7 +275,27 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       <div class="card"><div class="rule"></div><div class="k">Code</div>
         <h3>Assembled apps, verified code</h3>
         <p>Workbench assembles single-HTML apps from declared field types and
-        feature parts, and execution-verifies generated pure-function JavaScript.</p></div>
+        feature parts, and execution-verifies generated pure-function JavaScript.
+        Generated HTML can be previewed in a sandbox and downloaded, and
+        follow-ups like “add dark mode” edit the same app spec.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Shelf</div>
+        <h3>Only the inserted cartridge loads</h3>
+        <p>Pack metadata lives on a shelf apart from pack bodies, with a
+        per-selection index cache and non-freezing index builds that show a
+        loading percentage. Starter questions match the inserted pack, and
+        unanswered questions point to the shelf pack that covers them.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Provenance</div>
+        <h3>Source on every factual answer</h3>
+        <p>Factual answers carry a Source chip naming the pack and entry;
+        tapping it opens the knowledge entry itself, with category, keywords,
+        and graph relations.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">Growth</div>
+        <h3>Teach it what it missed</h3>
+        <p>Questions Prism cannot answer collect in Settings, where you can
+        teach the answer and have it remembered immediately. Learned facts
+        can be edited or deleted one by one and exported as your own
+        My Pack cartridge. The interface follows the Language setting,
+        Japanese included.</p></div>
     </div>
   </div>
 </section>
@@ -308,12 +334,13 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <p class="sub">Three steps, none of them an installer.</p>
     <div class="steps">
       <div class="card"><div class="big">1</div><h3>Get the Core</h3>
-        <p>Download <code>ComfyPrism_v1.0.html</code> from the v1.0 release, or open the
+        <p>Download <code>ComfyPrism_v1.1.html</code> from the v1.1 release, or open the
         app right here in your browser.</p></div>
       <div class="card"><div class="big">2</div><h3>Slot in a pack</h3>
         <p>Download a free <code>.cpack</code> such as <code>Workbench.cpack</code> or
         <code>Atlas.cpack</code>, then import and select it from <b>Select pack</b> at
-        the bottom of the app.</p></div>
+        the bottom of the app. Several packs can be imported at once, or
+        dropped anywhere on the page.</p></div>
       <div class="card"><div class="big">3</div><h3>Ask, then back up</h3>
         <p>Try “Who are you?”, 「富士山の高さはどれくらい？」 with Atlas, or ask
         Workbench for an app. Export a <code>.prism</code> backup, packs included,
@@ -359,10 +386,10 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       <p>A <code>.cpack</code> cartridge: a declarative JSON file carrying factual
       knowledge and, for some packs, generation patterns, composition operations, and
       diagnostics. Import it from Select pack and select it to use it. Five free packs
-      ship with v1.0: Workbench, Inkwell, Passport, Groovebox, and Atlas, with 26,137
+      ship with v1.1 (all at v1.1.0): Workbench, Inkwell, Passport, Groovebox, and Atlas, with 26,199
       knowledge entries in total. JavaScript inside a pack is never executed.</p></details>
     <details><summary>Does it really work offline?</summary>
-      <p>Yes. The Core is one HTML file of about 581 KB, and packs are local files you
+      <p>Yes. The Core is one HTML file of about 643 KB, and packs are local files you
       import once. After that, everything runs in your browser with no external
       requests, no account, and no server.</p></details>
     <details><summary>What happens with no pack loaded?</summary>
@@ -387,12 +414,12 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
   <div class="wrap" style="text-align:center">
     <img src="assets/comfyprism-logo.svg" alt="ComfyPrism logo" width="96" height="96" style="border-radius:22px">
     <h2 style="margin-top:20px">One Core. Swappable cartridges. Visible reasoning.</h2>
-    <p class="sub" style="margin-left:auto;margin-right:auto">ComfyPrism v1.0 is part of
+    <p class="sub" style="margin-left:auto;margin-right:auto">ComfyPrism v1.1 is part of
       TheComfyProject, a family of single-file offline tools. The Core and all five
       packs are free.</p>
     <div class="cta">
       <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
-      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/ComfyPrism_v1.0.html">Download v1.0</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/ComfyPrism_v1.1.html">Download v1.1</a>
     </div>
   </div>
 </section>
@@ -401,12 +428,12 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
 <footer>
   <div class="wrap foot">
     <img src="assets/comfyprism-logo.svg" alt="" width="34" height="34">
-    <span><b style="color:var(--text)">ComfyPrism</b> — Offline Cognitive System · v1.0<br>
+    <span><b style="color:var(--text)">ComfyPrism</b> — Offline Cognitive System · v1.1<br>
     © 2026 TheComfyProject · MIT License</span>
     <nav>
       <a href="ComfyPrism.html">Try in browser</a>
       <a href="https://github.com/TheComfyProject/ComfyPrism">GitHub</a>
-      <a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0">v1.0 release</a>
+      <a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1">v1.1 release</a>
     </nav>
   </div>
 </footer>

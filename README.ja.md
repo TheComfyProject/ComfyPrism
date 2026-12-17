@@ -4,7 +4,7 @@
 
 **単一HTMLで動くオフライン会話システム。知識はカートリッジで差し替える。**
 
-本物のLLMは入っておらず、学習済みの重みもない。Core本体（約581KB）は
+本物のLLMは入っておらず、学習済みの重みもない。Core本体（約643KB）は
 会話、日英の理解、記憶、自己知識を担当する。事実知識と分野エンジンは、
 任意のカートリッジパック（`.cpack`）をインポートして差し替えて使う。
 アカウント不要、インストール不要、ネットワーク不要。
@@ -12,11 +12,11 @@
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v1.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0)
+[![Version](https://img.shields.io/badge/version-v1.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0)
+### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -24,12 +24,18 @@
 
 ## Highlights
 
-- **単一ファイルのCore**: アプリ全体が自己完結したHTMLファイル1枚（約581KB）で、CDN依存なし。ローカルファイルから完全オフラインで動く
-- **カートリッジパック**: 事実知識と分野エンジンは本体に焼き込まれていない。**Select pack** から `.cpack` ファイルをインポートし、1枚選ぶか、**Core only** で使う。パックを差し替えれば、知っていることと生成できることが差し替わる
-- **無料の5パック**: Workbench、Inkwell、Passport、Groovebox、Atlas の5枚で、知識は合計26,137件（下の表を参照）
-- **会話と記憶はCore側**: 日英の理解、日常会話、教えた事実の記憶に加え、自己知識40件で自分自身のこと、仕組み、できないことを語れる
+- **単一ファイルのCore**: アプリ全体が自己完結したHTMLファイル1枚（約643KB）で、CDN依存なし。ローカルファイルから完全オフラインで動く
+- **カートリッジの棚**: インポートしたパックのメタデータは棚に、本体とは分けて保存され、読み込まれるのは差し込み中のカートリッジだけ。選択ごとに索引キャッシュを持つため、差し戻し時の索引再構築を省ける。パック1枚、または **Core only** で使う
+- **パック管理が簡単**: `.cpack` を複数まとめて取り込む一括取り込みと、ページへのドラッグ＆ドロップ取り込みに対応。同じパックを再インポートすると古いコピーを置き換え、重複は溜まらない。パックは個別に削除できる
+- **無料の5パックはv1.1.0へ**: Workbench、Inkwell、Passport、Groovebox、Atlas の5枚で、知識は合計26,199件（下の表を参照）。各パックが質問例とトピックのヒントをmanifestに持つ
+- **最初の質問を案内**: 空状態では差し込み中カートリッジの質問例チップを表示する。答えられない質問では、その話題をカバーする棚のパックを案内し、差し替えて再質問できる
+- **出どころ表示**: 事実回答にはパック名とエントリ名のSourceチップが付き、押すと知識エントリの詳細（カテゴリ、キーワード、関係グラフ）が開く。生成コードには生成元パックが表示される
+- **生成アプリのプレビュー**: HTMLコードブロックにサンドボックスプレビューとDownload .htmlボタンが付き、Workbenchのアプリをチャット内で試して保存できる。「ダークモードも付けて」「検索は外して」のような追加指示で、同じ仕様を組み直す反復編集もできる
+- **育つPrism**: 答えられなかった質問は設定に集まり、その場で答えを教えて覚えさせられる。覚えた事実と手入力した事実は個別に編集・削除でき、自分のMy Pack（`.cpack`）として書き出せる
+- **会話と記憶はCore側**: 日英の理解、日常会話、教えた事実の記憶に加え、自己知識40件で自分自身のこと、仕組み、できないことを語れる。画面全体のUIも言語設定に追随し、日本語表示になる
 - **正直な設計**: Core only では事実質問に答えず、読み込んだパックに知識がなければ、推測せずにそう言う
 - **Show reasoning**: 有効にすると、各返信に意図分類、スコア付きの検索ヒット、推論過程が表示される。演出ではなく実際のトレースをそのまま出す
+- **固まらない索引構築**: 大きなカートリッジの索引は分割して構築し、読み込み％を表示する。読み込み中の切り替えも直列化され、索引が壊れない
 - **安全なパック**: `.cpack` は宣言型JSONで、パック内のJavaScriptは実行されない
 - **永続化**: インポートしたパックはIndexedDBに保存され、再読み込み後も復元される。`.prism` バックアップにもパック込みで含まれる
 - **プライバシー**: アカウントなし、トラッキングなし、外部リクエストなし。入力した内容はブラウザの外に出ない
@@ -37,27 +43,35 @@
 ### 5つのパック
 
 パックは全て無料。下の表から1枚ずつダウンロードするか、Coreと5パック全部入りの
-[ComfyPrism.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/ComfyPrism.zip) をまとめて取るか、このリポジトリの `packs/` からも取れる。
+[ComfyPrism.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/ComfyPrism.zip) をまとめて取るか、このリポジトリの `packs/` からも取れる。
 
 | パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
 | --- | --- | --- | --- |
-| **Workbench**（コーディング） v1.0.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,972 · 323 · 195 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Workbench.cpack) |
-| **Inkwell**（文章・メール） v1.0.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,134 · 43 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Inkwell.cpack) |
-| **Passport**（英語学習） v1.0.0 | 英単語、慣用表現、文法、英会話と、よくあるミスの診断 | 3,494 · 34 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Passport.cpack) |
-| **Groovebox**（DTM・DJ） v1.0.0 | DTMとDJの実践知識、コード進行、セットプラン、BPMとCamelotの表 | 1,628 · 33 · 38 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Groovebox.cpack) |
-| **Atlas**（学習・教養） v1.0.0 | 教養知識、クイズ、暗記シート、学習計画 | 15,909 · 30 · 33 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Atlas.cpack) |
+| **Workbench**（コーディング） v1.1.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,980 · 343 · 197 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Workbench.cpack) |
+| **Inkwell**（文章・メール） v1.1.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,146 · 57 · 72 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Inkwell.cpack) |
+| **Passport**（英語学習） v1.1.0 | 英単語、慣用表現、文法、英会話と、よくあるミスの診断 | 3,508 · 46 · 72 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Passport.cpack) |
+| **Groovebox**（DTM・DJ） v1.1.0 | DTMとDJの実践知識、コード進行、セットプラン、BPMとCamelotの表 | 1,644 · 45 · 48 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Groovebox.cpack) |
+| **Atlas**（学習・教養） v1.1.0 | 教養知識、クイズ、暗記シート、学習計画 | 15,921 · 44 · 45 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Atlas.cpack) |
 
 Workbenchには、コードとアプリの組み立てに使う合成操作59件も含まれる。
 
-## What is new in v1.0
+## What is new in v1.1
 
-v1.0は根本的な作り直しで、旧プレリリース版は削除した。
+カートリッジをちゃんと使えるようにし、使うほど育つPrismにした版。
+パックの差し替え体験を仕上げ、使って賢くなる循環を追加した。
 
-- **知識をCoreから外へ**: 全知識を大きな1ファイルに内蔵する旧方式は廃止した。Coreは約581KBになり、会話、日英の理解、記憶、自己知識40件に特化した
-- **カートリッジ方式の `.cpack`**: 事実知識と分野エンジンは任意のパックで供給し、**Select pack** からインポートして差し替える。有効なパックは1枚、またはCore onlyで0枚。パックは宣言型JSONで、パック内JSは実行しない。インポートしたパックはIndexedDBに残り、再読み込み後も復元され、`.prism` バックアップにも含まれる
-- **公開時点で5パック、全て無料**: Workbench、Inkwell、Passport、Groovebox、Atlasの5枚で、各v1.0.0。知識は合計26,137件
-- **Workbenchのアプリ組み立て**: 固定テンプレートへの当てはめだけでなく、項目28種、機能部品30種、アプリ種別18種から依頼仕様に合わせて単一HTMLへ組み立てる。未知のアプリ名は項目推定で汎用CRUDになる。PeerJS、クイズ、ゲームは雛形方式の特殊系として残る
-- **正直なCore only**: パックなしでは会話と記憶のみで、事実を知っているふりはしない
+- **パックの棚**: パックのメタデータと本体を分けて保存し、起動時も切り替え時も差し込み中カートリッジだけを読み込む。選択ごとに索引キャッシュを持つため差し戻しが速い。既存の保存パックは初回起動時に自動で移行し、重複は統合される
+- **パック管理**: 一括取り込みとドラッグ＆ドロップ取り込み、再インポートによる更新置換（重複は溜まらない）、セレクターからの個別削除。取り込み結果はメインUIに表示される
+- **質問例チップと棚案内**: 空状態で差し込み中カートリッジの質問例を表示し、答えられない質問ではカバーする棚のパックを案内して差し替え再質問できる
+- **Source表示と詳細**: 回答にSourceチップが付き、押すとカテゴリ、キーワード、関係グラフ付きで知識エントリ詳細が開く
+- **生成HTMLのプレビューとダウンロード**: 生成アプリをサンドボックスでその場で試せ、.htmlとして保存できる
+- **記憶管理**: 覚えた事実を設定で一覧し、個別に編集・削除できる
+- **答えられなかった質問リストと教えて覚える**: 答えられなかった質問が設定に集まり、その場で答えを教えて即座に覚えさせられる。リストは書き出しと消去ができる
+- **My Pack書き出し**: 覚えた事実と手入力した事実を、自分の `.cpack` カートリッジとして書き出して保存・共有・再インポートできる
+- **Workbenchの反復編集**: アプリ組み立て後、「ダークモードも付けて」「検索は外して」のような追加指示で同じ仕様を組み直す。保存データはそのまま使える
+- **固まらない索引構築**: 索引を分割構築して読み込み％を表示し、読み込み中の切り替えは直列化して索引破損を防ぐ
+- **UI日本語化**: 回答だけでなく画面全体が言語設定に追随する
+- **5パック全てv1.1.0へ拡充**: 全パックにmanifestの質問例とトピックを持たせ、知識・生成・診断を増やした（知識合計26,199件）。Grooveboxは実践的なハウス／DJ知識と生成を追加、Passportは場面別英語表現と冠詞の案内を追加、WorkbenchはGit操作とコード生成パターン20件を追加、Inkwellは文章テンプレートを追加、Atlasはクイズ第2弾と学習法を追加した
 
 ## Getting Started
 
@@ -67,12 +81,12 @@ v1.0は根本的な作り直しで、旧プレリリース版は削除した。
 
 ### 方法2: ダウンロードしてローカルで使う
 
-[v1.0リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0)から `ComfyPrism_v1.0.html` をダウンロードして、モダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
+[v1.1リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1)から `ComfyPrism_v1.1.html` をダウンロードして、モダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
 
 ### パックを追加する
 
-1. 上の表、このリポジトリの `packs/`、またはv1.0リリース資産から `.cpack` ファイルをダウンロードする。
-2. アプリ下部の **Select pack** から `.cpack` ファイルをインポートする。
+1. 上の表、このリポジトリの `packs/`、またはv1.1リリース資産から `.cpack` ファイルをダウンロードする。
+2. アプリ下部の **Select pack** から `.cpack` ファイルをインポートする。複数まとめて取り込んだり、ページにドラッグ＆ドロップしたりもできる。既にあるパックを再インポートすると新しいコピーに置き換わる。
 3. 使うパックを選ぶ。事実回答なしで会話と記憶だけ使う場合は **Core only** を選ぶ。
 
 インポートしたパックはIndexedDBに保存されるので、再読み込み後も残る。
@@ -107,13 +121,13 @@ Core本体に事実知識ベースはなく、あるのは自己知識40件だ�
 限りブラウザの外に出ない。保存データはブラウザ内（localStorageと
 IndexedDB）にあるため、`.prism` バックアップを勧める。
 
-検証: Coreテスト116件、コーディング電池236件、5パック横断25件、
-組み立てプローブ20件、DOMシミュレーション12件、既存プローブ44件が
-全て通過している。
+検証: Coreテスト126件、コーディング電池236件、5パック横断25件、
+コーディングプローブ44件、組み立てプローブ20件とDOMシミュレーション12件、
+実ChromiumのE2E 23件＋19件、移行とバックアップ往復7件が全て通過している。
 
 ## Known Limitations
 
-ComfyPrismはLLMではなく、v1.0でもそれは変わらない。次の限界がある。
+ComfyPrismはLLMではなく、v1.1でもそれは変わらない。次の限界がある。
 
 - 読み込んだパックにない事実には答えられない。インターネットには接続しないため、最新情報にも答えられない。Core onlyでは事実質問に一切答えない
 - 複雑な言い換え、長文読解、自由な多段推論は弱い
