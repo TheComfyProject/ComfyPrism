@@ -2,9 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/docs/screenshots/comfyprism.png" alt="ComfyPrism v1.1" width="860">
 
-[![Version](https://img.shields.io/badge/version-v1.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/TheComfyProject/ComfyPrism/blob/main/LICENSE)
-[![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
+[![Version](https://img.shields.io/badge/version-v1.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/TheComfyProject/ComfyPrism/blob/main/LICENSE) [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
 </div>
 
