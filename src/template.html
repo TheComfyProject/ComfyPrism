@@ -288,6 +288,30 @@
     font-size:13px; font-weight:550;
   }
   #pack-btn:hover{border-color:var(--accent-border);}
+  /* v1.2: document attach button and loaded-file chip */
+  #attach-btn{
+    display:flex; align-items:center; justify-content:center;
+    width:34px; height:34px; flex:0 0 auto;
+    border:1px solid var(--line); background:var(--accent-tint);
+    color:var(--muted); border-radius:50%; padding:0;
+  }
+  #attach-btn:hover{border-color:var(--accent-border); color:var(--ink);}
+  #doc-chip{
+    display:none; align-items:center; gap:8px; max-width:100%;
+    border:1px solid var(--accent-border); background:var(--accent-tint);
+    color:var(--ink); border-radius:999px; padding:5px 6px 5px 12px;
+    font-size:12.5px; margin:2px 10px 6px 0; width:fit-content;
+  }
+  #doc-chip.show{display:flex;}
+  #doc-chip .doc-name{overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; max-width:min(320px, 52vw); font-weight:550;}
+  #doc-chip .doc-meta{color:var(--muted); white-space:nowrap;}
+  #doc-chip-clear{
+    border:none; background:transparent; color:var(--muted);
+    width:22px; height:22px; border-radius:50%; padding:0;
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  #doc-chip-clear:hover{color:var(--ink); background:var(--surface);}
   #pack-btn .pack-btn-label{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   #pack-btn svg{color:var(--muted);}
   #pack-panel{
@@ -601,7 +625,7 @@
 <aside id="sidebar" aria-label="Chats">
   <div class="side-head">
     <div class="logo-mark">__LOGO_SVG__</div>
-    <div><span class="name">ComfyPrism</span> <span class="ver">v1.1</span></div>
+    <div><span class="name">ComfyPrism</span> <span class="ver">v1.2</span></div>
   </div>
   <button id="new-chat">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -650,8 +674,19 @@
 
   <div id="composer-wrap">
     <div id="composer">
+      <div id="doc-chip" role="status">
+        <span class="doc-name" id="doc-chip-name"></span>
+        <span class="doc-meta" id="doc-chip-meta"></span>
+        <button id="doc-chip-clear" type="button" aria-label="Remove loaded file" title="Remove loaded file">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
       <textarea id="input" rows="1" placeholder="Message ComfyPrism…" autocomplete="off"></textarea>
       <div class="composer-bar">
+        <button id="attach-btn" type="button" aria-label="Attach a txt, md, csv, or json file" title="Attach a txt / md / csv / json file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <input id="attach-file" type="file" accept=".txt,.md,.markdown,.csv,.json,.cpack,.jsonl" multiple hidden>
         <button id="pack-btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Select knowledge pack">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 21 8l-9 5-9-5 9-5Z"/><path d="M3 13l9 5 9-5"/></svg>
           <span class="pack-btn-label" id="pack-btn-label">Select pack</span>
@@ -916,7 +951,7 @@
           </div>
           <div class="dev-block">
             <h4>Engine</h4>
-            <p>ComfyPrism v1.1 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
+            <p>ComfyPrism v1.2 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
           </div>
         </div>
       </section>

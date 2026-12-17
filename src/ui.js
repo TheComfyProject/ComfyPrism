@@ -103,8 +103,16 @@
       hintEnter: 'Enter to send · Shift+Enter for a new line',
       hintCtrl: 'Enter for a new line · Ctrl+Enter to send',
       selectPack: 'Select pack', searchPacks: 'Search packs...',
-      importPack: 'Import pack', dropNote: 'Drop .cpack files anywhere',
-      dropBox: 'Drop pack files to import them',
+      importPack: 'Import pack', dropNote: 'Drop .cpack packs or txt/md/csv/json files anywhere',
+      dropBox: 'Drop .cpack packs, or a txt / md / csv / json file to read',
+      attachTitle: 'Attach a txt / md / csv / json file (or a .cpack pack)',
+      docLoaded: (name, meta) => 'Loaded ' + name + ' (' + meta + '). Ask me to summarize it, search it, or total a column.',
+      docTooBig: (name) => name + ' is too large to read here (limit 2 MB). Split it or trim it first.',
+      docFailed: (name, why) => 'Could not read ' + name + ': ' + why,
+      docCleared: 'Loaded file removed.',
+      docTruncated: 'truncated', linesWord: 'lines', charsWord: 'chars',
+      patternsWord: 'patterns', diagnosticsWord: 'diagnostics',
+      warningsWord: 'Warnings',
       settings: 'Settings',
       settingsSub: 'Saved in this browser, applied right away.',
       coreOnly: 'Core only', allPacks: 'All packs', entries: 'entries',
@@ -165,8 +173,16 @@
       hintEnter: 'Enterで送信 · Shift+Enterで改行',
       hintCtrl: 'Enterで改行 · Ctrl+Enterで送信',
       selectPack: 'パックを選ぶ', searchPacks: 'パックを検索...',
-      importPack: 'パックを取り込む', dropNote: '.cpackをどこに落としてもOK',
-      dropBox: 'パックファイルを落として取り込む',
+      importPack: 'パックを取り込む', dropNote: '.cpackやtxt/md/csv/jsonをどこに落としてもOK',
+      dropBox: '.cpackパック、またはtxt / md / csv / jsonファイルを落としてね',
+      attachTitle: 'txt / md / csv / jsonファイル（または.cpack）を添付',
+      docLoaded: (name, meta) => name + 'を読み込んだよ（' + meta + '）。「要約して」「○○について書いてある？」「合計を出して」みたいに聞いてね。',
+      docTooBig: (name) => name + 'は大きすぎてここでは読めない（上限2MB）。分割するか削ってから試してね。',
+      docFailed: (name, why) => name + 'を読めなかった：' + why,
+      docCleared: '読み込んだファイルを外したよ。',
+      docTruncated: '一部切り詰め', linesWord: '行', charsWord: '文字',
+      patternsWord: '生成パターン', diagnosticsWord: '診断',
+      warningsWord: '警告',
       settings: '設定',
       settingsSub: 'このブラウザに保存され、すぐに反映される。',
       coreOnly: 'Coreのみ', allPacks: '全パック', entries: '件',
@@ -1117,12 +1133,24 @@
     } else {
       renderPackList();
     }
-    const parts = done.map((d) => (d.updated
-      ? t('updated') + ' ' + d.name +
-        (d.oldVersion && d.newVersion && d.oldVersion !== d.newVersion
-          ? ' v' + d.oldVersion + ' to v' + d.newVersion : '')
-      : t('imported') + ' ' + d.name) +
-      ' (' + d.entries.toLocaleString('en-US') + ' ' + t('entries') + ')');
+    const parts = done.map((d) => {
+      let line = (d.updated
+        ? t('updated') + ' ' + d.name +
+          (d.oldVersion && d.newVersion && d.oldVersion !== d.newVersion
+            ? ' v' + d.oldVersion + ' to v' + d.newVersion : '')
+        : t('imported') + ' ' + d.name +
+          (d.newVersion ? ' v' + d.newVersion : '')) +
+        ' (' + d.entries.toLocaleString('en-US') + ' ' + t('entries');
+      if (d.summary && (d.summary.patterns || d.summary.diagnostics))
+        line += ', ' + d.summary.patterns + ' ' + t('patternsWord') +
+          ', ' + d.summary.diagnostics + ' ' + t('diagnosticsWord');
+      line += ')';
+      // v1.2: surface manifest validation warnings at import time.
+      if (d.summary && d.summary.warnings && d.summary.warnings.length)
+        line += ' ' + t('warningsWord') + ': ' +
+          d.summary.warnings.join('; ');
+      return line;
+    });
     if (failed.length) parts.push(t('failedWord') + ': ' + failed.join('; '));
     const message = parts.join('. ') + (parts.length ? '.' : '');
     showToast(message);
@@ -1150,9 +1178,87 @@
     dragDepth = 0;
     if (dropOverlay) dropOverlay.classList.remove('show');
     if (ev.dataTransfer && ev.dataTransfer.files.length)
-      importPackFiles(ev.dataTransfer.files);
+      routeFiles(ev.dataTransfer.files);
   });
   renderPackButton();
+
+  // ---------- v1.2: document files (txt/md/csv/json) ----------
+  // Packs (.cpack / .jsonl / JSON carrying the cpack marker) go to the
+  // shelf; plain documents are loaded into the engine for summary,
+  // keyword search, and CSV totals. Everything stays in this browser.
+  const DOC_MAX_BYTES = 2 * 1024 * 1024;
+  function renderDocChip() {
+    const chip = $('doc-chip');
+    if (!chip) return;
+    const info = typeof engine.documentInfo === 'function'
+      ? engine.documentInfo() : null;
+    if (!info) { chip.classList.remove('show'); return; }
+    $('doc-chip-name').textContent = info.name;
+    $('doc-chip-meta').textContent =
+      info.lines.toLocaleString('en-US') + ' ' + t('linesWord') + ' · ' +
+      info.chars.toLocaleString('en-US') + ' ' + t('charsWord') +
+      (info.truncated ? ' · ' + t('docTruncated') : '');
+    chip.classList.add('show');
+  }
+  async function loadDocumentFile(file) {
+    if (file.size > DOC_MAX_BYTES) {
+      showToast(t('docTooBig')(file.name));
+      return;
+    }
+    try {
+      const text = await file.text();
+      if (!text.trim()) throw new Error('empty file');
+      const info = engine.setDocument({ name: file.name, text });
+      renderDocChip();
+      const meta = info.lines.toLocaleString('en-US') + ' ' + t('linesWord') +
+        ', ' + info.chars.toLocaleString('en-US') + ' ' + t('charsWord') +
+        (info.truncated ? ', ' + t('docTruncated') : '');
+      showToast(t('docLoaded')(file.name, meta));
+      input.focus();
+    } catch (e) {
+      showToast(t('docFailed')(file.name, e.message));
+    }
+  }
+  async function routeFiles(fileList) {
+    const files = [...(fileList || [])];
+    const packs = [], docs = [];
+    for (const file of files) {
+      if (/\.(cpack|jsonl)$/i.test(file.name)) packs.push(file);
+      else if (/\.(txt|md|markdown|csv)$/i.test(file.name)) docs.push(file);
+      else if (/\.json$/i.test(file.name)) {
+        // A .json carrying the cpack marker is a pack; any other JSON
+        // is a document to read.
+        let head = '';
+        try { head = (await file.slice(0, 65536).text()); } catch (e) { /* read below */ }
+        if (head.includes('comfyprism.cpack')) packs.push(file);
+        else docs.push(file);
+      } else {
+        showToast(t('docFailed')(file.name,
+          'txt / md / csv / json / .cpack only'));
+      }
+    }
+    if (packs.length) await importPackFiles(packs);
+    for (const file of docs) await loadDocumentFile(file);
+  }
+  const attachBtn = $('attach-btn'), attachFile = $('attach-file');
+  if (attachBtn && attachFile) {
+    attachBtn.title = t('attachTitle');
+    attachBtn.setAttribute('aria-label', t('attachTitle'));
+    attachBtn.onclick = () => attachFile.click();
+    attachFile.addEventListener('change', async () => {
+      const files = [...attachFile.files];
+      attachFile.value = '';
+      if (files.length) await routeFiles(files);
+    });
+  }
+  const docChipClear = $('doc-chip-clear');
+  if (docChipClear) docChipClear.onclick = () => {
+    if (typeof engine.clearDocument === 'function') engine.clearDocument();
+    renderDocChip();
+    showToast(t('docCleared'));
+    input.focus();
+  };
+  renderDocChip();
 
   // ---------- chat history (localStorage, multiple chats) ----------
   const CHATS_KEY = 'comfyprism.chats.v1';
@@ -1214,6 +1320,10 @@
   function startNewChat() {
     activeId = null;
     engine.resetConversation();
+    // v1.2: a loaded document belongs to its chat; a fresh chat
+    // starts without it so answers never leak across conversations.
+    if (typeof engine.clearDocument === 'function') engine.clearDocument();
+    if (typeof renderDocChip === 'function') renderDocChip();
     log.innerHTML = '';
     emptyEl.style.display = '';
     renderHistory();
@@ -1683,7 +1793,9 @@
       source: r.source || null,
       query: text,
     };
-    if (r.intent === 'unknown') recordMiss(text);
+    if (r.intent === 'unknown' ||
+        /対応するパターンはまだ持っていない/.test(r.text || ''))
+      recordMiss(text);
     if (['teach', 'forget'].includes(r.intent)) {
       fingerprint = selectionFingerprint();
       cacheIndexSoon(fingerprint);
