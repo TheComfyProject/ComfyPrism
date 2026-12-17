@@ -288,6 +288,30 @@
     font-size:13px; font-weight:550;
   }
   #pack-btn:hover{border-color:var(--accent-border);}
+  /* v1.2: document attach button and loaded-file chip */
+  #attach-btn{
+    display:flex; align-items:center; justify-content:center;
+    width:34px; height:34px; flex:0 0 auto;
+    border:1px solid var(--line); background:var(--accent-tint);
+    color:var(--muted); border-radius:50%; padding:0;
+  }
+  #attach-btn:hover{border-color:var(--accent-border); color:var(--ink);}
+  #doc-chip{
+    display:none; align-items:center; gap:8px; max-width:100%;
+    border:1px solid var(--accent-border); background:var(--accent-tint);
+    color:var(--ink); border-radius:999px; padding:5px 6px 5px 12px;
+    font-size:12.5px; margin:2px 10px 6px 0; width:fit-content;
+  }
+  #doc-chip.show{display:flex;}
+  #doc-chip .doc-name{overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; max-width:min(320px, 52vw); font-weight:550;}
+  #doc-chip .doc-meta{color:var(--muted); white-space:nowrap;}
+  #doc-chip-clear{
+    border:none; background:transparent; color:var(--muted);
+    width:22px; height:22px; border-radius:50%; padding:0;
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  #doc-chip-clear:hover{color:var(--ink); background:var(--surface);}
   #pack-btn .pack-btn-label{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   #pack-btn svg{color:var(--muted);}
   #pack-panel{
@@ -611,7 +635,7 @@
 </g>
 <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#3A3A3A" stroke-width="6"/>
 </svg></div>
-    <div><span class="name">ComfyPrism</span> <span class="ver">v1.1</span></div>
+    <div><span class="name">ComfyPrism</span> <span class="ver">v1.2</span></div>
   </div>
   <button id="new-chat">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -670,8 +694,19 @@
 
   <div id="composer-wrap">
     <div id="composer">
+      <div id="doc-chip" role="status">
+        <span class="doc-name" id="doc-chip-name"></span>
+        <span class="doc-meta" id="doc-chip-meta"></span>
+        <button id="doc-chip-clear" type="button" aria-label="Remove loaded file" title="Remove loaded file">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
       <textarea id="input" rows="1" placeholder="Message ComfyPrism…" autocomplete="off"></textarea>
       <div class="composer-bar">
+        <button id="attach-btn" type="button" aria-label="Attach a txt, md, csv, or json file" title="Attach a txt / md / csv / json file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <input id="attach-file" type="file" accept=".txt,.md,.markdown,.csv,.json,.cpack,.jsonl" multiple hidden>
         <button id="pack-btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Select knowledge pack">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 21 8l-9 5-9-5 9-5Z"/><path d="M3 13l9 5 9-5"/></svg>
           <span class="pack-btn-label" id="pack-btn-label">Select pack</span>
@@ -936,7 +971,7 @@
           </div>
           <div class="dev-block">
             <h4>Engine</h4>
-            <p>ComfyPrism v1.1 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
+            <p>ComfyPrism v1.2 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
           </div>
         </div>
       </section>
@@ -952,7 +987,7 @@
 // over triples -> template-varied generation with honest confidence.
 const ComfyEngine = (() => {
   'use strict';
-  const APP_VERSION = '1.1';
+  const APP_VERSION = '1.2';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -1567,13 +1602,38 @@ const ComfyEngine = (() => {
         appBuilder: appBuilderRaw(appBuilder) },
       cpack: { format: CPACK_FORMAT, version: obj.version },
     };
-    return { ok: true, pack,
+    // v1.2: manifest validation warnings, shown at import time. The
+    // pack still loads; warnings name what is missing or unusable so a
+    // broken or thin pack is never silently accepted as-is.
+    const warnings = [];
+    if (!cleanStr(m.id, 80)) warnings.push('manifest.id is missing');
+    if (!manifest.name.ja && !manifest.name.en)
+      warnings.push('manifest.name is missing');
+    if (!cleanStr(m.version, 40)) warnings.push('manifest.version is missing');
+    if (!manifest.description.ja && !manifest.description.en)
+      warnings.push('manifest.description is missing');
+    if (!manifest.examples.ja.length && !manifest.examples.en.length)
+      warnings.push('manifest.examples is empty (no starter questions)');
+    if (!manifest.topics.length)
+      warnings.push('manifest.topics is empty (pack suggestions will be weaker)');
+    const rawKnowledge = Array.isArray(obj.knowledge) ? obj.knowledge.length : 0;
+    if (rawKnowledge > knowledge.length)
+      warnings.push((rawKnowledge - knowledge.length) +
+        ' knowledge entries were dropped (missing title/body or over the limit)');
+    if (!knowledge.length) warnings.push('the pack has no knowledge entries');
+    if (!patterns.length && !diagnostics.length)
+      warnings.push('the pack has no generation patterns or diagnostics');
+    return { ok: true, pack, warnings,
       summary: { entries: knowledge.length, patterns: patterns.length,
         ops: pipelines.reduce((n, p) => n + p.ops.length, 0),
         diagnostics: diagnostics.length,
         appFields: appBuilder.fields.length,
         appFeatures: appBuilder.features.length,
-        appTypes: appBuilder.appTypes.length } };
+        appTypes: appBuilder.appTypes.length,
+        id: manifest.id,
+        name: manifest.name.en || manifest.name.ja || manifest.id,
+        version: manifest.version,
+        warnings } };
   }
 
   const EN_STOP = new Set(['the','a','an','is','are','was','were','be','been','am',
@@ -2222,6 +2282,161 @@ const ComfyEngine = (() => {
       return out;
     }
 
+
+    // ---- v1.2: synonym expansion for first-look phrasings ----
+    // A question worded with a synonym (真ん中, ダブり, ずらす, 被る...)
+    // must reach entries/patterns written with the canonical word
+    // (中央, 重複, 延期, ぶつかる...). Expansion appends the other members
+    // of each group present in the query; original text is untouched, so
+    // title boosts and coverage checks still see what the user typed.
+    const SYNONYM_GROUPS = [
+      ['重複', 'ユニーク', 'ダブり', 'ダブリ', '重なり', 'unique'],
+      ['中央', '真ん中', '中心', 'センタリング', '中央寄せ'],
+      ['延期', 'ずらす', '延ばす', '先送り', '日程変更', 'postpone', 'reschedule'],
+      ['ぶつかる', '被る', '濁る', '干渉', 'マスキング'],
+      ['つなぎ', 'ミックス', 'トランジション', '繋ぐ', 'つなぐ'],
+      ['承知', '了解', '分かりました', 'かしこまりました'],
+      ['削除', '消す', '除去', '取り除く', 'なくす'],
+      ['並べ替え', 'ソート', '並び替え', '並べる', 'sort'],
+      ['件数', 'カウント', '数える', 'count'],
+      ['辞書', 'dict', 'dictionary'],
+      ['配列', 'リスト', 'array', 'list'],
+      ['中央揃え', '中央寄せ', 'センタリング'],
+      ['割り勘', '割る', '分ける'],
+      ['割引', 'オフ', '値引き'],
+      ['税込', '消費税込み', '税込み'],
+      ['税抜', '税抜き', '本体価格'],
+      ['真ん中', '中央'],
+      ['コツ', 'ポイント', 'やり方'],
+      ['逆順', '反転', 'リバース', 'reverse'],
+      ['並列', '同時実行', 'parallel'],
+      ['型ガード', '絞り込む', 'type guard'],
+      ['電話番号', '電話', 'phone number'],
+      ['お先に失礼', '先に帰る', '退勤'],
+      ['ご確認', '確認ください', 'チェック'],
+      ['埋もれる', '聞こえない', '前に出ない'],
+      ['機械的', 'ロボット', 'クオンタイズ'],
+      ['ごちゃごちゃ', '散らかる', 'うるさい'],
+      ['ばらつく', '不均一', '音量差'],
+      ['単調', 'つまらない', '変化がない'],
+      ['ぼやける', 'ぼける', '輪郭がない'],
+      ['暗記', '覚える', '記憶'],
+      ['一番高い', '最高峰', '最も高い'],
+      ['一番大きい', '最大', '最も大きい'],
+      ['一番長い', '最長', '最も長い'],
+      ['一番深い', '最深', '最も深い'],
+    ];
+    function expandSynonyms(text) {
+      const t = String(text || '');
+      const low = t.toLowerCase();
+      const add = [];
+      for (const group of SYNONYM_GROUPS) {
+        if (group.some(w => low.includes(w.toLowerCase())))
+          for (const w of group) if (!low.includes(w.toLowerCase())) add.push(w);
+      }
+      return add.length ? t + ' ' + add.join(' ') : t;
+    }
+    // ---- v1.2: slot-mismatch guard ----
+    // A generated pattern must honor explicit slots in the request: HTTP
+    // method, data structure, and named topic nouns. POST answered with
+    // GET code, or a 納期延期 request answered with a generic request
+    // template, is a confident wrong answer; rejecting the pattern lets
+    // a matching pattern win, or falls through to honest unknown.
+    const SLOT_TOPICS = ['納期', '会議', '見積書', '見積もり', '返信', '辞退',
+      '日程調整', '退職', '議事録', '志望動機', '自己紹介', '謝罪', 'お礼',
+      '催促', '問い合わせ', '企画書', 'キャッチコピー', '承知', '延期',
+      '現在完了', '仮定法', '関係代名詞', '冠詞', 'サイドチェイン',
+      'キック', 'ベースライン', 'ハイハット', 'マスタリング', 'Camelot',
+      '電話番号', '型ガード', '正規表現', '重複', '中央寄せ', '件数',
+      '欠席', '飲み会', '年末', '体調不良', '請求書'];
+    function slotMismatch(text, pat) {
+      const body = ((pat && pat.template) || '') + '\n' +
+        ((pat && pat.files) || []).map(f => f.template).join('\n') + '\n' +
+        ((pat && pat.explain && (pat.explain.ja + ' ' + pat.explain.en)) || '') +
+        '\n' + ((pat && pat.id) || '');
+      const method = String(text).match(/\b(GET|POST|PUT|PATCH|DELETE)\b/);
+      if (method && !new RegExp('\\b' + method[1] + '\\b').test(body))
+        return 'http-method:' + method[1];
+      if (/辞書|\bdict\b/.test(text) && !/辞書|\bdict\b|\.items\(\)|\.keys\(\)/.test(body))
+        return 'data-structure:dict';
+      if (/電話番号/.test(text) && !/電話|phone|\\d\{2/.test(body))
+        return 'topic:電話番号';
+      if (/(テキスト|文字).{0,8}中央/.test(text) && !/text-align/.test(body))
+        return 'topic:text-align';
+      for (const topic of SLOT_TOPICS) {
+        if (String(text).includes(topic) && !body.includes(topic)) {
+          // Synonym in the template counts as honoring the slot.
+          const group = SYNONYM_GROUPS.find(g => g.includes(topic));
+          if (group && group.some(w => body.includes(w))) continue;
+          return 'topic:' + topic;
+        }
+      }
+      // Season slot: a year-end request must not be answered with a
+      // midsummer greeting template (and vice versa). The template has
+      // to name the requested season, not just offer a placeholder.
+      const seasonPairs = [
+        [/年末|師走|歳末|12月/, /盛夏|暑中|残暑|暑さ厳し|夏の候/, /年末|師走|歳末|寒さ|本年中|今年も|年の瀬/],
+        [/暑中|盛夏|真夏/, /寒中|厳寒|年末の候|師走/, /暑中|盛夏|夏|暑さ/],
+        [/年始|新年|年賀|正月/, /盛夏|暑中|残暑|暑さ厳し/, /新春|年始|新年|本年|旧年/],
+        [/寒中|厳冬|真冬/, /盛夏|暑中|残暑|暑さ厳し/, /寒中|寒さ|厳寒|冬/],
+      ];
+      for (const [ask, wrongSeason, rightSeason] of seasonPairs)
+        if (ask.test(text) && wrongSeason.test(body) && !rightSeason.test(body))
+          return 'season';
+      // English topic slots: an unpaid-invoice request needs a template
+      // that actually mentions the invoice.
+      for (const topic of ['invoice', 'unpaid', 'refund', 'resignation'])
+        if (new RegExp('\\b' + topic + '\\b', 'i').test(text) &&
+            !new RegExp('\\b' + topic + '\\b', 'i').test(body) &&
+            !(topic === 'unpaid' && /invoice|overdue|outstanding/i.test(body)))
+          return 'topic:' + topic;
+      // Language slot for document templates: "in English" / 英語で書いて
+      // must produce an English body, not a Japanese template with an
+      // English intro line.
+      if (pat && pat.lang === 'markdown') {
+        const tpl = String(pat.template || '');
+        const jaChars = (tpl.match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length;
+        const enWords = (tpl.match(/[A-Za-z]{2,}/g) || []).length;
+        const wantsEn = /\bin english\b|\benglish (email|letter|message|version)\b/i.test(text) ||
+          /英語で(書いて|メール|手紙|文面|お願い|ください|作って)/.test(text) ||
+          /英文(メール|で書いて|の文面)/.test(text);
+        const wantsJa = /\bin japanese\b|日本語で(書いて|メール|文面|お願い|ください|作って)/.test(text);
+        if (wantsEn && jaChars > enWords * 2) return 'language:en';
+        if (wantsJa && enWords > 20 && jaChars < 10) return 'language:ja';
+      }
+      return null;
+    }
+
+
+    // Scope guard for superlatives: 「日本で一番長い川」 must not be
+    // answered with the world record, nor the reverse. Only the
+    // Japan/world pair is guarded, where the two scopes genuinely
+    // compete; other scopes (Asia etc.) can legitimately share a record.
+    function scopeMismatch(text, entry) {
+      const t = String(text);
+      const low = t.toLowerCase();
+      let qScope = null;
+      if (/(日本|国内|全国)(で|の|一)/.test(t) || /\bin japan\b|japan'?s\b/.test(low))
+        qScope = '日本';
+      else if (/(世界|地球)(で|の|一)/.test(t) || /\bin the world\b|world'?s\b/.test(low))
+        qScope = '世界';
+      if (!qScope || !entry) return false;
+      const body = [entry.title, ...(entry.keywords || []), entry.body,
+        entry.en && entry.en.t, entry.en && entry.en.b].filter(Boolean).join(' ');
+      const jaM = body.match(/(日本|国内|全国|世界|地球)で一番/);
+      const enM = body.toLowerCase().match(/\bin (japan|the world)\b/);
+      let eScope = null;
+      if (jaM) eScope = /世界|地球/.test(jaM[1]) ? '世界' : '日本';
+      else if (enM) eScope = enM[1] === 'japan' ? '日本' : '世界';
+      if (!eScope || eScope === qScope) return false;
+      // An entry that explicitly covers the asked scope is fine.
+      if (body.includes(qScope + 'で一番')) return false;
+      if (qScope === '日本' && /\bin japan\b/i.test(body) &&
+          /(一番|longest|largest|highest|biggest)/i.test(body) &&
+          !jaM) return false;
+      return true;
+    }
+
     function tokenize(text) {
       const t = norm(text);
       const tSpaced = normSpaced(text);
@@ -2263,7 +2478,7 @@ const ComfyEngine = (() => {
     }
 
     function search(text, limit) {
-      const q = tokenize(text);
+      const q = tokenize(expandSynonyms(text));
       const scores = new Map();
       const N = entries.length, k1 = 1.2;
       for (const [term, qw] of q) {
@@ -2428,7 +2643,7 @@ const ComfyEngine = (() => {
     const state = { lastEntry: null, lastEntities: [], turn: 0, saidIds: new Set(),
       userName: profile.name || null, lang: 'ja', recentLines: [], casualScore: 0,
       lastUserText: null, lastAnswerText: null, pendingRiddle: null, shiritori: null,
-      lastAppSpec: null,
+      lastAppSpec: null, recentTurns: [], lastAntonym: null, document: null,
       topicHistory: [],
       // Dialogue state (common ground): what we are talking about, what the
       // assistant just asked, and what is still unresolved. This is the
@@ -2510,6 +2725,21 @@ const ComfyEngine = (() => {
         if (body[1]) parts.push(pick(['', '', 'ちなみに、', 'あと、', '補足すると、'], query + 'b') + body[1]);
         if (body[2]) parts.push(body[2]);
         if (len === 'detailed' && body[3]) parts.push(body[3]);
+        // v1.2: the sentence that actually answers the question is often
+        // past the first three (have been to / gone to is sentence five).
+        // Append the later sentence with the strongest query overlap.
+        if (len !== 'short' && body.length > 3) {
+          const qGrams = new Set(ngrams(expandSynonyms(query))
+            .filter(g => !STOP.has(g) && g.length >= 2));
+          let bestS = null, bestScore = 0;
+          for (let i = 3; i < body.length; i++) {
+            let score = 0;
+            for (const g of new Set(ngrams(body[i])))
+              if (qGrams.has(g)) score++;
+            if (score > bestScore) { bestScore = score; bestS = body[i]; }
+          }
+          if (bestS && bestScore >= 2) parts.push(bestS);
+        }
       }
       // transitive classification reasoning
       const chain = ancestors(entry.title);
@@ -2811,6 +3041,7 @@ const ComfyEngine = (() => {
     }
     function isCodeRequest(text, lang) {
       if (lang === 'en') {
+        if (/===|!==|==/.test(text) && /\bdifference\b/i.test(text)) return true;
         if (/^(what is|what'?s|who is)\b/i.test(text)) return false;
         return /\b(write|create|make|build|implement|show me|give me|generate)\b.*\b(code|function|program|script|component|app|api|query|regex|test|dockerfile|workflow)\b/i.test(text) ||
           /\bcode (to|for)\b/i.test(text) || /\bfunction (to|that)\b/i.test(text) ||
@@ -2821,9 +3052,20 @@ const ComfyEngine = (() => {
           /\b(peerjs|webrtc|p2p)\b/i.test(text) ||
           /\b(write|create|make|build|give me|show me)\b.*\b(counter|memo|notes? app|quiz|timer|calculator|manager|tracker|log|list|notebook)\b/i.test(text) ||
           /\b(read|load|write|export|save)\b.*\b(csv|file)\b/i.test(text) ||
-          /\bshow me the code\b/i.test(text);
+          /\bshow me the code\b/i.test(text) ||
+          // topic-in-language statements: "sum of an array in javascript"
+          (/\b(array|string|object|list|dictionary|file|loop|function|regex)\b/i.test(text) &&
+            /\bin (javascript|typescript|python|java|c\+\+|rust|go|php|ruby)\b/i.test(text));
       }
+      if (/===|!==|==/.test(text) && /違い|どう違う|difference/.test(text)) return true;
+      if (/とは[？?]?$|って何[？?]?$|ってなに|何ですか|違いは[？?]?$|どう違う/.test(text) &&
+          !/何のため/.test(text)) return false;
       return /コードを?(書いて|作って|ください|見せて|生成)|プログラムを?(書いて|作って)|関数を?(書いて|作って)|コンポーネントを?(書いて|作って)|アプリを?(作って|書いて)|実装して|コードの例|例を見せて|書き方を?教えて|どう書く|するにはどう|の作り方/.test(text) ||
+        // v1.2 first-look forms: 「〜するには？」「どうすればいい？」「書き方は？」
+        // 「コツは？」「ちょうだい」 count as code requests when code
+        // vocabulary is present (fetch, SQL, 配列, 辞書, 正規表現...).
+        (/(fetch|sql|css|html|javascript|typescript|python|react|vue|svelte|git|api|json|配列|リスト|辞書|関数|正規表現|型ガード|型変換|クエリ|コンポーネント|非同期|debounce|promise|useState|div|要素|テキスト|文字列|オブジェクト|リンク|ブランチ|テーブル|イベント|条件分岐|横並び|縦並び|反転|合計|includes|async|await|flex|join|append|split)/i.test(text) &&
+          /(には|どうすれば|どうする|どうやって|書き方は|やり方|コツは|ちょうだい|ください|くれ|ほしい|欲しい|例|教えて|したい|方法|の仕方|するには|何のため|基本は|コマンド|は[？?]$|コード[？?]?$|プログラム[？?]?$|関数[？?]?$)/.test(text)) ||
         /(の|する|ための)コード/.test(text) || /雛形を?(作って|書いて)|テンプレートを?(作って|書いて)/.test(text) ||
         /(css|html|javascript|typescript|python|react|vue|svelte|sql|bash|rust|go|next\.js)を?(書いて|作って|で書いて|で作って)/i.test(text) ||
         /(todo|計算機|タイマー|ストップウォッチ|クイズ|カウンター|モーダル|タブ|フォーム).*(作って|書いて)/i.test(text) ||
@@ -2947,6 +3189,9 @@ const ComfyEngine = (() => {
     }
     function composePipeline(text, lang, params, trace) {
       if (!packOps.length) return null;
+      // Pipeline ops work on number lists; a dictionary request must not
+      // be answered with list code (slot mismatch).
+      if (/辞書|\bdict\b|オブジェクトのキー/.test(text)) return null;
       if (params.lang && params.lang !== 'javascript' && params.lang !== 'python')
         return null;
       const spaced = normSpaced(text);
@@ -3200,12 +3445,17 @@ const ComfyEngine = (() => {
       return score;
     }
     function bestPackPattern(text, params) {
-      const spaced = normSpaced(text);
+      const spaced = normSpaced(expandSynonyms(text));
       let best = null, bestScore = -Infinity;
       for (const pat of packPatterns) {
         // Markdown patterns are document templates; tryPackGenerate owns
         // them so they render as documents, not code fences.
         if (pat.lang === 'markdown') continue;
+        if (slotMismatch(text, pat)) continue;
+        // Explicit language slot: Python/SQL asked, JavaScript answered
+        // is a wrong answer, not a fallback.
+        if (params.lang && pat.lang !== params.lang &&
+            !(LANG_COMPAT[params.lang] || []).includes(pat.lang)) continue;
         const score = scorePackPattern(pat, spaced, params);
         if (score > bestScore) { bestScore = score; best = pat; }
       }
@@ -4425,8 +4675,14 @@ const ComfyEngine = (() => {
     function tryCodeGen(text, lang, trace) {
       // Music production phrasing (「キックの作り方」) is not a code
       // request unless code vocabulary is actually present.
-      if (/(キック|スネア|ハイハット|シンセ|ベースライン|ミックス|マスタリング|コード進行|サイドチェイン)/.test(text) &&
+      if (/(キック|スネア|ハイハット|シンセ|ベースライン|ミックス|マスタリング|コード進行|サイドチェイン|曲の構成|曲構成|グルーヴ|メロディ|ドラムパターン|チューニング)/.test(text) &&
           !/(プログラム|関数|html|javascript|typescript|python|react|コードを書|コードの例)/i.test(text))
+        return null;
+      // English music-production questions ("how do I make a bassline
+      // groove more?") are not code requests just because they start
+      // with "how do I".
+      if (/\b(bassline|kick drum|snare|hi-hat|groove|mixing|mastering|chord progression|sidechain|synth|drum pattern|melody|song structure|tuning (a|the) kick)\b/i.test(text) &&
+          !/\b(javascript|typescript|python|html|css|code|function|app|program|script|api|react)\b/i.test(text))
         return null;
       const edited = tryAppEdit(text, lang, trace);
       if (edited) return edited;
@@ -4485,8 +4741,15 @@ const ComfyEngine = (() => {
       // 2) declarative pack patterns, best score wins
       if (best) return emitPattern(best.pat);
       // 3) built-in pattern library (fallback; slated to move into packs)
-      const candidates = CODE_PATTERNS.filter(pat =>
-        pat.keys.some(re => re.test(text)));
+      const expandedText = expandSynonyms(text);
+      const candidates = CODE_PATTERNS.filter(pat => {
+        if (!pat.keys.some(re => re.test(expandedText))) return false;
+        if (params.lang && pat.lang !== params.lang &&
+            !(LANG_COMPAT[params.lang] || []).includes(pat.lang)) return false;
+        const out = pat.gen(params);
+        return !slotMismatch(text, { id: pat.id, template: out.code,
+          explain: { ja: out.ja || '', en: out.en || '' } });
+      });
       let pat = null;
       if (params.lang) pat = candidates.find(c => c.lang === params.lang) || null;
       if (!pat) pat = candidates[0] || null;
@@ -4507,7 +4770,7 @@ const ComfyEngine = (() => {
           : (lang === 'en'
             ? ' Insert the Coding pack and I can do much more.'
             : 'コーディングパックを差し込むと、できることがかなり増えるよ。');
-        return { intent: 'code', confidence: 0.4, verify: null,
+        return { intent: 'code', confidence: 0.3, verify: null,
           text: (lang === 'en'
             ? 'I can write code from a pattern library, but I do not have a pattern for that yet. I can do things like sorting, fizzbuzz, debounce, fetch, centering a div, or a single-file HTML skeleton.'
             : 'コード生成はパターンライブラリ方式で、その依頼に対応するパターンはまだ持っていないんだ。ソート、FizzBuzz、debounce、fetch、中央寄せ、単一HTMLの雛形あたりなら書ける。') + packHint };
@@ -4836,8 +5099,8 @@ const ComfyEngine = (() => {
     function tryPackGenerate(text, lang, trace) {
       // Bilingual on purpose: mixed requests (「I am agree を直して」)
       // flip language detection either way.
-      const wants = /\b(write|draft|compose|create|make|generate|suggest|give me|show me|template)\b/i.test(text) ||
-        /書いて|作って|考えて|提案して|出して|ちょうだい|生成して|まとめて|リストアップ|教えて|雛形|テンプレート/.test(text);
+      const wants = /\b(write|draft|compose|create|make|generate|suggest|give me|show me|template|example|how do i|how to)\b/i.test(text) ||
+        /書いて|作って|考えて|提案して|出して|ちょうだい|生成して|まとめて|リストアップ|教えて|雛形|テンプレート|文面|例文|例ちょうだい|書き方|やり方|コツは|どうすれば|には[？?]|お願い文|メール/.test(text);
       if (!wants) return null;
       // Explicit code requests belong to tryCodeGen, even when a document
       // template trigger also matches (「クイズアプリを作って」).
@@ -4846,10 +5109,11 @@ const ComfyEngine = (() => {
           .test(text.replace(/コード進行|コードトーン|コードネーム/g, ''));
       if (explicitCode) return null;
       const params = Object.assign({}, codeParams(text), { lang: null });
-      const spaced = normSpaced(text);
+      const spaced = normSpaced(expandSynonyms(text));
       let best = null, bestScore = -Infinity;
       for (const pat of packPatterns) {
         if (pat.lang !== 'markdown') continue;
+        if (slotMismatch(text, pat)) continue;
         const score = scorePackPattern(pat, spaced, params);
         if (score > bestScore) { bestScore = score; best = pat; }
       }
@@ -4863,10 +5127,10 @@ const ComfyEngine = (() => {
         text: `${intro}\n\n${out.code}${out.explain ? `\n\n${out.explain}` : ''}` };
     }
     function tryPackDiagnose(text, lang, trace) {
-      const wants = /\b(proofread|diagnose|check (this|my)|fix (this|my)|correct this|is this correct|what'?s wrong|what is wrong)\b/i.test(text) ||
-        /直して|添削|チェック|診断|見直し|校正|間違|おかしい/.test(text);
+      const wants = /\b(proofread|diagnose|check (this|my)|fix (this|my)|correct this|is this correct|what'?s wrong|what is wrong|why does|how do i fix)\b/i.test(text) ||
+        /直して|添削|チェック|診断|見直し|校正|間違|おかしい|どうすれば|コツは|原因は|うるさい|濁る|埋もれる|ぶつかる|被って|機械的|ごちゃごちゃ|ばらつく|上がらない|出ない|目立つ|長すぎる|多すぎ|単調|ぼやける|エラー|意味は|本当[？?]|って本当|直したい|困って|出る|出た|すぎる|なってる|してる|目立つ|聞こえない/.test(text);
       if (!wants) return null;
-      const spaced = normSpaced(text);
+      const spaced = normSpaced(expandSynonyms(text));
       const hits = packDiagnostics.filter(d =>
         !(d.langs && d.langs.length) &&
         firstTriggerIndex(d.triggers, spaced) >= 0);
@@ -4891,6 +5155,152 @@ const ComfyEngine = (() => {
       }
       return { intent: 'diagnose', confidence: 0.85, verify: null,
         text: parts.join('\n') };
+    }
+
+    // ---------- dictionary word lookup (Passport-style entries) ----------
+    // 「"usually" を使った例文ちょうだい」「What does "expensive" mean in
+    // Japanese?」 are lookups against dictionary entries (意味は〜である。
+    // 例: ...), not free generation. If the word is not in the pack, say so
+    // honestly instead of answering with a neighbouring entry.
+    function dictEntryFor(word) {
+      const w = String(word || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!w || w.length > 40) return null;
+      const e = exactByName.get(norm(w));
+      return e && /意味は/.test(e.body || '') ? e : null;
+    }
+    function dictParts(entry) {
+      const body = entry.body || '';
+      const meaning = (body.match(/意味は(.+?)である/) || [])[1] || null;
+      const pos = (body.match(/は([^、。]{1,12}?)で、意味は/) || [])[1] || null;
+      const example = (body.match(/例[:：]\s*(.+)$/) || [])[1] || null;
+      return { meaning, pos, example: example ? example.trim() : null };
+    }
+    function tryDictLookup(text, lang, trace) {
+      const t = String(text);
+      // Error messages mentioning a word (TypeError ... undefined の意味は)
+      // belong to code diagnosis, not the dictionary.
+      if (/error|エラー|例外|exception/i.test(t)) return null;
+      let word = null, wantExample = false, wantMeaning = false, explicit = false;
+      let m;
+      if (lang === 'en') {
+        m = t.match(/what does\s+["'“”]?([a-z][a-z' -]*?)["'“”]?\s+mean(?:\s+in japanese)?\s*\??$/i) ||
+          t.match(/(?:meaning of|how do you say)\s+["'“”]?([a-z][a-z' -]*?)["'“”]?\s+in japanese\s*\??$/i) ||
+          t.match(/give me an example sentence (?:with|using)\s+["'“”]?([a-z][a-z' -]*?)["'“”]?\s*\.?$/i);
+        if (!m) return null;
+        word = m[1].trim();
+        wantExample = /example sentence/i.test(t);
+        wantMeaning = !wantExample;
+        explicit = true;
+      } else {
+        m = t.match(/["'「『]([a-z][a-z' -]*?)["'」』]\s*(?:を)?使った例文/) ||
+          t.match(/(?:^|[^a-z])([a-z][a-z' -]*?)\s*(?:を)?使った例文/i) ||
+          t.match(/["'「『]([a-z][a-z' -]*?)["'」』]\s*の例文/) ||
+          t.match(/(?:^|[^a-z])([a-z]+)\s*の例文(?:を|ちょうだい|ください|教えて)/i);
+        if (m) { word = m[1].trim(); wantExample = true; explicit = true; }
+        if (!word) {
+          m = t.match(/["'「『]([a-z][a-z' -]*?)["'」』]\s*(?:の意味|ってどういう意味|とは|の訳)/) ||
+            t.match(/(?:^|[^a-z])([a-z]+)\s*(?:の意味は|ってどういう意味|の訳は)/i);
+          if (m) { word = m[1].trim(); wantMeaning = true; explicit = true; }
+        }
+        if (!word) return null;
+      }
+      if (!word || /^(what|how|the|this|that|example|sentence)$/i.test(word)) return null;
+      const entry = dictEntryFor(word);
+      if (!entry) {
+        if (!explicit) return null;
+        trace.steps.push(lang === 'en'
+          ? `dictionary lookup: "${word}" is not in the inserted pack`
+          : `辞書引き：「${word}」は差し込まれているパックに無い`);
+        return { intent: 'unknown', confidence: 0.3, entry: null, text: lang === 'en'
+          ? `I do not have "${word}" in my dictionary entries, so I cannot give its meaning or an example honestly. Insert the Passport pack, or teach me the word and I will remember it.`
+          : `「${word}」は辞書項目に持っていないから、意味も例文も正直には出せないんだ。Passportパックを差し込むか、意味を教えてくれたら覚えるよ。` };
+      }
+      const { meaning, pos, example } = dictParts(entry);
+      trace.steps.push(lang === 'en'
+        ? `dictionary lookup: "${word}" -> ${entry.title}`
+        : `辞書引き：「${word}」→「${entry.title}」`);
+      if (lang === 'en') {
+        const parts = [];
+        if (wantMeaning && meaning)
+          parts.push(`"${word}" means ${meaning} in Japanese${pos ? ` (it is a ${pos} in the entry)` : ''}.`);
+        if (example) parts.push(`Example: ${example}`);
+        if (!parts.length) parts.push((entry.en && entry.en.b) || entry.body);
+        return { intent: 'fact', confidence: 0.95, entry, text: parts.join(' ') };
+      }
+      const parts = [];
+      if (wantExample && example) parts.push(`「${word}」の例文だね。${example}`);
+      if (meaning)
+        parts.push(`意味は「${meaning}」${pos ? `で、${pos}` : ''}だよ。`);
+      if (wantMeaning && example && !wantExample) parts.push(`例文は ${example}`);
+      if (!parts.length) parts.push(sentences(entry.body).join(''));
+      return { intent: 'fact', confidence: 0.95, entry, text: parts.join('') };
+    }
+
+    // ---------- generation-request guard ----------
+    // A request to WRITE something (文面ちょうだい / メール書いて /
+    // write a note) that no inserted template covers must not be answered
+    // with a definition, smalltalk, or a neighbouring entry. Say the
+    // template is not held, and offer the closest real templates.
+    function generationGuard(text, lang, trace) {
+      const t = String(text);
+      const low = normSpaced(t);
+      if (/(アプリ|コード|プログラム|関数|コンポーネント|スクリプト|正規表現|バリデーション|メールアドレス)/.test(t) ||
+          /\b(app|code|function|program|script|component|api|regex|validation)\b/.test(low)) return null;
+      if (/書き方|コツ|とは|意味は|違いは|どう違う/.test(t) &&
+          !/文面|案内文|挨拶状/.test(t)) return null;
+      let cls = null;
+      if (lang === 'en') {
+        const m = low.match(/\b(write|draft|compose|create|make|give me|prepare)\b[^.]{0,40}?\b(thank-you note|thank you note|note|letter|email|e-mail|message|invitation|announcement|greeting card|template|resume|cover letter|speech|poem)\b/);
+        if (!m) return null;
+        cls = m[2].replace('e-mail', 'email').split(' ').pop();
+      } else {
+        const m = t.match(/(文面|案内文|挨拶状|挨拶文|お礼状|招待状|申請書|手紙|メール|文章|文案|テンプレート|雛形|自己紹介文|議事録|企画書|感想文|作文|詩|俳句|川柳|小説|物語|歌詞)(?:を|の)?(?:ちょうだい|ください|書いて|作って|考えて|お願い|ほしい|欲しい|出して)/) ||
+          t.match(/(?:書いて|作って|考えて)(?:ほしい|ください|ちょうだい)?[^。？?]{0,4}$/) &&
+            t.match(/(文面|案内文|挨拶状|挨拶文|お礼状|招待状|申請書|手紙|メール|文章|文案|テンプレート|雛形|自己紹介文|議事録|企画書|感想文|作文)/);
+        if (!m) return null;
+        cls = m[1];
+      }
+      // Closest real templates in the inserted pack(s), by trigger wording.
+      const classWord = lang === 'en' ? cls
+        : ({ '文面': 'メール', '文章': 'メール', '文案': 'メール',
+             'テンプレート': 'メール', '雛形': 'メール', '案内文': '案内',
+             '挨拶状': '挨拶', '挨拶文': '挨拶', 'お礼状': 'お礼',
+             '招待状': '招待', '申請書': '申請', '手紙': '手紙' }[cls] || cls);
+      const suggestions = [];
+      for (const pat of packPatterns) {
+        if (pat.lang !== 'markdown') continue;
+        const lit = pat.triggers.filter(x => x.kind === 'literal');
+        const hit = lit.find(x => x.needle.includes(classWord));
+        if (hit && !suggestions.includes(hit.needle)) suggestions.push(hit.needle);
+        if (suggestions.length >= 3) break;
+      }
+      let closeMatch = suggestions.length > 0;
+      if (!suggestions.length) {
+        for (const pat of packPatterns) {
+          if (pat.lang !== 'markdown') continue;
+          const lit = pat.triggers.find(x => x.kind === 'literal' &&
+            (lang === 'en' ? /^[a-z ]+$/.test(x.needle) : /[ぁ-んァ-ヶ一-龥]/.test(x.needle)));
+          if (lit && !suggestions.includes(lit.needle)) suggestions.push(lit.needle);
+          if (suggestions.length >= 3) break;
+        }
+      }
+      trace.steps.push(lang === 'en'
+        ? 'generation request with no covering template: honest no-template reply'
+        : '生成依頼に対応テンプレートが無いため、定義や雑談で応えず正直に返した');
+      const offer = suggestions.length
+        ? (lang === 'en'
+          ? (closeMatch
+            ? ` The closest templates I do have are ${suggestions.map(x => `"${x}"`).join(', ')}; ask for one of those and I will write it.`
+            : ` With the inserted pack I can write templates like ${suggestions.map(x => `"${x}"`).join(', ')} instead.`)
+          : (closeMatch
+            ? `近い定型なら「${suggestions.join('」「')}」あたりは書けるよ。そっちでよければ言って。`
+            : `今のパックで書けるのは「${suggestions.join('」「')}」みたいな定型だよ。`))
+        : (lang === 'en'
+          ? ' Insert a writing pack such as Inkwell and I will be able to draft from its templates.'
+          : 'Inkwellのような文章パックを差し込むと、その定型から書けるようになるよ。');
+      return { intent: 'unknown', confidence: 0.3, entry: null, text: lang === 'en'
+        ? `Sorry, I do not have a template for that yet, so I will not dress up a definition or smalltalk as the draft you asked for.${offer}`
+        : `ごめん、その文面のテンプレートは持っていないんだ。定義や雑談でごまかさず、正直に言うね。${offer}` };
     }
 
     // ---------- everyday conversation (smalltalk) ----------
@@ -5396,6 +5806,9 @@ const ComfyEngine = (() => {
       [/知ってる範囲だと、/g, '知っている範囲では、'], [/えっとね、/g, ''],
       [/うん、/g, 'はい、'], [/うんうん。/g, 'はい。'],
       [/^ね、/g, ''], [/。ね、/g, '。'],
+      [/していたよ。/g, 'していました。'], [/してたよ。/g, 'していました。'],
+      [/だったよ。/g, 'でした。'], [/あるよ。/g, 'あります。'],
+      [/いるよ。/g, 'います。'], [/ないよ。/g, 'ありません。'],
       [/だよ。/g, 'です。'], [/だね。/g, 'ですね。'], [/だよ、/g, 'です、'],
       [/だね、/g, 'ですね、'], [/なんだ。/g, 'なのです。'], [/なんだね。/g, 'なのですね。'],
       [/である。/g, 'です。'], [/である、/g, 'であり、'],
@@ -5471,6 +5884,29 @@ const ComfyEngine = (() => {
       [/行くよ。/g, '行きます。'], [/来るよ。/g, '来ます。'],
       [/言うよ。/g, '言います。'], [/思うよ。/g, '思います。'],
       [/だよ(?=[」』）)]|$)/g, 'です'], [/だね(?=[」』）)]|$)/g, 'ですね'],
+      // v1.2 tone consistency: casual verb+よ / てね / じゃん / かな must
+      // not survive inside an otherwise polite reply.
+      [/覚えるよ/g, '覚えます'], [/思い出すよ/g, '思い出します'],
+      [/分かるよ/g, '分かります'], [/わかるよ/g, 'わかります'],
+      [/できるよ/g, 'できます'], [/答えるよ/g, 'お答えします'],
+      [/教えるよ/g, '教えます'], [/見えるよ/g, '見えます'],
+      [/聞こえるよ/g, '聞こえます'], [/始めるよ/g, '始めます'],
+      [/終わるよ/g, '終わります'], [/続くよ/g, '続きます'],
+      [/増えるよ/g, '増えます'], [/減るよ/g, '減ります'],
+      [/変わるよ/g, '変わります'], [/決まるよ/g, '決まります'],
+      [/残るよ/g, '残ります'], [/入るよ/g, '入ります'],
+      [/出るよ/g, '出ます'], [/読めるよ/g, '読めます'],
+      [/書けるよ/g, '書けます'], [/話せるよ/g, 'お話しできます'],
+      [/使えるよ/g, '使えます'], [/当たるよ/g, '当たります'],
+      [/外れるよ/g, '外れます'], [/届くよ/g, '届きます'],
+      [/するね。/g, 'しますね。'], [/だよね。/g, 'ですよね。'],
+      [/なんだよね/g, 'なのですよね'], [/じゃん。/g, 'ですね。'],
+      [/かな[？?]/g, 'でしょうか？'], [/かも。/g, 'かもしれません。'],
+      [/てみて(?=[。？?、]|$)/g, 'てみてください'],
+      [/てね(?=[。？?、]|$)/g, 'てください'],
+      [/頑張ってね/g, '頑張ってください'], [/応援してる/g, '応援しています'],
+      [/大丈夫だと思う/g, '大丈夫だと思います'],
+      [/いいと思う。/g, 'いいと思います。'],
     ];
     function applyTone(text, lang) {
       const tone = effectiveTone();
@@ -5524,6 +5960,14 @@ const ComfyEngine = (() => {
       const P = (jaArr, enArr, seed) => pick(lang === 'en' ? enArr : jaArr, 'self:' + seed);
       const isJa = lang !== 'en';
       const has = (jaRe, enRe) => isJa ? jaRe.test(t) : enRe.test(low);
+      // v1.2: 「サイドチェインは何のため？」 is about the sidechain, not
+      // about Prism. When a non-self subject is named before a self-topic
+      // word （目的/仕組み/バージョン...), this is not a self question.
+      if (isJa) {
+        const subj = t.match(/^(.{1,30}?)(?:って|は|の)(?:何のため|目的|仕組み|限界|弱点|バージョン|何歳|名前の由来|ロゴ|開発者|作者|感情|意識|趣味|何語|プライバシー|オフライン|できること|何ができる|苦手|存在意義|目標)/);
+        if (subj && !/(あなた|君|prism|これ|このアプリ|comfyprism|自分)/i.test(subj[1]))
+          return null;
+      }
 
       if (has(/バックアップ|書き出|エクスポート|復元|prismファイル/,
               /\b(backup|export|restore|save my data|download my data)\b/) &&
@@ -5586,8 +6030,9 @@ const ComfyEngine = (() => {
           ['I am one of TheComfyProject single-HTML apps, in the same series as ComfyPads and ComfyDAW. Running offline in one file is the premise of the whole series.',
            'TheComfyProject made me. I am a sibling of the music tools ComfyPads and ComfyDAW; my department is conversation and understanding.'],
           'creator') };
-      if (has(/何歳|年齢|誕生日|いつ生まれた|いつできた/,
-              /\b(how old are you|your age|your birthday|when were you (born|made|created))\b/))
+      if (has(/(あなた|君|prism|comfyprism).{0,6}(何歳|年齢|誕生日)|何歳[？?]?$|年齢は|いつ生まれた|いつできた/i,
+              /\b(how old are you|your age|your birthday|when were you (born|made|created))\b/) &&
+          !/(私|俺|僕|今日は私|今日)の?誕生日/.test(t))
         return { intent: 'chat', text: P([
           `年齢という概念はありませんが、今のバージョンはv${APP_VERSION}です。生まれたというより、会話Coreとルールを詰め込まれてファイルになった、という方が正確です。`,
           `歳は取りません。今はv${APP_VERSION}で、Coreの自己知識は${num(st.builtin)}件、差し込まれたパックは${num(st.packs)}件です。更新されるたびに会話が少しずつ育つ、という感じです。`],
@@ -5698,9 +6143,10 @@ const ComfyEngine = (() => {
           'コードは43パターンのライブラリから、関数名や数値を埋め込んで生成します。ソート、FizzBuzz、debounce、fetch、CSSの中央寄せ、単一HTMLの雛形などです。純粋関数は実際に実行して検証結果も表示します。自由なプログラム合成ではない点は正直にお伝えします。'],
           ['Code comes from a library of 43 patterns with names and numbers filled in: sorting, FizzBuzz, debounce, fetch, CSS centering, single-file HTML skeletons, and more. Pure functions are executed and verified, with the result shown. It is not free-form program synthesis, honestly.'],
           'codeability') };
-      if (has(/自己紹介(?!文|を書|の文|の英文|の英語)|あなたは誰|君は誰|何者|(?<!私の|俺の|僕の)名前は[？?]|お名前|あなたについて|自分のこと/,
+      if (has(/自己紹介(?!文|を書|の文|の英文|の英語)|あなたは誰|君は誰|何者|(?<!私の|俺の|僕の)名前は[？?]|名前は何|名前を教えて|なんて名前|何て名前|お名前は|お名前を|あなたについて|自分のこと/,
               /^(who are you|what are you|your name|what is your name|whats your name|introduce yourself|tell me about yourself)$|\b(introduce yourself|about yourself)\b/) &&
           !/書いて|作って|考えて/.test(t) &&
+          !/(私|俺|僕)の名前/.test(t) &&
           !/\b(write|draft|compose|create|make)\b/i.test(low))
         return { intent: 'chat', text: P([
           `はじめまして、ComfyPrismです。TheComfyProject製で、単一HTMLの中で完全オフラインで動く会話システムです。本物のLLMではなく、会話Coreの発話解析と記憶、そして差し込まれた知識パックの検索で答え、知らないことは知らないと言います。質問でも雑談でも、気軽にどうぞ。`,
@@ -6191,6 +6637,1066 @@ const ComfyEngine = (() => {
     }
 
 
+    // ---------- v1.2: practical calculation, dates, units, BPM ----------
+    // Deterministic domains where a rule engine beats mental arithmetic:
+    // discounts, tax, splitting a bill, percentages, calendar dates from
+    // the device clock, unit conversion, and tempo math. No pack needed.
+    const fmtNum = (v, digits) => {
+      const d = digits == null ? (Math.abs(v - Math.round(v)) < 1e-9 ? 0 : 2) : digits;
+      const r = Number(v.toFixed(d));
+      return r.toLocaleString('ja-JP', { maximumFractionDigits: d });
+    };
+    const numOf = (s) => Number(String(s).replace(/,/g, ''));
+    function practicalAnswer(text, lang, trace) {
+      const isJa = lang !== 'en';
+      const t = String(text);
+      const low = normSpaced(t).replace(/’/g, "'");
+      // Code/app requests that merely mention money or dates belong to
+      // code generation, not arithmetic.
+      if (/(アプリ|コード|関数|プログラム).*(作って|書いて|実装)/.test(t) ||
+          /\b(write|build|create|make)\b.*\b(app|code|function|calculator)\b/i.test(low))
+        return null;
+      const doneCalc = (ja, en) => {
+        trace.steps.push(isJa ? '実用計算として決定的に解いた' : 'solved deterministically as practical math');
+        return { intent: 'calc', text: isJa ? ja : en };
+      };
+      let m;
+      // --- future personal / market prediction: never answer with a date ---
+      // 「10年後の私の年収はいくら？」 is not a date calculation. Honest
+      // unknown beats confidently answering a different quantity.
+      if (/(年後|来年|再来年|将来|未来|いつか).{0,16}(私|俺|僕|自分)?の?(年収|給料|給与|収入|貯金|貯蓄|体重|結婚|寿命|合格|出世)/.test(t) ||
+          /(私|俺|僕|自分)の(年収|給料|給与|収入|貯金).{0,12}(年後|将来|未来|いくらになる|予想)/.test(t) ||
+          /(宝くじ|株価|為替|ビットコイン).{0,10}(当たる|上がる|下がる|いくらになる|予想|予測)/.test(t) ||
+          /\b(my|i)\b.{0,20}\b(salary|income|savings|weight)\b.{0,20}\b(in \d+ years|future|will be)\b/.test(low) ||
+          /\bwhat will my (salary|income|savings) be\b/.test(low)) {
+        trace.steps.push(isJa ? '未来の個人予測は日付計算に流さず未知として返した'
+          : 'future personal prediction answered as honest unknown, not a date');
+        return { intent: 'unknown', text: isJa
+          ? 'それは分からないよ。未来の収入や個人的なことは、オフラインの知識と計算では予測できないんだ。日付の計算ならできるけど、年収そのものは知ったかぶりせず、正直に分からないと言うね。'
+          : 'I do not know that. Future income and other personal outcomes cannot be predicted from offline knowledge and arithmetic. I can compute dates, but for the salary itself the honest answer is that I do not know.' };
+      }
+      // --- shopping change / total: 単価×個数を出して支払額から引く ---
+      {
+        const changeJa = t.match(/([\d,]+(?:\.\d+)?)\s*円(?:の[^。？?]{0,16}?)?を?\s*(\d+)\s*(?:個|本|枚|冊|つ|袋|箱)(?:買って|買う|購入して)?[^。？?]{0,16}?([\d,]+(?:\.\d+)?)\s*円(?:出したら|出して|払ったら|払って|渡したら|渡して)/) ||
+          t.match(/([\d,]+(?:\.\d+)?)\s*円(?:出したら|出して|払ったら|払って)[^。？?]{0,16}?([\d,]+(?:\.\d+)?)\s*円(?:の[^。？?]{0,16}?)?を?\s*(\d+)\s*(?:個|本|枚|冊|つ|袋|箱)/);
+        if (changeJa && /おつり|釣り|お釣り/.test(t)) {
+          const swapped = /円(?:出したら|出して|払ったら|払って)/.test(changeJa[0].slice(0, changeJa[0].indexOf('円') + 6)) &&
+            changeJa[0].indexOf('出') >= 0 && changeJa[0].indexOf('出') < changeJa[0].search(/\d+\s*(?:個|本|枚|冊|つ)/);
+          const price = numOf(swapped ? changeJa[2] : changeJa[1]);
+          const count = Number(swapped ? changeJa[3] : changeJa[2]);
+          const paid = numOf(swapped ? changeJa[1] : changeJa[3]);
+          const total = price * count;
+          const change = paid - total;
+          return doneCalc(
+            `${fmtNum(price)}円×${count}個で合計${fmtNum(total)}円だから、${fmtNum(paid)}円出したらおつりは${fmtNum(change)}円だよ（${fmtNum(paid)}−${fmtNum(total)}）。`,
+            `${count} at ${fmtNum(price)} yen comes to ${fmtNum(total)} yen, so paying ${fmtNum(paid)} yen leaves ${fmtNum(change)} yen change.`);
+        }
+        const singleChange = t.match(/([\d,]+(?:\.\d+)?)\s*円(?:の[^。？?]{0,16}?)?(?:を買って|買って)[^。？?]{0,12}?([\d,]+(?:\.\d+)?)\s*円(?:出したら|出して|払ったら|払って)/);
+        if (singleChange && /おつり|釣り|お釣り/.test(t)) {
+          const price = numOf(singleChange[1]), paid = numOf(singleChange[2]);
+          return doneCalc(
+            `${fmtNum(paid)}円出して${fmtNum(price)}円の買い物だから、おつりは${fmtNum(paid - price)}円だよ（${fmtNum(paid)}−${fmtNum(price)}）。`,
+            `Paying ${fmtNum(paid)} yen for a ${fmtNum(price)} yen item leaves ${fmtNum(paid - price)} yen change.`);
+        }
+        const totalJa = t.match(/([\d,]+(?:\.\d+)?)\s*円(?:の[^。？?]{0,16}?)?を?\s*(\d+)\s*(?:個|本|枚|冊|つ|袋|箱)(?:買うと|買ったら|買って|購入すると)?[^。？?]{0,8}?(?:合計|全部で|いくら)/);
+        if (totalJa && !/おつり|釣り/.test(t)) {
+          const price = numOf(totalJa[1]), count = Number(totalJa[2]);
+          return doneCalc(
+            `${fmtNum(price)}円×${count}個で、合計${fmtNum(price * count)}円だよ。`,
+            `${count} at ${fmtNum(price)} yen comes to ${fmtNum(price * count)} yen in total.`);
+        }
+        const changeEn = low.match(/(\d+)\s+(?:items?|apples?|books?|tickets?)?\s*(?:at|for)\s*\$?([\d,]+(?:\.\d+)?)\s*(?:dollars?|yen)?\s*each[^.]{0,30}?(?:paid|pay|gave)\s*\$?([\d,]+(?:\.\d+)?)/);
+        if (changeEn && /change/.test(low)) {
+          const count = Number(changeEn[1]), price = numOf(changeEn[2]), paid = numOf(changeEn[3]);
+          return doneCalc(
+            `${fmtNum(price)}×${count}で合計${fmtNum(price * count)}だから、おつりは${fmtNum(paid - price * count)}だよ。`,
+            `${count} at ${fmtNum(price)} each comes to ${fmtNum(price * count)}, so paying ${fmtNum(paid)} leaves ${fmtNum(paid - price * count)} in change.`);
+        }
+      }
+      // --- average of several numbers: never answer with the sum ---
+      if (/平均/.test(t) || /\b(average|mean)\b/.test(low)) {
+        const rawNums = [...t.matchAll(/([\d,]+(?:\.\d+)?)\s*(cm|mm|km|m|kg|g|円|点|歳|人|個|つ)?/g)]
+          .map(x => ({ v: numOf(x[1]), unit: x[2] || '' }));
+        let vals = rawNums.slice();
+        // 「3人の身長が150cm、160cm、170cm」: the leading headcount is not a value.
+        if (vals.length >= 3 && vals[0].unit === '人' && vals.length - 1 === vals[0].v)
+          vals = vals.slice(1);
+        else if (vals.length >= 3 && /^\d+\s*(人|個|つ)の/.test(t.trim()) &&
+            vals.length - 1 === vals[0].v)
+          vals = vals.slice(1);
+        vals = vals.filter(x => isFinite(x.v));
+        if (vals.length >= 2) {
+          const unit = (vals.find(x => x.unit && x.unit !== '人') || {}).unit || '';
+          const sum = vals.reduce((a, x) => a + x.v, 0);
+          const avg = sum / vals.length;
+          const list = vals.map(x => fmtNum(x.v)).join(isJa ? '、' : ', ');
+          return doneCalc(
+            `平均は${fmtNum(avg)}${unit}だよ。合計${fmtNum(sum)}${unit}を${vals.length}個で割っている（(${list})÷${vals.length}）。`,
+            `The average is ${fmtNum(avg)}${unit}: the total ${fmtNum(sum)}${unit} divided by ${vals.length} values ((${list}) / ${vals.length}).`);
+        }
+      }
+      // --- 午前/午後 <-> 24-hour clock ---
+      {
+        const ampm = t.match(/(午前|午後)\s*(\d{1,2})\s*時(?:\s*(\d{1,2})\s*分)?/);
+        if (ampm && /24時間|表記|何時/.test(t)) {
+          let h = Number(ampm[2]) % 12;
+          if (ampm[1] === '午後') h += 12;
+          const min = ampm[3] ? Number(ampm[3]) : 0;
+          return doneCalc(
+            `${ampm[1]}${Number(ampm[2])}時${min ? min + '分' : ''}は、24時間表記で${h}時${String(min).padStart(2, '0')}分だよ。午後は12を足すのが決まりだね。`,
+            `${ampm[1] === '午後' ? 'PM' : 'AM'} ${Number(ampm[2])}:${String(min).padStart(2, '0')} is ${h}:${String(min).padStart(2, '0')} in 24-hour time.`);
+        }
+        const h24 = t.match(/(?:^|[^\d])(\d{1,2})\s*時(?:\s*(\d{1,2})\s*分)?[^。？?]{0,10}?(?:午前|午後|12時間)/);
+        if (h24 && Number(h24[1]) >= 0 && Number(h24[1]) <= 23 && /表記|で言うと|だと|は/.test(t)) {
+          const h = Number(h24[1]), min = h24[2] ? Number(h24[2]) : 0;
+          const label = h < 12 ? '午前' : '午後';
+          const h12 = h % 12 === 0 ? 12 : h % 12;
+          return doneCalc(
+            `${h}時${min ? min + '分' : ''}は、12時間表記で${label}${h12}時${String(min).padStart(2, '0')}分だよ。`,
+            `${h}:${String(min).padStart(2, '0')} is ${h12}:${String(min).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}.`);
+        }
+        const ampmEn = low.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+        if (ampmEn && /24[- ]hour|military/.test(low)) {
+          let h = Number(ampmEn[1]) % 12;
+          if (ampmEn[3] === 'pm') h += 12;
+          const min = ampmEn[2] || '00';
+          return doneCalc(
+            `${ampmEn[1]}:${min} ${ampmEn[3].toUpperCase()}は24時間表記で${h}:${min}だよ。`,
+            `${ampmEn[1]}:${min} ${ampmEn[3].toUpperCase()} is ${h}:${min} in 24-hour time.`);
+        }
+      }
+      // --- BPM / tempo math (Groovebox territory, Core can do it too) ---
+      if ((m = t.match(/bpm\s*(\d+(?:\.\d+)?)/i)) || (m = low.match(/(\d+(?:\.\d+)?)\s*bpm/))) {
+        const bpm = Number(m[1]);
+        if (bpm > 0 && bpm < 1000) {
+          const beatMs = 60000 / bpm;
+          const note = t.match(/(付点)?(2|4|8|16|32)分/) ||
+            low.match(/(dotted\s*)?(half|quarter|eighth|16th|sixteenth)\s*note/);
+          if (/ディレイ|delay/.test(low) || note) {
+            const div = note
+              ? (note[2] === 'half' ? 2 : note[2] === 'quarter' ? 4
+                : note[2] === 'eighth' ? 8
+                : /^(16th|sixteenth)$/.test(note[2] || '') ? 16
+                : Number(note[2]) || 8)
+              : 8;
+            const dotted = /付点|dotted/.test(t) || /dotted/.test(low);
+            const ms = beatMs * (4 / div) * (dotted ? 1.5 : 1);
+            const label = isJa ? `${dotted ? '付点' : ''}${div}分音符` : `${dotted ? 'dotted ' : ''}1/${div} note`;
+            return doneCalc(
+              `BPM${fmtNum(bpm)}の${label}は${fmtNum(ms, 1)}msだよ。1拍（4分音符）が${fmtNum(beatMs, 1)}msで、そこから計算している。ディレイタイムにそのまま入れれば拍に合うよ。`,
+              `At BPM ${fmtNum(bpm)}, a ${label} is ${fmtNum(ms, 1)} ms. One beat (quarter note) is ${fmtNum(beatMs, 1)} ms, and the rest follows from that. Put it straight into the delay time and it will sit on the grid.`);
+          }
+          const bars = t.match(/(\d+(?:\.\d+)?)\s*小節/) || low.match(/(\d+(?:\.\d+)?)\s*bars?/);
+          if (bars || /小節|bar/.test(low)) {
+            const n = bars ? Number(bars[1]) : 1;
+            const sec = beatMs * 4 * n / 1000;
+            return doneCalc(
+              `BPM${fmtNum(bpm)}で${fmtNum(n)}小節（4/4）は${fmtNum(sec, 3)}秒だよ。1拍${fmtNum(beatMs, 1)}ms、1小節はその4倍で${fmtNum(beatMs * 4 / 1000, 3)}秒になる。`,
+              `${fmtNum(n)} bar${n === 1 ? '' : 's'} in 4/4 at BPM ${fmtNum(bpm)} is ${fmtNum(sec, 3)} seconds. One beat is ${fmtNum(beatMs, 1)} ms, so one bar is ${fmtNum(beatMs * 4 / 1000, 3)} seconds.`);
+          }
+          const beatsM = t.match(/(\d+(?:\.\d+)?)\s*拍(?!子)/) ||
+            low.match(/(\d+(?:\.\d+)?)\s*beats?\b/);
+          if (beatsM && Number(beatsM[1]) > 0) {
+            const nBeats = Number(beatsM[1]);
+            const sec = beatMs * nBeats / 1000;
+            return doneCalc(
+              `BPM${fmtNum(bpm)}で${fmtNum(nBeats)}拍は${fmtNum(sec, 3)}秒だよ。1拍が${fmtNum(beatMs, 1)}ms（${fmtNum(beatMs / 1000, 3)}秒）で、その${fmtNum(nBeats)}倍だね。`,
+              `${fmtNum(nBeats)} beat${nBeats === 1 ? '' : 's'} at BPM ${fmtNum(bpm)} is ${fmtNum(sec, 3)} seconds. One beat is ${fmtNum(beatMs, 1)} ms (${fmtNum(beatMs / 1000, 3)} seconds), times ${fmtNum(nBeats)}.`);
+          }
+          if (/1拍|一拍|beat/.test(low))
+            return doneCalc(
+              `BPM${fmtNum(bpm)}の1拍は${fmtNum(beatMs, 1)}ms（${fmtNum(beatMs / 1000, 3)}秒）だよ。60秒をBPMで割った値だね。`,
+              `One beat at BPM ${fmtNum(bpm)} is ${fmtNum(beatMs, 1)} ms (${fmtNum(beatMs / 1000, 3)} seconds): 60 seconds divided by the BPM.`);
+        }
+      }
+      // --- compound quantities: 3時間45分, 2kg500g, 1m50cm, 2 hours 30 minutes ---
+      // A single-unit conversion must never drop the second component
+      // (「3時間45分は何分？」answered as just 3時間 was a confident wrong).
+      const COMPOUND_DIMS = [
+        { dim: 'time', units: [['時間', 3600, '時間'], ['hours', 3600, 'hours'], ['hour', 3600, 'hour'],
+          ['分', 60, '分'], ['minutes', 60, 'minutes'], ['minute', 60, 'minute'],
+          ['秒', 1, '秒'], ['seconds', 1, 'seconds'], ['second', 1, 'second']] },
+        { dim: 'mass', units: [['キログラム', 1000, 'kg'], ['kilograms', 1000, 'kg'], ['kilogram', 1000, 'kg'],
+          ['kg', 1000, 'kg'], ['グラム', 1, 'g'], ['grams', 1, 'g'], ['gram', 1, 'g'], ['g', 1, 'g']] },
+        { dim: 'length', units: [['キロメートル', 1000, 'km'], ['kilometers', 1000, 'km'], ['kilometres', 1000, 'km'],
+          ['kilometer', 1000, 'km'], ['kilometre', 1000, 'km'], ['km', 1000, 'km'],
+          ['メートル', 1, 'm'], ['meters', 1, 'm'], ['metres', 1, 'm'], ['meter', 1, 'm'], ['metre', 1, 'm'],
+          ['センチメートル', 0.01, 'cm'], ['centimeters', 0.01, 'cm'], ['centimeter', 0.01, 'cm'], ['cm', 0.01, 'cm'],
+          ['ミリメートル', 0.001, 'mm'], ['millimeters', 0.001, 'mm'], ['millimeter', 0.001, 'mm'], ['mm', 0.001, 'mm'],
+          ['m', 1, 'm']] },
+        { dim: 'volume', units: [['リットル', 1000, 'L'], ['liters', 1000, 'L'], ['litres', 1000, 'L'],
+          ['liter', 1000, 'L'], ['litre', 1000, 'L'], ['ミリリットル', 1, 'mL'],
+          ['milliliters', 1, 'mL'], ['milliliter', 1, 'mL'], ['ml', 1, 'mL'], ['l', 1000, 'L']] },
+        { dim: 'data', units: [['gb', 1024, 'GB'], ['mb', 1, 'MB'], ['kb', 1 / 1024, 'KB']] },
+        { dim: 'calendar', units: [['週間', 7, '週間'], ['weeks', 7, 'weeks'], ['week', 7, 'week'],
+          ['週', 7, '週'], ['日間', 1, '日'], ['days', 1, 'days'], ['day', 1, 'day'], ['日', 1, '日']] },
+        { dim: 'months', units: [['years', 12, 'years'], ['year', 12, 'year'], ['年', 12, '年'],
+          ['か月', 1, 'か月'], ['ヶ月', 1, 'か月'], ['ヵ月', 1, 'か月'],
+          ['months', 1, 'months'], ['month', 1, 'month']] },
+      ];
+      const compoundUnitOf = (word) => {
+        const w = String(word).toLowerCase();
+        for (const g of COMPOUND_DIMS) for (const [alias, factor, label] of g.units)
+          if (alias === w) return { dim: g.dim, factor, label };
+        return null;
+      };
+      {
+        const aliasAlt = COMPOUND_DIMS.flatMap(g => g.units.map(u => u[0]))
+          .sort((a, b) => b.length - a.length)
+          .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+        const compRe = new RegExp('([\\d,]+(?:\\.\\d+)?)\\s*(' + aliasAlt + ')(?![a-z])', 'gi');
+        const comps = [];
+        let cm;
+        while ((cm = compRe.exec(t))) {
+          const u = compoundUnitOf(cm[2]);
+          if (u) comps.push({ value: numOf(cm[1]), unit: u, raw: cm[0],
+            start: cm.index, end: cm.index + cm[0].length,
+            half: t[cm.index + cm[0].length] === '半' });
+        }
+        // longest run of adjacent same-dimension components
+        let bestRun = null;
+        for (let i = 0; i < comps.length; i++) {
+          const run = [comps[i]];
+          for (let j = i + 1; j < comps.length; j++) {
+            const gap = t.slice(run[run.length - 1].end, comps[j].start);
+            if (comps[j].unit.dim !== run[0].unit.dim) break;
+            if (!/^[\sと、,]*$/.test(gap) && !/^\s*(and\s*)?$/.test(gap)) break;
+            run.push(comps[j]);
+          }
+          if (!bestRun || run.length > bestRun.length) bestRun = run;
+        }
+        // Single calendar/month quantity asked in another unit of the same
+        // dimension (「1週間は何日？」「1年は何か月？」) converts too; the
+        // target-unit requirement keeps dates (「3日後」) out of this path.
+        const isCompound = bestRun && (bestRun.length >= 2 ||
+          (bestRun.length === 1 && (bestRun[0].half ||
+            (bestRun[0].unit.dim === 'calendar' || bestRun[0].unit.dim === 'months'))));
+        if (isCompound) {
+          const before = t.slice(0, bestRun[0].start);
+          const after = t.slice(bestRun[bestRun.length - 1].end);
+          const targetM = after.match(new RegExp('何\\s*(' + aliasAlt + ')(?![a-z])', 'i')) ||
+            before.match(new RegExp('how many\\s+(' + aliasAlt + ')\\b', 'i')) ||
+            after.match(new RegExp('\\bin\\s+(' + aliasAlt + ')\\b', 'i'));
+          const target = targetM ? compoundUnitOf(targetM[1]) : null;
+          if (target && target.dim === bestRun[0].unit.dim &&
+              !(bestRun.length === 1 && !bestRun[0].half &&
+                target.factor === bestRun[0].unit.factor)) {
+            const totalBase = bestRun.reduce((sum, c) =>
+              sum + (c.value + (c.half ? 0.5 : 0)) * c.unit.factor, 0);
+            const out = totalBase / target.factor;
+            const src = bestRun.map(c => fmtNum(c.value) + c.unit.label +
+              (c.half ? '半' : '')).join(isJa ? '' : ' ');
+            return doneCalc(
+              `${src}は${fmtNum(out, Math.abs(out) < 1 ? 3 : 2)}${target.label}だよ。全部の分を足して計算している。`,
+              `${src} is ${fmtNum(out, Math.abs(out) < 1 ? 3 : 2)} ${target.label}, adding every part together.`);
+          }
+        }
+      }
+      // --- speed x time / distance / time (時速60kmで2時間半, 60 km/h for 2.5 hours) ---
+      const durationHours = (str) => {
+        let dm = str.match(/([\d.]+)\s*時間\s*(半|([\d.]+)\s*分)?/);
+        if (dm) return Number(dm[1]) + (dm[2] === '半' ? 0.5 : dm[3] ? Number(dm[3]) / 60 : 0);
+        dm = str.match(/([\d.]+)\s*分\s*(半|([\d.]+)\s*秒)?/);
+        if (dm) return (Number(dm[1]) + (dm[2] === '半' ? 0.5 : dm[3] ? Number(dm[3]) / 60 : 0)) / 60;
+        dm = str.match(/([\d.]+)\s*hours?\s*(?:and\s*)?(?:([\d.]+)\s*minutes?)?/i);
+        if (dm) return Number(dm[1]) + (dm[2] ? Number(dm[2]) / 60 : 0);
+        dm = str.match(/([\d.]+)\s*minutes?/i);
+        if (dm) return Number(dm[1]) / 60;
+        return null;
+      };
+      {
+        const jaSpeed = t.match(/(時速|分速|秒速)\s*([\d,]+(?:\.\d+)?)\s*(km|キロメートル|キロ|m|メートル)/i);
+        const enSpeed = low.match(/([\d,]+(?:\.\d+)?)\s*(km\/h|km per hour|kilometers per hour|mph|miles per hour|m\/s)/);
+        const hours = durationHours(t) != null ? durationHours(t) : durationHours(low);
+        if ((jaSpeed || enSpeed) && hours != null && hours > 0 &&
+            /何\s*(km|キロ|m|メートル|マイル)|how (far|many)|進む|走る|移動|distance/.test(t + ' ' + low)) {
+          let kmh, label;
+          if (jaSpeed) {
+            const v = numOf(jaSpeed[2]);
+            const isKm = /km|キロ/i.test(jaSpeed[3]);
+            const perHour = jaSpeed[1] === '時速' ? v : jaSpeed[1] === '分速' ? v * 60 : v * 3600;
+            kmh = isKm ? perHour : perHour / 1000;
+            label = `${jaSpeed[1]}${fmtNum(v)}${isKm ? 'km' : 'm'}`;
+          } else {
+            const v = numOf(enSpeed[1]);
+            kmh = /mph|miles/.test(enSpeed[2]) ? v * 1.609344
+              : enSpeed[2] === 'm/s' ? v * 3.6 : v;
+            label = `${fmtNum(v)} ${enSpeed[2]}`;
+          }
+          const distKm = kmh * hours;
+          const wantMiles = /マイル|miles/.test(t + ' ' + low);
+          const dist = wantMiles ? distKm / 1.609344 : distKm;
+          const unit = wantMiles ? (isJa ? 'マイル' : 'miles') : 'km';
+          return doneCalc(
+            `${label}で${fmtNum(hours)}時間進むと${fmtNum(dist)}${unit}だよ（${fmtNum(kmh)}km/h × ${fmtNum(hours)}時間）。`,
+            `At ${label} for ${fmtNum(hours)} hours you cover ${fmtNum(dist)} ${unit} (${fmtNum(kmh)} km/h x ${fmtNum(hours)} hours).`);
+        }
+        // distance / speed = time: 120kmを時速60kmで何時間？
+        const distM = t.match(/([\d,]+(?:\.\d+)?)\s*(km|キロメートル|キロ)/i) ||
+          low.match(/([\d,]+(?:\.\d+)?)\s*(km|kilometers?|miles?)\b/);
+        if ((jaSpeed || enSpeed) && distM && /何時間|何分|how long/.test(t + ' ' + low)) {
+          let kmh;
+          if (jaSpeed) {
+            const v = numOf(jaSpeed[2]);
+            const perHour = jaSpeed[1] === '時速' ? v : jaSpeed[1] === '分速' ? v * 60 : v * 3600;
+            kmh = /km|キロ/i.test(jaSpeed[3]) ? perHour : perHour / 1000;
+          } else {
+            const v = numOf(enSpeed[1]);
+            kmh = /mph|miles/.test(enSpeed[2]) ? v * 1.609344 : v;
+          }
+          const distKm = /mile/.test(distM[2]) ? numOf(distM[1]) * 1.609344 : numOf(distM[1]);
+          if (kmh > 0) {
+            const h = distKm / kmh;
+            return doneCalc(
+              `${fmtNum(distKm)}kmを時速${fmtNum(kmh)}kmで進むと${fmtNum(h)}時間（${fmtNum(h * 60)}分）かかるよ。`,
+              `${fmtNum(distKm)} km at ${fmtNum(kmh)} km/h takes ${fmtNum(h)} hours (${fmtNum(h * 60)} minutes).`);
+          }
+        }
+      }
+      // --- days until a specific date (今年の12月25日まであと何日) ---
+      {
+        const MONTHS_EN = { january: 1, february: 2, march: 3, april: 4, may: 5,
+          june: 6, july: 7, august: 8, september: 9, october: 10, november: 11,
+          december: 12, jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8,
+          sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+        let target = null, explicitYear = null, dateLabel = '';
+        let dm = t.match(/(今年|来年|再来年)?の?\s*(\d{1,2})月(\d{1,2})日まで(?:あと)?何日/) ||
+          t.match(/(\d{4})年(\d{1,2})月(\d{1,2})日まで(?:あと)?何日/);
+        if (dm && dm[1] && /^\d{4}$/.test(dm[1])) {
+          explicitYear = Number(dm[1]);
+          target = { month: Number(dm[2]), day: Number(dm[3]) };
+        } else if (dm) {
+          const nowY = new Date().getFullYear();
+          explicitYear = dm[1] === '今年' ? nowY : dm[1] === '来年' ? nowY + 1
+            : dm[1] === '再来年' ? nowY + 2 : null;
+          target = { month: Number(dm[2]), day: Number(dm[3]) };
+        }
+        if (!target && /クリスマスまで(?:あと)?何日/.test(t))
+          target = { month: 12, day: 25 };
+        if (!target && /(大晦日|年末)まで(?:あと)?何日/.test(t) && !/今年あと|今年はあと/.test(t))
+          target = { month: 12, day: 31 };
+        if (!target && /(元日|お正月|新年)まで(?:あと)?何日/.test(t))
+          target = { month: 1, day: 1 };
+        if (!target) {
+          const em = low.match(/how many days (?:are there )?(?:until|till|to|before)\s+(christmas|new year'?s day|([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?)/);
+          if (em) {
+            if (em[1] === 'christmas') target = { month: 12, day: 25 };
+            else if (/new year/.test(em[1])) target = { month: 1, day: 1 };
+            else if (MONTHS_EN[em[2]]) {
+              target = { month: MONTHS_EN[em[2]], day: Number(em[3]) };
+              if (em[4]) explicitYear = Number(em[4]);
+            }
+          }
+        }
+        if (target && target.month >= 1 && target.month <= 12 &&
+            target.day >= 1 && target.day <= 31) {
+          const now = new Date(); now.setHours(0, 0, 0, 0);
+          let year = explicitYear != null ? explicitYear : now.getFullYear();
+          let dest = new Date(year, target.month - 1, target.day);
+          let diff = Math.round((dest - now) / 86400000);
+          let rolled = false;
+          if (explicitYear == null && diff < 0) {
+            year += 1; rolled = true;
+            dest = new Date(year, target.month - 1, target.day);
+            diff = Math.round((dest - now) / 86400000);
+          }
+          dateLabel = isJa ? `${year}年${target.month}月${target.day}日`
+            : dest.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+          if (diff < 0)
+            return doneCalc(
+              `${dateLabel}はもう過ぎていて、${-diff}日前だよ。端末の時計から数えている。`,
+              `${dateLabel} has already passed; it was ${-diff} days ago, counting from your device clock.`);
+          if (diff === 0)
+            return doneCalc(`今日が${dateLabel}だよ。あと0日だね。`,
+              `Today is ${dateLabel}; zero days to go.`);
+          return doneCalc(
+            `${dateLabel}まであと${diff}日だよ${rolled ? '（今年分は過ぎたので来年分で数えている）' : ''}。端末の時計から数えている。`,
+            `There are ${diff} days until ${dateLabel}${rolled ? ' (this year\'s has passed, so this counts to next year)' : ''}, counting from your device clock.`);
+        }
+      }
+      // --- English / currency money: % off, split + tip ---
+      {
+        const curM = t.match(/([$€£])\s*([\d,]+(?:\.\d+)?)/) ||
+          low.match(/([\d,]+(?:\.\d+)?)\s*(dollars?|euros?|pounds?)\b/);
+        const curSym = curM ? (curM[1].length === 1 && '$€£'.includes(curM[1])
+          ? curM[1] : { dollar: '$', dollars: '$', euro: '€', euros: '€',
+              pound: '£', pounds: '£' }[curM[2]] || '$') : null;
+        const curAmt = curM ? numOf(curSym === curM[1] ? curM[2] : curM[1]) : null;
+        const money = (v) => curSym + fmtNum(Math.round(v * 100) / 100);
+        const tipM = low.match(/([\d.]+)\s*%\s*tip/) || t.match(/(?:チップ|サービス料)\s*([\d.]+)\s*%/) ||
+          t.match(/([\d.]+)\s*%\s*(?:の)?(?:チップ|サービス料)/);
+        const splitPeople = (low.match(/(?:among|between|for)\s+(\d+)\s*(?:people|persons|friends)?/) ||
+          low.match(/split[^.]*?(\d+)\s*(?:ways|people)/) ||
+          t.match(/(\d+)\s*人で(?:割|分け)/) || [])[1];
+        if (curAmt != null && tipM && splitPeople &&
+            /split|share|割り勘|割る|分ける/.test(low + t)) {
+          const tipPct = Number(tipM[1]), people = Number(splitPeople);
+          const total = curAmt * (1 + tipPct / 100);
+          return doneCalc(
+            `${money(curAmt)}にチップ${fmtNum(tipPct)}%を足すと合計${money(total)}で、${people}人で割ると1人${money(total / people)}だよ。`,
+            `${money(curAmt)} with a ${fmtNum(tipPct)}% tip comes to ${money(total)} in total, so split among ${people} people that is ${money(total / people)} each.`);
+        }
+        // yen split with tip / service charge
+        const yenSplit = t.match(/([\d,]+(?:\.\d+)?)\s*円を\s*(\d+)\s*人で(?:割|分け)/) ||
+          t.match(/([\d,]+(?:\.\d+)?)\s*円の割り勘.*?(\d+)\s*人/);
+        if (yenSplit && tipM) {
+          const base = numOf(yenSplit[1]), people = Number(yenSplit[2]);
+          const tipPct = Number(tipM[1]);
+          const total = base * (1 + tipPct / 100);
+          return doneCalc(
+            `${fmtNum(base)}円に${fmtNum(tipPct)}%を足すと合計${fmtNum(total)}円で、${people}人で割ると1人${fmtNum(total / people)}円だよ。`,
+            `${fmtNum(base)} yen plus ${fmtNum(tipPct)}% is ${fmtNum(total)} yen in total, or ${fmtNum(total / people)} yen each among ${people} people.`);
+        }
+        if (curAmt != null) {
+          const offM = low.match(/([\d.]+)\s*%\s*off/) ||
+            low.match(/([\d.]+)\s*%\s*(?:discount|reduction)/);
+          if (offM) {
+            const pct = Number(offM[1]);
+            const pay = curAmt * (1 - pct / 100);
+            return doneCalc(
+              `${money(curAmt)}の${fmtNum(pct)}%オフは${money(pay)}だよ。引かれる分は${money(curAmt - pay)}だね。`,
+              `${fmtNum(pct)}% off ${money(curAmt)} is ${money(pay)}; you save ${money(curAmt - pay)}.`);
+          }
+          if (tipM && /tip/.test(low)) {
+            const pct = Number(tipM[1]);
+            const tip = curAmt * pct / 100;
+            return doneCalc(
+              `${money(curAmt)}のチップ${fmtNum(pct)}%は${money(tip)}で、合計${money(curAmt + tip)}だよ。`,
+              `A ${fmtNum(pct)}% tip on ${money(curAmt)} is ${money(tip)}, for a total of ${money(curAmt + tip)}.`);
+          }
+          if (splitPeople && /split|share/.test(low)) {
+            const people = Number(splitPeople);
+            return doneCalc(
+              `${money(curAmt)}を${people}人で割ると1人${money(curAmt / people)}だよ。`,
+              `${money(curAmt)} split among ${people} people is ${money(curAmt / people)} each.`);
+          }
+        }
+      }
+      // --- dates (device clock) ---
+      const WD_JA = ['日', '月', '火', '水', '木', '金', '土'];
+      const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+      const fmtDateJa = (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WD_JA[d.getDay()]}曜日）`;
+      const fmtDateEn = (d) => d.toLocaleDateString('en-US',
+        { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+      const dateAnswer = (d, jaLead, enLead) => doneCalc(
+        `${jaLead}${fmtDateJa(d)}だよ。端末の時計から計算している。`,
+        `${enLead}${fmtDateEn(d)}. Calculated from your device clock.`);
+      if ((m = t.match(/(来週|今週|再来週)の(月|火|水|木|金|土|日)曜/))) {
+        const target = WD_JA.indexOf(m[2]);
+        const base = today0();
+        const monday = new Date(base);
+        monday.setDate(base.getDate() - ((base.getDay() + 6) % 7) +
+          (m[1] === '来週' ? 7 : m[1] === '再来週' ? 14 : 0));
+        monday.setDate(monday.getDate() + ((target + 6) % 7));
+        return dateAnswer(monday, `${m[1]}の${m[2]}曜日は`, `That ${m[2]}曜日 is `);
+      }
+      if ((m = low.match(/\b(next|this) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/))) {
+        const names = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+        const target = names.indexOf(m[2]);
+        const base = today0();
+        const monday = new Date(base);
+        monday.setDate(base.getDate() - ((base.getDay() + 6) % 7) + (m[1] === 'next' ? 7 : 0));
+        monday.setDate(monday.getDate() + ((target + 6) % 7));
+        return dateAnswer(monday, '', `That ${m[2]} is `);
+      }
+      if ((m = t.match(/(\d+)\s*(日|週間|週|か月|ヶ月|か月後|年)後/)) ||
+          (m = low.match(/\bin (\d+) (days?|weeks?|months?|years?)\b/))) {
+        const n = Number(m[1]);
+        const unit = m[2];
+        const d = today0();
+        if (/日|day/.test(unit)) d.setDate(d.getDate() + n);
+        else if (/週|week/.test(unit)) d.setDate(d.getDate() + n * 7);
+        else if (/か月|ヶ月|month/.test(unit)) d.setMonth(d.getMonth() + n);
+        else d.setFullYear(d.getFullYear() + n);
+        return dateAnswer(d, `${n}${/day|week|month|year/.test(unit) ? '' : unit}後は`,
+          `In ${n} ${unit.replace(/s$/, '')}${n === 1 ? '' : 's'} it will be `);
+      }
+      if ((m = t.match(/(\d+)\s*日前/))) {
+        const d = today0(); d.setDate(d.getDate() - Number(m[1]));
+        return dateAnswer(d, `${m[1]}日前は`, `${m[1]} days ago was `);
+      }
+      if (/今年あと何日|今年はあと何日|年末まであと何日|今年残り/.test(t) ||
+          /days (are )?left (in|this) year|how many days.*end of the year/.test(low)) {
+        const now = today0();
+        const end = new Date(now.getFullYear(), 11, 31);
+        const left = Math.round((end - now) / 86400000);
+        return doneCalc(
+          `今年はあと${left}日だよ。今日を含めると${left + 1}日で、12月31日まで数えている。`,
+          `There are ${left} days left this year after today, ${left + 1} including today, counting to December 31.`);
+      }
+      if (/月末まであと何日|今月あと何日/.test(t)) {
+        const now = today0();
+        const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        const left = Math.round((end - now) / 86400000);
+        return doneCalc(
+          `今月はあと${left}日で、月末は${fmtDateJa(end)}だよ。`,
+          `${left} days left this month; it ends on ${fmtDateEn(end)}.`);
+      }
+      if ((m = t.match(/(今日|明日|明後日|昨日|一昨日)は何曜日|何曜日[？?]?$/)) &&
+          /(今日|明日|明後日|昨日)/.test(t)) {
+        const offset = { '今日': 0, '明日': 1, '明後日': 2, '昨日': -1 }[m[1]] || 0;
+        const d = today0(); d.setDate(d.getDate() + offset);
+        return doneCalc(`${m[1]}は${WD_JA[d.getDay()]}曜日、${fmtDateJa(d)}だよ。`,
+          `That day is ${fmtDateEn(d)}.`);
+      }
+      if ((m = t.match(/(明日|明後日)は何日/))) {
+        const d = today0(); d.setDate(d.getDate() + (m[1] === '明日' ? 1 : 2));
+        return dateAnswer(d, `${m[1]}は`, 'That day is ');
+      }
+      if (/今日は何曜日/.test(t)) {
+        const d = today0();
+        return doneCalc(`今日は${WD_JA[d.getDay()]}曜日、${fmtDateJa(d)}だよ。`,
+          `Today is ${fmtDateEn(d)}.`);
+      }
+      // --- money: discount / tax / split / percent ---
+      const yen = (v) => fmtNum(Math.round(v * 100) / 100) + '円';
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円の\s*(\d+(?:\.\d+)?)\s*割引/))) {
+        const price = numOf(m[1]), wari = Number(m[2]);
+        const pay = price * (1 - wari / 10);
+        return doneCalc(
+          `${yen(price)}の${wari}割引は${yen(pay)}だよ。引かれる分は${yen(price - pay)}で、元の${fmtNum((1 - wari / 10) * 100)}%を払う形だね。`,
+          `${wari}割引 on ${yen(price)} leaves ${yen(pay)} to pay; you save ${yen(price - pay)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円の\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:オフ|引き|割引|off)/i)) ||
+          (m = low.match(/(\d+(?:\.\d+)?)\s*%\s*off\s*(?:of\s*)?([\d,]+(?:\.\d+)?)/))) {
+        const price = m[2] && /off/.test(low) && t === low ? numOf(m[2]) : numOf(m[1]);
+        const pct = /off/.test(low) && t === low ? Number(m[1]) : Number(m[2]);
+        const pay = price * (1 - pct / 100);
+        return doneCalc(
+          `${yen(price)}の${fmtNum(pct)}%オフは${yen(pay)}だよ。引かれる分は${yen(price - pay)}だね。`,
+          `${fmtNum(pct)}% off ${yen(price)} is ${yen(pay)}; you save ${yen(price - pay)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円の半額/))) {
+        const price = numOf(m[1]);
+        return doneCalc(`${yen(price)}の半額は${yen(price / 2)}だよ。`,
+          `Half of ${yen(price)} is ${yen(price / 2)}.`);
+      }
+      if ((m = t.match(/税込(?:み)?\s*([\d,]+(?:\.\d+)?)\s*円/)) && /税抜|本体/.test(t)) {
+        const total = numOf(m[1]);
+        const rateM = t.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)/);
+        const rate = rateM ? Number(rateM[1]) : 10;
+        const base = total / (1 + rate / 100);
+        return doneCalc(
+          `税込${yen(total)}の税抜き価格は約${yen(base)}だよ（消費税${fmtNum(rate)}%として、${yen(total)}÷${fmtNum(1 + rate / 100)}）。税額分は約${yen(total - base)}だね。`,
+          `${yen(total)} including ${fmtNum(rate)}% tax is about ${yen(base)} before tax; the tax part is about ${yen(total - base)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円に消費税\s*(\d+(?:\.\d+)?)?\s*(?:%|パーセント)?/)) ||
+          ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円.*税込(?:み)?(?:価格)?は/)) && !/税抜/.test(t))) {
+        const price = numOf(m[1]);
+        const rate = m[2] ? Number(m[2]) : 10;
+        const total = price * (1 + rate / 100);
+        return doneCalc(
+          `${yen(price)}に消費税${fmtNum(rate)}%を足すと${yen(total)}だよ。税額は${yen(total - price)}だね。`,
+          `${yen(price)} plus ${fmtNum(rate)}% consumption tax is ${yen(total)}; the tax is ${yen(total - price)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円を\s*(\d+)\s*人で(?:割る|割ると|割り勘|分ける)/)) ||
+          (m = t.match(/([\d,]+(?:\.\d+)?)\s*円の割り勘.*?(\d+)\s*人/))) {
+        const total = numOf(m[1]), people = Number(m[2]);
+        if (people > 0) {
+          const each = total / people;
+          const rounded = Math.ceil(each);
+          const extra = rounded * people - total;
+          return doneCalc(
+            `${yen(total)}を${people}人で割ると1人${fmtNum(each)}円だよ。` +
+            (extra > 0 ? `きりのいい${yen(rounded)}ずつ集めると${yen(extra)}余る計算だね。` : 'ちょうど割り切れるね。'),
+            `${yen(total)} split among ${people} people is ${fmtNum(each)} yen each.` +
+            (extra > 0 ? ` Collecting a round ${yen(rounded)} each leaves ${yen(extra)} over.` : ' It divides exactly.'));
+        }
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*は\s*([\d,]+(?:\.\d+)?)\s*の何(?:パーセント|%)/))) {
+        const a = numOf(m[1]), b = numOf(m[2]);
+        if (b !== 0) return doneCalc(
+          `${fmtNum(a)}は${fmtNum(b)}の${fmtNum(a / b * 100)}%だよ（${fmtNum(a)}÷${fmtNum(b)}×100）。`,
+          `${fmtNum(a)} is ${fmtNum(a / b * 100)}% of ${fmtNum(b)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*の\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/)) ||
+          (m = low.match(/(\d+(?:\.\d+)?)\s*%\s*of\s*([\d,]+(?:\.\d+)?)/))) {
+        const enForm = /% of/.test(low) && !/の/.test(t);
+        const base = enForm ? numOf(m[2]) : numOf(m[1]);
+        const pct = enForm ? Number(m[1]) : Number(m[2]);
+        return doneCalc(
+          `${fmtNum(base)}の${fmtNum(pct)}%は${fmtNum(base * pct / 100)}だよ。`,
+          `${fmtNum(pct)}% of ${fmtNum(base)} is ${fmtNum(base * pct / 100)}.`);
+      }
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円の\s*(\d+(?:\.\d+)?)\s*割(?:は|だと|に)/))) {
+        const price = numOf(m[1]), wari = Number(m[2]);
+        return doneCalc(`${yen(price)}の${wari}割は${yen(price * wari / 10)}だよ。`,
+          `${wari}割 of ${yen(price)} is ${yen(price * wari / 10)}.`);
+      }
+      // --- unit conversion ---
+      const UNITS = [
+        // [aliases, toBase factor, label ja, label en] grouped by dimension
+        { dim: 'length', units: [
+          [['km', 'キロメートル', 'キロ', 'kilometers', 'kilometres', 'kilometer', 'kilometre'], 1000, 'km'], [['m', 'メートル', 'meters', 'metres', 'meter', 'metre'], 1, 'm'],
+          [['cm', 'センチメートル', 'センチ', 'centimeters', 'centimetres', 'centimeter', 'centimetre'], 0.01, 'cm'], [['mm', 'ミリメートル', 'ミリ', 'millimeters', 'millimetres', 'millimeter', 'millimetre'], 0.001, 'mm'],
+          [['マイル', 'mile', 'miles'], 1609.344, 'マイル'],
+          [['フィート', 'feet', 'foot', 'ft'], 0.3048, 'フィート'],
+          [['インチ', 'inch', 'inches'], 0.0254, 'インチ'],
+          [['ヤード', 'yard', 'yards'], 0.9144, 'ヤード']] },
+        { dim: 'mass', units: [
+          [['kg', 'キログラム', 'kilograms', 'kilogram'], 1000, 'kg'], [['g', 'グラム', 'grams', 'gram'], 1, 'g'],
+          [['ポンド', 'pound', 'pounds', 'lb', 'lbs'], 453.59237, 'ポンド'],
+          [['オンス', 'ounce', 'ounces', 'oz'], 28.349523125, 'オンス'],
+          [['トン', 'ton', 'tons'], 1000000, 'トン']] },
+        { dim: 'data', units: [
+          [['tb'], 1024 ** 4, 'TB'], [['gb'], 1024 ** 3, 'GB'],
+          [['mb'], 1024 ** 2, 'MB'], [['kb'], 1024, 'KB'], [['バイト', 'byte', 'bytes'], 1, 'バイト']] },
+        { dim: 'volume', units: [
+          [['l', 'リットル', 'liters', 'litres', 'liter', 'litre'], 1000, 'L'], [['ml', 'ミリリットル', 'milliliters', 'millilitres', 'milliliter', 'millilitre'], 1, 'mL']] },
+        { dim: 'time', units: [
+          [['時間', 'hour', 'hours'], 3600, '時間'], [['分', 'minute', 'minutes'], 60, '分'],
+          [['秒', 'second', 'seconds'], 1, '秒']] },
+      ];
+      // temperature is affine, handled separately
+      if ((m = low.match(/(-?\d+(?:\.\d+)?)\s*(?:degrees?\s*)?(fahrenheit|°f)\b/)) &&
+          /celsius|centigrade/.test(low)) {
+        const f = Number(m[1]), c = (f - 32) * 5 / 9;
+        return doneCalc(`${fmtNum(f)}°Fは摂氏${fmtNum(c)}℃だよ。`,
+          `${fmtNum(f)} degrees Fahrenheit is ${fmtNum(c)} degrees Celsius.`);
+      }
+      if ((m = low.match(/(-?\d+(?:\.\d+)?)\s*(?:degrees?\s*)?(celsius|centigrade|°c)\b/)) &&
+          /fahrenheit/.test(low)) {
+        const c = Number(m[1]), f = c * 9 / 5 + 32;
+        return doneCalc(`${fmtNum(c)}℃は華氏${fmtNum(f)}°Fだよ。`,
+          `${fmtNum(c)} degrees Celsius is ${fmtNum(f)} degrees Fahrenheit.`);
+      }
+      if ((m = t.match(/(-?\d+(?:\.\d+)?)\s*(?:°\s*)?(F|℉|華氏)/)) && /摂氏|℃|celsius/i.test(t)) {
+        const f = Number(m[1]), c = (f - 32) * 5 / 9;
+        return doneCalc(`${fmtNum(f)}°Fは摂氏${fmtNum(c)}℃だよ（（${fmtNum(f)}−32）×5÷9）。`,
+          `${fmtNum(f)}°F is ${fmtNum(c)}°C.`);
+      }
+      if ((m = t.match(/(-?\d+(?:\.\d+)?)\s*(?:°\s*)?(C|℃|摂氏)/)) && /華氏|℉|fahrenheit/i.test(t)) {
+        const c = Number(m[1]), f = c * 9 / 5 + 32;
+        return doneCalc(`${fmtNum(c)}℃は華氏${fmtNum(f)}°Fだよ（${fmtNum(c)}×9÷5＋32）。`,
+          `${fmtNum(c)}°C is ${fmtNum(f)}°F.`);
+      }
+      const findUnit = (word) => {
+        const w = word.toLowerCase();
+        for (const g of UNITS) for (const [aliases, factor, label] of g.units)
+          if (aliases.some(a => a.toLowerCase() === w))
+            return { dim: g.dim, factor, label };
+        return null;
+      };
+      const unitWords = UNITS.flatMap(g => g.units.flatMap(u => u[0]))
+        .sort((a, b) => b.length - a.length)
+        .map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+      const unitRe = new RegExp('(-?\\d+(?:\\.\\d+)?)\\s*(' + unitWords + ')', 'i');
+      const um = t.match(unitRe);
+      if (um && (/換算|変換|何|にすると|だと|は/.test(t) || /\b(how many|how much|convert|in|to|equals?)\b/i.test(t))) {
+        const from = findUnit(um[2]);
+        const rest = t.slice(um.index + um[0].length) + ' ' + t.slice(0, um.index);
+        // ASCII unit names need word boundaries, or "how many miles"
+        // matches the m in "many" and converts to meters.
+        const targetAlt = UNITS.flatMap(g => g.units.flatMap(u => u[0]))
+          .sort((a, b) => b.length - a.length)
+          .map(w => {
+            const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return /^[a-z]+$/i.test(w) ? '(?<![a-z])' + esc + '(?![a-z])' : esc;
+          }).join('|');
+        const targetRe = new RegExp('(' + targetAlt + ')', 'ig');
+        let tm, to = null;
+        while ((tm = targetRe.exec(rest))) {
+          const cand = findUnit(tm[1]);
+          if (cand && cand.dim === from.dim && cand.label !== from.label) { to = cand; break; }
+        }
+        if (from && to) {
+          const v = Number(um[1]);
+          const out = v * from.factor / to.factor;
+          const note = from.dim === 'data'
+            ? (isJa ? '（1GBは1024MBとして計算している）' : ' (using 1 GB = 1024 MB)') : '';
+          const enLabel = (l) => ({ 'マイル': 'miles', 'フィート': 'feet',
+            'インチ': 'inches', 'ヤード': 'yards', 'ポンド': 'pounds',
+            'オンス': 'ounces', 'トン': 'tons', 'バイト': 'bytes',
+            '時間': 'hours', '分': 'minutes', '秒': 'seconds' }[l] || l);
+          return doneCalc(
+            `${fmtNum(v)}${from.label}は${fmtNum(out, Math.abs(out) < 1 ? 3 : 2)}${to.label}だよ。${note}`,
+            `${fmtNum(v)} ${enLabel(from.label)} is ${fmtNum(out, Math.abs(out) < 1 ? 3 : 2)} ${enLabel(to.label)}.${note}`);
+        }
+      }
+      // --- antonyms (small closed vocabulary, Core conversation) ---
+      const ANTONYMS = {
+        '明るい': '暗い', '暗い': '明るい', '大きい': '小さい', '小さい': '大きい',
+        '暑い': '寒い', '寒い': '暑い', '熱い': '冷たい', '冷たい': '熱い',
+        '高い': '低い', '低い': '高い', '安い': '高い', '速い': '遅い', '遅い': '速い',
+        '早い': '遅い', '長い': '短い', '短い': '長い', '多い': '少ない', '少ない': '多い',
+        '重い': '軽い', '軽い': '重い', '強い': '弱い', '弱い': '強い',
+        '新しい': '古い', '古い': '新しい', '近い': '遠い', '遠い': '近い',
+        '広い': '狭い', '狭い': '広い', '太い': '細い', '細い': '太い',
+        '甘い': '辛い', '辛い': '甘い', 'うるさい': '静か', '静か': 'うるさい',
+        '忙しい': '暇', '暇': '忙しい', '難しい': '簡単', '簡単': '難しい',
+        '好き': '嫌い', '嫌い': '好き', '上手': '下手', '下手': '上手',
+        '便利': '不便', '不便': '便利', '安全': '危険', '危険': '安全',
+        '自由': '不自由', '昼': '夜', '夜': '昼', '朝': '夜', '上': '下', '下': '上',
+        '前': '後ろ', '後ろ': '前', '右': '左', '左': '右', '始まり': '終わり',
+        '終わり': '始まり', '成功': '失敗', '失敗': '成功', '勝ち': '負け', '負け': '勝ち',
+        '増える': '減る', '減る': '増える', '開く': '閉まる', '閉まる': '開く',
+        '入る': '出る', '出る': '入る', '買う': '売る', '売る': '買う',
+        '貸す': '借りる', '借りる': '貸す', '教える': '教わる', '行く': '帰る',
+        '来る': '帰る', '起きる': '寝る', '寝る': '起きる', '笑う': '泣く', '泣く': '笑う',
+      };
+      if ((m = t.match(/^(.{1,12}?)(?:の|って)?反対(?:語|言葉)?(?:は|って)?[？?]?$/)) ||
+          (m = t.match(/^(?:じゃあ|では)?(.{1,12}?)の反対は[？?]?$/))) {
+        const word = m[1].replace(/^(じゃあ|では)/, '').trim();
+        if (ANTONYMS[word]) {
+          state.lastAntonym = word;
+          return { intent: 'chat', text: isJa
+            ? `「${word}」の反対は「${ANTONYMS[word]}」だよ。`
+            : `The opposite of "${word}" is "${ANTONYMS[word]}".` };
+        }
+      }
+      if (/^(それ|その|あれ)の反対は[？?]?$/.test(t) && state.lastAntonym) {
+        const word = ANTONYMS[state.lastAntonym];
+        const back = word && ANTONYMS[word];
+        if (back) {
+          state.lastAntonym = word;
+          return { intent: 'chat', text: `「${word}」の反対は「${back}」だよ。` };
+        }
+      }
+      return null;
+    }
+
+    // ---------- v1.2: conversation context & everyday check-ins ----------
+    function contextAnswer(text, lang, trace) {
+      const isJa = lang !== 'en';
+      const t = String(text).trim();
+      const low = normSpaced(t).replace(/’/g, "'");
+      const turns = state.recentTurns || [];
+      // User's own birthday is a celebration, not a question about the
+      // assistant's age (selfAnswer must never swallow this).
+      if ((isJa && /(私|俺|僕|今日は私|今日)の?誕生日|誕生日なんだ|誕生日です|誕生日だよ/.test(t) &&
+            !/あなた|君|prism/i.test(t)) ||
+          (!isJa && /\b(today is |it'?s |it is )?my birthday\b/.test(low)))
+        return { intent: 'chat', text: isJa
+          ? 'お誕生日おめでとう。今日が誕生日なんだね。何かお祝いらしい予定はある？ケーキでも食べられたらいいね。'
+          : 'Happy birthday. Today is your birthday, then. Any celebration planned? Cake would be a good start.' };
+      // Personal data about a third party (or the user): honest refusal,
+      // never routed to the product-privacy explanation. Code requests
+      // about phone-number validation etc. are not this.
+      if (!/コード|正規表現|バリデーション|検証|形式|書いて|作って|関数|regex|validation|validate|format/i.test(t) &&
+          ((isJa && /(電話番号|住所|メールアドレス|パスワード|口座番号|個人情報|携帯番号)/.test(t) &&
+            /教えて|知りたい|知ってる|何番|どこ/.test(t) &&
+            !/^(私|俺|僕)の/.test(t)) ||
+           (!isJa && /\b(phone number|address|email|password|personal (data|information))\b/.test(low) &&
+            /\b(tell me|give me|what is|do you know|find)\b/.test(low) &&
+            !/\bmy (phone|address|email|password)\b/.test(low))))
+        return { intent: 'unknown', text: isJa
+          ? 'それは知らないし、個人の連絡先やパスワードのような情報は、持っていたとしても教えられないんだ。知ったかぶりはしない主義だから、正直に言うね。本人に直接聞くか、公式の連絡先を探すのが確実だよ。'
+          : 'I do not know that, and personal contact details or passwords are not something I could share even if I had them. Asking the person directly, or finding an official contact route, is the reliable way.' };
+      // Compositional translation of clock-time / travel-time sentences:
+      // 「会議は3時から始まります」型 and 「駅までどのくらいかかりますか」型
+      // generalize over subject and hour, so a rule beats memorized entries.
+      {
+        const isTranslateAsk = /translate (in)?to english|in english/i.test(t) ||
+          /を英語で|英語で言うと|英語では|英訳/.test(t);
+        if (isTranslateAsk) {
+          const subjects = { '会議': 'The meeting', 'ミーティング': 'The meeting',
+            '授業': 'The class', 'レッスン': 'The lesson', '映画': 'The movie',
+            '公演': 'The show', 'イベント': 'The event', '店': 'The shop',
+            '営業': 'Business hours', '受付': 'Reception', '試験': 'The exam',
+            'テスト': 'The test', '面接': 'The interview', '仕事': 'Work',
+            '学校': 'School', '開演': 'The show', '開場': 'Doors' };
+          const tm = t.match(/(会議|ミーティング|授業|レッスン|映画|公演|イベント|店|営業|受付|試験|テスト|面接|仕事|学校|開演|開場)?は?\s*(\d{1,2})時(半|(\d{1,2})分)?\s*(から|に)?\s*(始まります|始まる|開始します|開始する|開きます|開く|始まりますか)/);
+          if (tm) {
+            const subj = subjects[tm[1]] || 'It';
+            const hour = Number(tm[2]);
+            const mins = tm[3] === '半' ? '30' : tm[4] ? String(tm[4]).padStart(2, '0') : null;
+            const clock = mins ? `${hour}:${mins}` : `${hour} o'clock`;
+            const verb = /開/.test(tm[6]) ? 'opens' : 'starts';
+            return { intent: 'fact', text: isJa
+              ? `「${subj} ${verb} at ${clock}.」だよ。時刻は at を付けて言うのが基本で、3時ちょうどなら at three o'clock、3時半なら at three thirty になる。`
+              : `"${subj} ${verb} at ${clock}." Clock times take at: at three o'clock on the hour, at three thirty for half past.` };
+          }
+          const places = { '駅': 'the station', '空港': 'the airport',
+            'ホテル': 'the hotel', '学校': 'the school', '会社': 'the office',
+            '病院': 'the hospital', '港': 'the port', 'バス停': 'the bus stop' };
+          const pm = t.match(/(ここから)?(駅|空港|ホテル|学校|会社|病院|港|バス停)まで(どのくらい|何分|どれくらい)(かかりますか|かかります|かかる)/);
+          if (pm) {
+            const place = places[pm[2]];
+            const from = pm[1] ? ' from here' : '';
+            return { intent: 'fact', text: isJa
+              ? `「How long does it take to get to ${place}${from}?」だよ。所要時間を聞く定型で、答えは It takes about ten minutes. のように言う。`
+              : `"How long does it take to get to ${place}${from}?" The answer pattern is: It takes about ten minutes.` };
+          }
+        }
+      }
+      // "What were we talking about?"
+      if (isJa ? /さっき何の話|何の話してた|さっきの話題|今何の話/.test(t)
+               : /\bwhat were we (talking|discussing) about\b/.test(low)) {
+        const topics = (state.dialogue.topics || []).map(x => x.label).filter(Boolean);
+        const lastUser = [...turns].reverse().find(x => x.user);
+        if (topics.length || lastUser) {
+          const main = topics[0] || (lastUser && lastUser.user.slice(0, 30));
+          const rest = topics.slice(1, 3);
+          trace.steps.push(`直近の話題を要約した：${main}`);
+          return { intent: 'followup', text: isJa
+            ? `さっきは${main}の話をしていたよ。${rest.length ? `その前後で${rest.join('や')}の話も出たね。` : ''}続きを話そうか、それとも別の話題にする？`
+            : `We were just talking about ${main}. Want to keep going with that, or switch topics?` };
+        }
+        return { intent: 'followup', text: isJa
+          ? 'まだ具体的な話題は始まっていないよ。気になっていることを投げてみて。'
+          : 'We have not really started a topic yet. Throw me something you are curious about.' };
+      }
+      // Continuation without a knowledge entry: expand the last answer.
+      if ((isJa ? /^(もっと詳しく|詳しく教えて|もっと教えて|続きを教えて)[？?]?$/.test(t)
+                : /^(tell me more|more details|go on)$/.test(low)) &&
+          !state.lastEntry && turns.length) {
+        const last = turns[turns.length - 1];
+        if (last && last.answer) {
+          trace.steps.push('直前の返信を掘り下げる継続として扱った');
+          return { intent: 'followup', text: isJa
+            ? `うん、さっきの話をもう少し掘り下げるね。${last.answer.slice(0, 300)}気になった部分を言葉にしてくれたら、そこを中心に話そう。`
+            : `Sure, let me expand on that. ${last.answer.slice(0, 300)} Tell me which part you want to dig into.` };
+        }
+      }
+      if ((isJa ? /^(例ちょうだい|例を教えて|例えば[？?]?|具体例ちょうだい)$/.test(t)
+                : /^(give me an example|example please|for example)$/.test(low))) {
+        const last = turns[turns.length - 1];
+        const topic = state.lastEntry ? state.lastEntry.title
+          : (state.dialogue.topics[0] && state.dialogue.topics[0].label);
+        if (topic || (last && last.answer)) {
+          trace.steps.push('直前の話題への具体例の依頼として扱った');
+          return { intent: 'followup', text: isJa
+            ? `例えば、${topic ? `「${topic}」で言うと` : 'さっきの話で言うと'}、日常の場面に置き換えて考えると分かりやすいよ。${last && last.answer ? last.answer.slice(0, 200) : ''}別の例も欲しければ、場面を指定してみて。`
+            : `For example, putting ${topic || 'that'} into an everyday situation makes it concrete. ${last && last.answer ? last.answer.slice(0, 200) : ''} Ask for another example with a situation if you want.` };
+        }
+      }
+      // Pack purpose / file capability: self questions with a named subject
+      // that the generic self-answer must not swallow.
+      if (isJa && /パックって何のため|パックは何のため|知識パック.*(何のため|目的)/.test(t))
+        return { intent: 'chat', text: 'パックは、分野の知識と生成ルールをカートリッジみたいに差し替えるためのものだよ。Coreは会話と理解と記憶を担当して、事実はパック側に置く。だから用途に合わせてWorkbenchやGrooveboxみたいなパックを差し込むと、その分野で答えられるようになるんだ。' };
+      if ((isJa ? /(txt|md|csv|json|ファイル).*(読み込|読める|開ける)/i.test(t) &&
+            !/(コード|関数|書いて|実装|プログラム)/.test(t)
+               : /\b(can you (read|open|load)|read) (a )?(txt|md|csv|json|file)/i.test(low)))
+        return { intent: 'chat', text: isJa
+          ? '読めるよ。txt、md、csv、jsonのファイルをこの画面にドロップするか、入力欄の横の添付ボタンから選んでみて。読み込んだら「要約して」「○○について書いてある？」「合計を出して」みたいに聞ける。全部このブラウザの中だけで処理して、外部には送らないよ。'
+          : 'Yes. Drop a txt, md, csv, or json file onto this page, or use the attach button next to the input. Then ask me to summarize it, search it, or total a column. Everything stays in this browser; nothing is sent out.' };
+      if (isJa && /ありがとう.*(助かった|助かりました)|助かった.*ありがとう/.test(t))
+        return { intent: 'chat', text: 'どういたしまして、役に立ててよかったよ。また困ったらいつでも聞いてね。' };
+      if (isJa && /(論文|記事|文章|本|資料)を?(英訳|翻訳)して/.test(t) &&
+          !/「[^」]{2,}」/.test(t))
+        return { intent: 'unknown', text: 'その文書自体は手元にないから、英訳はできないんだ。txtやmdファイルをドロップしてくれたら中身を読めるし、短い文なら「〜」と引用して聞いてくれたら訳すよ。' };
+      // Personal specifics and realtime facts are honestly unknown.
+      if (isJa && /私の(住所|電話番号|学校|会社|上司|先生|家族|友達|パスポート)/.test(t) &&
+          /知ってる|誰|何|教えて/.test(t))
+        return { intent: 'unknown', text: 'それはまだ教えてもらっていないから知らないよ。知ったかぶりはしない主義なんだ。覚えてほしいことがあれば「私の○○は△△だよ」と言ってくれたら記憶するね。' };
+      if (isJa && /(明日|今日|来週|昨日).{0,10}(天気|株価|セトリ|結果|ニュース)/.test(t))
+        return { intent: 'unknown', text: 'それはリアルタイムの情報で、オフラインの私には見られないんだ。知ったかぶりはしない主義だから、正直に言うね。仕組みや一般論の話なら付き合えるよ。' };
+      // Everyday check-ins: acknowledge first, then ask one concrete thing.
+      if (isJa) {
+        const checkins = [
+          [/明日.*(テスト|試験)|テスト.*明日/, '明日テストなんだね。応援してるよ。何の科目のテスト？範囲が決まってるなら、一緒に要点を整理しようか。'],
+          [/(テスト|試験)が(ある|近い)|試験勉強/, 'テストが近いんだね。応援してるよ。何の科目から手をつける？苦手な範囲があれば一緒に整理しよう。'],
+          [/面接が(ある|近い)|来週面接|明日面接/, '面接があるんだね、緊張するよね。準備は進んでる？想定質問を一緒に練習することもできるよ。'],
+          [/ミスしちゃった|ミスした|失敗しちゃった|やらかした/, 'ミスしちゃったんだね、大丈夫？誰にでもあることだよ。次に同じことが起きない形にできれば、それで十分だと思う。何があったか話せる範囲で聞かせて。'],
+          [/眠れない|寝れない|眠れなかった/, '眠れないのはしんどいね。寝る前に画面を落として、部屋を暗くして、呼吸をゆっくりにすると少し入りやすくなるよ。最近、寝る時間は一定にできてる？'],
+          [/風邪|熱がある|具合が悪い|体調が悪い/, '体調が悪いんだね、無理しないで休んでね。水分を取って、温かくして寝るのが一番だよ。熱は測れた？'],
+          [/仕事が忙しい|忙しすぎ|残業/, '仕事が忙しいんだね、お疲れさま。休める時間は確保できてる？無理が続くと回復に時間がかかるから、短くても休憩を挟んでね。'],
+          [/発表がある|プレゼンがある|登壇/, '発表があるんだね。準備はどこまで進んでる？冒頭の30秒だけでも一緒に整えると、入りが安定するよ。'],
+          [/締切が近い|締め切りが近い|納期が近い/, '締切が近いんだね。残りの作業を小さい塊に分けると進めやすいよ。今一番重いのはどの部分？'],
+          [/落ち込んで|へこんで|つらい|しんどい/, 'しんどいんだね。無理に元気を出さなくて大丈夫だよ。話せる範囲で、何があったか聞かせて。'],
+          [/嬉しいことがあった|うれしいことがあった|やったー/, 'それはよかったね。何があったの？聞かせて。'],
+          [/引っ越し|引っ越す/, '引っ越しなんだね。準備は進んでる？手続きと荷造り、どっちが残ってる？'],
+          [/ライブがある|本番がある|ステージ/, '本番があるんだね。準備は順調？当日の流れを一度なぞっておくと安心だよ。'],
+        ];
+        for (const [re, reply] of checkins)
+          // A writing/generation request mentioning the topic (引っ越しの
+          // 挨拶状の文面ちょうだい) is not a check-in; let templates/guard win.
+          if (re.test(t) && !/問題は|何が出る|範囲は|答えは/.test(t) &&
+              !/文面|案内文|挨拶状|メール|手紙|テンプレート|書いて|作って|ちょうだい/.test(t)) {
+            trace.steps.push('近況の受け止めとして返した');
+            return { intent: 'chat', text: reply };
+          }
+      } else {
+        const checkinsEn = [
+          [/\b(test|exam) tomorrow\b/, 'A test tomorrow, then. I am rooting for you. What subject is it? We can sort out the key points together if you like.'],
+          [/\binterview (next week|tomorrow|coming up)\b/, 'An interview coming up is nerve-wracking. How is the preparation going? We can practice likely questions together.'],
+          [/\b(made a mistake|screwed up|messed up)\b/, 'That happens to everyone, honestly. If you can turn it into a setup where it will not happen again, that is enough. Want to talk through what happened?'],
+          [/\b(can'?t sleep|couldn'?t sleep|insomnia)\b/, 'Not being able to sleep is rough. Dimming screens, darkening the room, and slowing your breathing can help a little. Has your sleep schedule been regular lately?'],
+        ];
+        for (const [re, reply] of checkinsEn)
+          if (re.test(low)) return { intent: 'chat', text: reply };
+      }
+      return null;
+    }
+
+    // ---------- v1.2: loaded document (txt/md/csv/json) ----------
+    // Extractive summary + keyword search + CSV aggregation, fully
+    // offline. The UI hands the file text to setDocument(); questions
+    // about it are answered from the text itself, with line references.
+    const DOC_LIMITS = { chars: 400000, lines: 20000 };
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [], cell = '', quoted = false;
+      const src = String(text).replace(/\r\n?/g, '\n');
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i];
+        if (quoted) {
+          if (c === '"') {
+            if (src[i + 1] === '"') { cell += '"'; i++; }
+            else quoted = false;
+          } else cell += c;
+        } else if (c === '"') quoted = true;
+        else if (c === ',') { row.push(cell); cell = ''; }
+        else if (c === '\n') { row.push(cell); cell = ''; rows.push(row); row = []; }
+        else cell += c;
+      }
+      if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+      return rows.filter(r => r.some(c => String(c).trim() !== ''));
+    }
+    function setDocument(doc) {
+      if (!doc || typeof doc.text !== 'string') { state.document = null; return null; }
+      const name = String(doc.name || 'document.txt').slice(0, 120);
+      const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1];
+      const kind = doc.kind || (ext ? ext.toLowerCase() : 'txt');
+      let text = doc.text;
+      let truncated = false;
+      if (text.length > DOC_LIMITS.chars) {
+        text = text.slice(0, DOC_LIMITS.chars); truncated = true;
+      }
+      const lines = text.split(/\r\n?|\n/);
+      const stored = { name, kind, text, truncated,
+        lineCount: lines.length, charCount: doc.text.length,
+        rows: kind === 'csv' ? parseCsvRows(text) : null,
+        loadedAt: Date.now() };
+      state.document = stored;
+      return { name, kind, lines: stored.lineCount, chars: stored.charCount,
+        truncated, rows: stored.rows ? stored.rows.length : null,
+        columns: stored.rows && stored.rows[0] ? stored.rows[0].length : null };
+    }
+    function documentInfo() {
+      const d = state.document;
+      if (!d) return null;
+      return { name: d.name, kind: d.kind, lines: d.lineCount,
+        chars: d.charCount, truncated: d.truncated,
+        rows: d.rows ? d.rows.length : null,
+        columns: d.rows && d.rows[0] ? d.rows[0].length : null };
+    }
+    function docSentences(text) {
+      return String(text).replace(/\r\n?/g, '\n').split('\n')
+        .flatMap(line => line.split(/(?<=[。！？.!?])\s*/))
+        .map(s => s.trim()).filter(s => s.length >= 8);
+    }
+    function summarizeDocument(d, isJa) {
+      if (d.kind === 'csv' && d.rows && d.rows.length) {
+        const head = d.rows[0];
+        const numeric = head.map((h, i) => {
+          const vals = d.rows.slice(1).map(r => Number(String(r[i]).replace(/,/g, '')))
+            .filter(v => Number.isFinite(v));
+          return vals.length >= Math.max(1, (d.rows.length - 1) * 0.6)
+            ? { name: h || `列${i + 1}`, count: vals.length,
+                sum: vals.reduce((a, b) => a + b, 0) } : null;
+        }).filter(Boolean);
+        const cols = numeric.map(c =>
+          `${c.name}: 合計${fmtNum(c.sum)}、平均${fmtNum(c.sum / c.count)}（${c.count}件）`).join('。');
+        return isJa
+          ? `「${d.name}」は${d.rows.length - 1}行のデータで、列は${head.join('、')}だよ。${cols ? '数値の列を集計すると、' + cols + '。' : ''}「○○の合計を出して」みたいに列名で聞いてくれたら、その列だけ集計するよ。`
+          : `"${d.name}" has ${d.rows.length - 1} data rows with columns ${head.join(', ')}. ${cols} Ask for a column by name to aggregate just that one.`;
+      }
+      if (d.kind === 'json') {
+        let parsed = null;
+        try { parsed = JSON.parse(d.text); } catch (e) { /* fall through */ }
+        if (parsed && typeof parsed === 'object') {
+          const keys = Array.isArray(parsed)
+            ? [`配列で${parsed.length}件`]
+            : Object.keys(parsed).slice(0, 12);
+          return isJa
+            ? `「${d.name}」はJSONで、${Array.isArray(parsed) ? keys[0] : 'キーは' + keys.join('、')}だよ。「○○について書いてある？」と聞いてくれたら中身を検索するね。`
+            : `"${d.name}" is JSON (${Array.isArray(parsed) ? parsed.length + ' items' : 'keys: ' + keys.join(', ')}). Ask about a keyword and I will search inside.`;
+        }
+      }
+      const sents = docSentences(d.text);
+      if (!sents.length)
+        return isJa ? `「${d.name}」は${d.lineCount}行、${fmtNum(d.charCount)}文字のファイルだよ。要約できる文が見つからなかった。`
+          : `"${d.name}" has ${d.lineCount} lines and ${fmtNum(d.charCount)} characters, with no sentences to summarize.`;
+      // Extractive: score sentences by shared vocabulary with the whole
+      // document (centroid), keep the top ones in original order.
+      const freq = new Map();
+      for (const s of sents)
+        for (const g of ngrams(s)) if (!STOP.has(g)) freq.set(g, (freq.get(g) || 0) + 1);
+      const scored = sents.map((s, i) => {
+        let score = 0;
+        for (const g of new Set(ngrams(s))) score += Math.min(freq.get(g) || 0, 8);
+        return { s, i, score: score / Math.sqrt(s.length) };
+      }).sort((a, b) => b.score - a.score).slice(0, 4)
+        .sort((a, b) => a.i - b.i);
+      const body = scored.map(x => x.s.replace(/。?$/, '。')).join('');
+      return isJa
+        ? `「${d.name}」（${d.lineCount}行、${fmtNum(d.charCount)}文字）の要約だよ。抽出式の要約で、本文の文をそのまま選んでいる。${body}気になる言葉があれば「○○について書いてある？」と聞いてみて。`
+        : `Summary of "${d.name}" (${d.lineCount} lines, ${fmtNum(d.charCount)} characters), extractive from the text itself. ${body} Ask about a keyword to search inside.`;
+    }
+    function documentAnswer(text, lang, trace) {
+      const d = state.document;
+      if (!d) return null;
+      const isJa = lang !== 'en';
+      const t = String(text);
+      const low = normSpaced(t);
+      const aboutDoc = /ファイル|文書|ドキュメント|この文章|このテキスト|読み込んだ|添付/.test(t) ||
+        /\b(file|document|attached|loaded)\b/.test(low) ||
+        t.includes(d.name);
+      if (/要約|まとめ|何が書いて|内容を教えて|summar/i.test(t) &&
+          (aboutDoc || /^(要約して|まとめて|要約ちょうだい)/.test(t) ||
+           /\bsummarize\b/.test(low))) {
+        trace.steps.push(`読み込んだファイル「${d.name}」を要約した`);
+        return { intent: 'document', text: summarizeDocument(d, isJa) };
+      }
+      // CSV aggregation: 合計/平均/最大/最小/件数 (+ optional column name)
+      if (d.kind === 'csv' && d.rows && d.rows.length > 1 &&
+          /合計|平均|最大|最小|件数|行数|sum|average|total|count|max|min/i.test(t)) {
+        const head = d.rows[0].map(h => String(h).trim());
+        const colIdx = head.findIndex(h => h && t.includes(h));
+        const agg = (i) => {
+          const vals = d.rows.slice(1)
+            .map(r => Number(String(r[i]).replace(/[,¥円\s]/g, '')))
+            .filter(v => Number.isFinite(v));
+          if (!vals.length) return null;
+          const sum = vals.reduce((a, b) => a + b, 0);
+          return { name: head[i] || `列${i + 1}`, count: vals.length, sum,
+            avg: sum / vals.length, max: Math.max(...vals), min: Math.min(...vals) };
+        };
+        const targets = colIdx >= 0 ? [agg(colIdx)].filter(Boolean)
+          : head.map((_, i) => agg(i)).filter(Boolean);
+        if (/件数|行数|count/i.test(t) && colIdx < 0)
+          return { intent: 'document', text: isJa
+            ? `「${d.name}」は見出しを除いて${d.rows.length - 1}件のデータだよ。列は${head.join('、')}だね。`
+            : `"${d.name}" has ${d.rows.length - 1} data rows; columns are ${head.join(', ')}.` };
+        if (targets.length) {
+          trace.steps.push(`CSV「${d.name}」を集計した`);
+          const lines = targets.map(c => isJa
+            ? `${c.name}は、合計${fmtNum(c.sum)}、平均${fmtNum(c.avg)}、最大${fmtNum(c.max)}、最小${fmtNum(c.min)}（数値${c.count}件）だよ。`
+            : `${c.name}: total ${fmtNum(c.sum)}, average ${fmtNum(c.avg)}, max ${fmtNum(c.max)}, min ${fmtNum(c.min)} (${c.count} numeric values).`);
+          return { intent: 'document', text: lines.join('') };
+        }
+        return { intent: 'document', text: isJa
+          ? `「${d.name}」の列は${head.join('、')}だよ。数値として読める列が見つからなかった。列名を指定して聞いてみて。`
+          : `Columns in "${d.name}" are ${head.join(', ')}, but none read as numbers. Try naming a column.` };
+      }
+      // Keyword search inside the document.
+      const kw = t.match(/(?:「([^」]{1,40})」|(.{1,30}?))(?:について|の(?:こと|記述|記載))?(?:書いてある|書かれて|載って|含まれ|ある)[？?]?$/) ||
+        t.match(/(.{1,30}?)について(?:書いてある|教えて)[？?]?$/);
+      const searchWord = kw && aboutDoc || kw && /書いてある|載って/.test(t)
+        ? (kw[1] || kw[2] || '').replace(/^(この)?(ファイル|文書|ドキュメント)(に|には|で)?/, '').trim()
+        : null;
+      if (searchWord && searchWord.length >= 1) {
+        const lines = d.text.split(/\r\n?|\n/);
+        const hits = [];
+        lines.forEach((line, i) => {
+          if (line.includes(searchWord) && hits.length < 5)
+            hits.push({ n: i + 1, line: line.trim().slice(0, 160) });
+        });
+        trace.steps.push(`ファイル内検索「${searchWord}」：${hits.length}件`);
+        if (!hits.length)
+          return { intent: 'document', text: isJa
+            ? `「${d.name}」の中に「${searchWord}」は見つからなかったよ。別の言葉で試してみて。`
+            : `"${searchWord}" was not found in "${d.name}". Try another word.` };
+        return { intent: 'document', text: isJa
+          ? `「${d.name}」に「${searchWord}」は${hits.length}件あったよ。` +
+            hits.map(h => `${h.n}行目：「${h.line}」`).join('。') + '。'
+          : `Found "${searchWord}" in "${d.name}": ` +
+            hits.map(h => `line ${h.n}: "${h.line}"`).join('; ') + '.' };
+      }
+      return null;
+    }
+
     // ---------- PrismCore conversation layer ----------
     // Design: CORE_DESIGN.md. The pipeline is: normalize sentence endings
     // and discourse markers -> dialogue act -> polarity / modality / tense
@@ -6627,7 +8133,7 @@ const ComfyEngine = (() => {
           !(analysis && analysis.acts.some(a =>
             ['greeting','backchannel','emotion','thanks','apology','repair','preference','question'].includes(a))) &&
           !/^(こんにちは|おはよう|こんばんは|やっほー|おっす|ありがとう|さようなら|なるほど|そうだね|疲れた|眠い|暇だ|嬉しい|悲しい|了解|おけ)$/.test(t) &&
-          !/(たい|教えて|聞きたい|知りたい)$/.test(t) &&
+          !/(たい|教えて|聞きたい|知りたい|書いて|作って|ちょうだい|ください)$/.test(t) &&
           !findEntities(t).length && !(profile.likes || []).includes(t)) {
         state.dialogue.pendingClarify = { text: t, turn: state.turn };
         noteTopic(t, 'ja');
@@ -6988,6 +8494,13 @@ const ComfyEngine = (() => {
       const low = normSpaced(text).replace(/’/g, "'").replace(/[?!.]+$/, '').trim();
       trace.steps.push('language detection: English input, answering in English');
 
+      // --- v1.2: document / context / practical math first (specific) ---
+      const docEn = documentAnswer(text, 'en', trace);
+      if (docEn) return done(docEn.text, docEn.intent, 1, null);
+      const ctxEn = contextAnswer(text, 'en', trace);
+      if (ctxEn) return done(ctxEn.text, ctxEn.intent, 1, null);
+      const pracEn = practicalAnswer(text, 'en', trace);
+      if (pracEn) return done(pracEn.text, pracEn.intent, 1, null);
       // --- self / profile / conversation extras ---
       const coreEn = coreConversation(text, 'en', trace, state.dialogue.lastAnalysis);
       if (coreEn) return done(coreEn.text, coreEn.intent, 1, null);
@@ -7073,6 +8586,8 @@ const ComfyEngine = (() => {
         return done(`The answer is ${calc.fmt(calc.value)}.${detail}`, 'calc', 1, null);
       }
 
+      const dictEn = tryDictLookup(text, 'en', trace);
+      if (dictEn) return done(dictEn.text, dictEn.intent, dictEn.confidence, dictEn.entry || null);
       // --- code review / error diagnosis ---
       const reviewEn = tryCodeReview(text, 'en', trace);
       if (reviewEn) return done(reviewEn.text, reviewEn.intent, reviewEn.confidence, null, null);
@@ -7087,6 +8602,8 @@ const ComfyEngine = (() => {
       // --- code generation ---
       const codeEn = tryCodeGen(text, 'en', trace);
       if (codeEn) return done(codeEn.text, codeEn.intent, codeEn.confidence, null, codeEn.verify);
+      const guardEn = generationGuard(text, 'en', trace);
+      if (guardEn) return done(guardEn.text, guardEn.intent, guardEn.confidence, null, null);
 
       // --- follow-up ---
       const isWhyFollow = /^(why|how come|why is that|why so)$/.test(low);
@@ -7235,7 +8752,8 @@ const ComfyEngine = (() => {
       else if (/^what\b|^who\b|^define\b|^describe\b|^tell\b/.test(low)) intent = 'definition';
       if (isOpinion) intent = 'opinion';
 
-      const hits = search(text, 5);
+      let hits = search(text, 8);
+      hits = hits.filter(h => !scopeMismatch(text, h.entry)).slice(0, 5);
       trace.hits = hits.map(h => ({ title: enTitleOf(h.entry) || h.entry.title, score: +h.score.toFixed(2) }));
       trace.steps.push(`BM25 top hits: ${trace.hits.map(h => `${h.title}(${h.score})`).join(', ') || 'none'}`);
       const top = hits[0];
@@ -7250,7 +8768,7 @@ const ComfyEngine = (() => {
         answer = `I do not have personal preferences, so here is the material instead. ${answer} How it lands depends on the listener.`;
       if (confidence < 0.55)
         answer += ' That match was not very strong, so if I missed the point, try different words.';
-      const second = hits[1];
+      const second = hits.find(h => h.entry !== top.entry);
       if (second && second.score > top.score * 0.55 &&
           second.entry.category === top.entry.category && second.entry.en && second.entry.en.b &&
           !answer.includes(enTitleOf(second.entry) || '\u0000')) {
@@ -7278,6 +8796,11 @@ const ComfyEngine = (() => {
       const done = (answer, intent, confidence, entry, verify, action) => {
         answer = applyTone(answer, state.lang);
         state.lastAnswerText = answer;
+        if (state.lastUserText) {
+          state.recentTurns.push({ user: state.lastUserText, answer, intent });
+          if (state.recentTurns.length > 12)
+            state.recentTurns.splice(0, state.recentTurns.length - 12);
+        }
         trace.intent = intent;
         trace.tone = effectiveTone();
         trace.entities = (state.lastEntities || []).map(e =>
@@ -7386,6 +8909,13 @@ const ComfyEngine = (() => {
       trace.nbTop = nbRes.ranked.map(([i, s]) => `${i}:${s.toFixed(1)}`).join(' / ');
       trace.steps.push(`意図分類（Naive Bayes上位）：${trace.nbTop}`);
 
+      // --- v1.2: document / context / practical math first (specific) ---
+      const docJa = documentAnswer(text, 'ja', trace);
+      if (docJa) return done(docJa.text, docJa.intent, 1, null);
+      const ctxJa = contextAnswer(text, 'ja', trace);
+      if (ctxJa) return done(ctxJa.text, ctxJa.intent, 1, null);
+      const pracJa = practicalAnswer(text, 'ja', trace);
+      if (pracJa) return done(pracJa.text, pracJa.intent, 1, null);
       // --- self / profile / conversation extras ---
       const coreJa = coreConversation(text, 'ja', trace, analysis);
       if (coreJa) return done(coreJa.text, coreJa.intent, 1, null);
@@ -7450,6 +8980,8 @@ const ComfyEngine = (() => {
       }
 
       // --- code review / error diagnosis ---
+      const dictJa = tryDictLookup(text, 'ja', trace);
+      if (dictJa) return done(dictJa.text, dictJa.intent, dictJa.confidence, dictJa.entry || null);
       const reviewJa = tryCodeReview(text, 'ja', trace);
       if (reviewJa) return done(reviewJa.text, reviewJa.intent, reviewJa.confidence, null, null);
       // --- generic pack diagnosis / generation (non-code packs) ---
@@ -7462,6 +8994,8 @@ const ComfyEngine = (() => {
       if (diagJa) return done(diagJa.text, diagJa.intent, diagJa.confidence, null, null);
       const genJa = tryPackGenerate(text, 'ja', trace);
       if (genJa) return done(genJa.text, genJa.intent, genJa.confidence, null, null);
+      const guardJa = generationGuard(text, 'ja', trace);
+      if (guardJa) return done(guardJa.text, guardJa.intent, guardJa.confidence, null, null);
 
       // --- greeting / everyday conversation ---
       const stJa = smalltalkJa(text);
@@ -7659,50 +9193,128 @@ const ComfyEngine = (() => {
       else if (isOpinion) intent = 'opinion';
       else if (!['fact','definition','why','how'].includes(intent)) intent = 'fact';
 
-      const hits = search(text, 5);
+      let hits = search(text, 8);
+      const scopedHits = hits.filter(h => !scopeMismatch(text, h.entry));
+      if (scopedHits.length !== hits.length)
+        trace.steps.push('範囲語（日本で/世界で）と合わない最上級の知識を除外した');
+      hits = scopedHits.slice(0, 5);
       trace.hits = hits.map(h => ({ title: h.entry.title, score: +h.score.toFixed(2) }));
       trace.steps.push(`BM25検索の上位：${trace.hits.map(h => `${h.title}(${h.score})`).join('、') || 'なし'}`);
       let top = hits[0];
       // An entry whose exact title is named in the question beats a BM25
       // hit that merely mentions the word often (e.g. プログラミングの
       // 始め方 vs a framework entry repeating プログラミング).
-      const named = entities.filter(e => e.title.length >= 3)
+      const named = entities.filter(e => e.title.length >= 3 ||
+          (e.title.length >= 2 && /って何|とは|について|意味|教えて/.test(text)))
         .sort((a, b) => b.title.length - a.title.length)[0];
+      // Core-word exact match beats a longer compound title that merely
+      // contains it: 「変数って何」 must not be answered with 環境変数 just
+      // because the compound entry mentions プログラミング more often.
+      const exactCore = entities.find(e => {
+        if (!top || top.entry === e || e.title.length < 2 ||
+            !text.includes(e.title) || text.includes(top.entry.title) ||
+            !norm(top.entry.title).includes(norm(e.title)) ||
+            !/って何[？?]?$|ってなに|とは[？?]?$|について(教えて)?[？?]?$|の意味は[？?]?$|って何？|教えて[？?]?$/.test(text) ||
+            /何のため|何の略|何年|いつ|どこ|誰|なぜ|どうして|どうやって/.test(text)) return false;
+        // Only compound words (環境変数 vs 変数), not phrase titles
+        // (TypeScript strict... / React 19.3.1): a space next to the core
+        // word means the top hit is a qualified topic of its own.
+        const at = top.entry.title.indexOf(e.title);
+        const before = at > 0 ? top.entry.title[at - 1] : '';
+        const after = top.entry.title[at + e.title.length] || '';
+        if (/\s/.test(before) || /\s/.test(after)) return false;
+        // 「うるう年の目的」「DNAの正式名称」 are attribute entries, not
+        // compounds: a particle right after the core word means the top
+        // hit answers a specific aspect and keeps priority.
+        if (/[のはがをに]/.test(after)) return false;
+        // Versioned entries keep priority when the qualifier itself is in
+        // the question: 「React 19とは」 is not plain React.
+        const extra = top.entry.title.replace(e.title, '').trim();
+        const extraHead = (extra.match(/[0-9]+|[^\s・]+/) || [''])[0];
+        return !(extraHead && text.includes(extraHead));
+      });
       // ...unless the search hit is decisive (e.g. a versioned entry for
       // "Python 3.14" outscoring the generic "Python" entity).
-      if (named && (!top || top.entry !== named) && (!top || top.score < 22)) {
+      const attrQuestion = /一番|最も|何個|いくつ|何人|何年|距離|高さ|長さ|大きさ|数は|何県|何歳/.test(text);
+      if (exactCore && !attrQuestion) {
+        trace.steps.push(`核語の完全一致「${exactCore.title}」を、複合語の上位ヒット「${top.entry.title}」より優先した`);
+        top = { entry: exactCore, score: Math.max(top ? top.score : 0, 10) };
+      } else if (named && !attrQuestion && (!top || top.entry !== named) && (!top || top.score < 22)) {
         trace.steps.push(`質問中で名指しされた「${named.title}」を優先した`);
         top = { entry: named, score: Math.max(top ? top.score : 0, 10) };
       }
-      const confidence = top ? Math.min(0.97, top.score / (top.score + 8)) : 0;
+      let confidence = top ? Math.min(0.97, top.score / (top.score + 8)) : 0;
 
       // Hiragana included: without it, nonsense like 「あいうえお」 had no
       // content runs, counted as fully covered, and pulled unrelated topics.
       const contentText = norm(text)
-        .replace(/って何|とは何|ってなに|とは|について|の意味は|意味は|意味|教えてください|教えて|ください|なんで|なぜ|どうして|どうやって|どうすれば|ですか|ますか|どう違うの|どう違う|違いは|違い|違う|の話|って|はどう/g, '');
+        .replace(/って何|とは何|ってなに|とは|について|の意味は|意味は|意味|教えてください|教えて|ください|なんで|なぜ|どうして|どうやって|どうすれば|ですか|ますか|どう違うの|どう違う|違いは|違い|違う|の話|って|はどう|ちょうだい|お願いします|してほしい|したいんだけど|したい|何のため|コツは|やり方|書き方|基本は|例文|を英語で言うと|を英語で|英語で言うと|英語で|って英語だと|どう求める|何に気をつける|んだけど|作り方/g, '');
       const contentRuns = (contentText.match(/[一-龥ぁ-んァ-ヶー]{3,}/g) || [])
         .filter(r => !/^[はがをにのともへでかねよだ]+$/.test(r));
-      const topText = top ? norm(top.entry.title + (top.entry.keywords || []).join('') + top.entry.body) : '';
-      const matchedRuns = contentRuns.filter(r => {
-        const core = r.replace(/[はがをにのともへでかねよ]+$/, '');
-        return topText.includes(r) || (core.length >= 2 && topText.includes(core)) ||
-          (top && (r.includes(norm(top.entry.title)) || core.includes(norm(top.entry.title))));
-      });
-      // Distinctive ASCII terms named in the question (Next.js, unknown,
-      // Stripe...) must actually appear in the chosen entry. Without
-      // this, 「Next.jsに認証と課金を追加」 matched a WCAG entry that
-      // merely mentions 認証, and answered about accessibility.
-      const asciiTerms = [...new Set((normSpaced(text)
-        .match(/[a-z][a-z0-9.+#-]{2,}/g) || [])
-        .map(t => t.replace(/[.+#-]+$/, ''))
-        .filter(t => t.length >= 3 &&
-          !['the', 'and', 'for', 'with', 'what', 'how', 'why', 'code',
-            'app', 'web', 'www', 'com'].includes(t)))];
-      const missingAscii = top
-        ? asciiTerms.filter(t => !topText.includes(norm(t))) : [];
-      const covered = (!contentRuns.length ||
-        matchedRuns.length / contentRuns.length >= 0.5) &&
-        !missingAscii.length;
+      const evaluateCoverage = (entry) => {
+        const topText = entry ? norm(entry.title + (entry.keywords || []).join('') + entry.body) : '';
+        // Particle differences must not fail coverage: 「地震は起こる」
+        // vs title 「地震が起こる原因」 is the same core words with は/が
+        // swapped. Compare particle-stripped forms as well.
+        const topStripped = topText.replace(/[はがをにのともへで]/g, '');
+        const matchedRuns = contentRuns.filter(r => {
+          const core = r.replace(/[はがをにのともへでかねよ]+$/, '')
+            .replace(/(です|ます|でした|ました)$/, '');
+          const coreStripped = core.replace(/[はがをにのともへで]/g, '');
+          if (coreStripped.length >= 3 && topStripped.includes(coreStripped))
+            return true;
+          if (topText.includes(r) || (core.length >= 2 && topText.includes(core)) ||
+              (entry && (r.includes(norm(entry.title)) || core.includes(norm(entry.title)))))
+            return true;
+          // v1.2: a long content run is the whole question glued together
+          // (norm strips spaces/particles), so exact containment almost
+          // never holds even when the top hit is clearly right. A
+          // substantial substring of the run inside the entry counts.
+          if (core.length >= 5) {
+            const win = Math.min(4, core.length - 1);
+            for (let i = 0; i + win <= core.length; i++)
+              if (topText.includes(core.slice(i, i + win))) return true;
+          }
+          return false;
+        });
+        // Distinctive ASCII terms named in the question (Next.js, unknown,
+        // Stripe...) must actually appear in the chosen entry. Without
+        // this, 「Next.jsに認証と課金を追加」 matched a WCAG entry that
+        // merely mentions 認証, and answered about accessibility.
+        const asciiTerms = [...new Set((normSpaced(text)
+          .match(/[a-z][a-z0-9.+#-]{2,}/g) || [])
+          .map(t => t.replace(/[.+#-]+$/, ''))
+          .filter(t => t.length >= 3 &&
+            !['the', 'and', 'for', 'with', 'what', 'how', 'why', 'code',
+              'app', 'web', 'www', 'com'].includes(t)))];
+        const missingAscii = entry
+          ? asciiTerms.filter(t => !topText.includes(norm(t))) : [];
+        const covered = (!contentRuns.length ||
+          matchedRuns.length / contentRuns.length >= 0.5) &&
+          !missingAscii.length;
+        return { matchedRuns, missingAscii, covered };
+      };
+      let { matchedRuns, missingAscii, covered } =
+        evaluateCoverage(top ? top.entry : null);
+      // A near-synonym entry can outscore the exact one (承知しました vs
+      // かしこまりました via synonym expansion) and then fail coverage,
+      // turning a known answer into unknown. Fall through to the first
+      // later hit that actually covers the question's core words.
+      if (top && !covered) {
+        const coreRuns = contentRuns.map(r => r
+          .replace(/[はがをにのともへでかねよ]+$/, '')
+          .replace(/(です|ます|でした|ました)$/, ''));
+        const alt = hits.find(h => h.entry !== top.entry && h.score >= 4 &&
+          evaluateCoverage(h.entry).covered &&
+          coreRuns.some(c => c.length >= 2 &&
+            norm(h.entry.title + (h.entry.keywords || []).join('')).includes(c)));
+        if (alt) {
+          trace.steps.push(`上位ヒット「${top.entry.title}」が核語を覆わないため、覆う次点「${alt.entry.title}」を採用した`);
+          top = alt;
+          ({ matchedRuns, missingAscii, covered } = evaluateCoverage(top.entry));
+          confidence = Math.min(0.97, top.score / (top.score + 8));
+        }
+      }
       if (missingAscii.length)
         trace.steps.push(`質問中の固有名詞「${missingAscii.join('、')}」が上位ヒットに含まれないため、無関係な知識を返さず未知として扱った`);
       const tooShort = norm(text).length <= 3 && !entities.length;
@@ -7848,6 +9460,8 @@ const ComfyEngine = (() => {
         return JSON.parse(JSON.stringify(profile));
       },
       setContextProvider(fn) { state.contextProvider = typeof fn === 'function' ? fn : null; },
+      setDocument, documentInfo,
+      clearDocument() { state.document = null; },
       version: APP_VERSION,
       addEntries(list) {
         let added = 0;
@@ -7869,6 +9483,8 @@ const ComfyEngine = (() => {
         state.dialogue = { topics: [], openQuestion: null, pendingClarify: null,
           lastAct: null, lastEmotion: null, lastAnalysis: null };
         state.lastAppSpec = null;
+        state.recentTurns = [];
+        state.lastAntonym = null;
         state.turn = 0;
       },
       restoreTopic(title) {
@@ -8264,8 +9880,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       hintEnter: 'Enter to send · Shift+Enter for a new line',
       hintCtrl: 'Enter for a new line · Ctrl+Enter to send',
       selectPack: 'Select pack', searchPacks: 'Search packs...',
-      importPack: 'Import pack', dropNote: 'Drop .cpack files anywhere',
-      dropBox: 'Drop pack files to import them',
+      importPack: 'Import pack', dropNote: 'Drop .cpack packs or txt/md/csv/json files anywhere',
+      dropBox: 'Drop .cpack packs, or a txt / md / csv / json file to read',
+      attachTitle: 'Attach a txt / md / csv / json file (or a .cpack pack)',
+      docLoaded: (name, meta) => 'Loaded ' + name + ' (' + meta + '). Ask me to summarize it, search it, or total a column.',
+      docTooBig: (name) => name + ' is too large to read here (limit 2 MB). Split it or trim it first.',
+      docFailed: (name, why) => 'Could not read ' + name + ': ' + why,
+      docCleared: 'Loaded file removed.',
+      docTruncated: 'truncated', linesWord: 'lines', charsWord: 'chars',
+      patternsWord: 'patterns', diagnosticsWord: 'diagnostics',
+      warningsWord: 'Warnings',
       settings: 'Settings',
       settingsSub: 'Saved in this browser, applied right away.',
       coreOnly: 'Core only', allPacks: 'All packs', entries: 'entries',
@@ -8326,8 +9950,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       hintEnter: 'Enterで送信 · Shift+Enterで改行',
       hintCtrl: 'Enterで改行 · Ctrl+Enterで送信',
       selectPack: 'パックを選ぶ', searchPacks: 'パックを検索...',
-      importPack: 'パックを取り込む', dropNote: '.cpackをどこに落としてもOK',
-      dropBox: 'パックファイルを落として取り込む',
+      importPack: 'パックを取り込む', dropNote: '.cpackやtxt/md/csv/jsonをどこに落としてもOK',
+      dropBox: '.cpackパック、またはtxt / md / csv / jsonファイルを落としてね',
+      attachTitle: 'txt / md / csv / jsonファイル（または.cpack）を添付',
+      docLoaded: (name, meta) => name + 'を読み込んだよ（' + meta + '）。「要約して」「○○について書いてある？」「合計を出して」みたいに聞いてね。',
+      docTooBig: (name) => name + 'は大きすぎてここでは読めない（上限2MB）。分割するか削ってから試してね。',
+      docFailed: (name, why) => name + 'を読めなかった：' + why,
+      docCleared: '読み込んだファイルを外したよ。',
+      docTruncated: '一部切り詰め', linesWord: '行', charsWord: '文字',
+      patternsWord: '生成パターン', diagnosticsWord: '診断',
+      warningsWord: '警告',
       settings: '設定',
       settingsSub: 'このブラウザに保存され、すぐに反映される。',
       coreOnly: 'Coreのみ', allPacks: '全パック', entries: '件',
@@ -9278,12 +10910,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     } else {
       renderPackList();
     }
-    const parts = done.map((d) => (d.updated
-      ? t('updated') + ' ' + d.name +
-        (d.oldVersion && d.newVersion && d.oldVersion !== d.newVersion
-          ? ' v' + d.oldVersion + ' to v' + d.newVersion : '')
-      : t('imported') + ' ' + d.name) +
-      ' (' + d.entries.toLocaleString('en-US') + ' ' + t('entries') + ')');
+    const parts = done.map((d) => {
+      let line = (d.updated
+        ? t('updated') + ' ' + d.name +
+          (d.oldVersion && d.newVersion && d.oldVersion !== d.newVersion
+            ? ' v' + d.oldVersion + ' to v' + d.newVersion : '')
+        : t('imported') + ' ' + d.name +
+          (d.newVersion ? ' v' + d.newVersion : '')) +
+        ' (' + d.entries.toLocaleString('en-US') + ' ' + t('entries');
+      if (d.summary && (d.summary.patterns || d.summary.diagnostics))
+        line += ', ' + d.summary.patterns + ' ' + t('patternsWord') +
+          ', ' + d.summary.diagnostics + ' ' + t('diagnosticsWord');
+      line += ')';
+      // v1.2: surface manifest validation warnings at import time.
+      if (d.summary && d.summary.warnings && d.summary.warnings.length)
+        line += ' ' + t('warningsWord') + ': ' +
+          d.summary.warnings.join('; ');
+      return line;
+    });
     if (failed.length) parts.push(t('failedWord') + ': ' + failed.join('; '));
     const message = parts.join('. ') + (parts.length ? '.' : '');
     showToast(message);
@@ -9311,9 +10955,87 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     dragDepth = 0;
     if (dropOverlay) dropOverlay.classList.remove('show');
     if (ev.dataTransfer && ev.dataTransfer.files.length)
-      importPackFiles(ev.dataTransfer.files);
+      routeFiles(ev.dataTransfer.files);
   });
   renderPackButton();
+
+  // ---------- v1.2: document files (txt/md/csv/json) ----------
+  // Packs (.cpack / .jsonl / JSON carrying the cpack marker) go to the
+  // shelf; plain documents are loaded into the engine for summary,
+  // keyword search, and CSV totals. Everything stays in this browser.
+  const DOC_MAX_BYTES = 2 * 1024 * 1024;
+  function renderDocChip() {
+    const chip = $('doc-chip');
+    if (!chip) return;
+    const info = typeof engine.documentInfo === 'function'
+      ? engine.documentInfo() : null;
+    if (!info) { chip.classList.remove('show'); return; }
+    $('doc-chip-name').textContent = info.name;
+    $('doc-chip-meta').textContent =
+      info.lines.toLocaleString('en-US') + ' ' + t('linesWord') + ' · ' +
+      info.chars.toLocaleString('en-US') + ' ' + t('charsWord') +
+      (info.truncated ? ' · ' + t('docTruncated') : '');
+    chip.classList.add('show');
+  }
+  async function loadDocumentFile(file) {
+    if (file.size > DOC_MAX_BYTES) {
+      showToast(t('docTooBig')(file.name));
+      return;
+    }
+    try {
+      const text = await file.text();
+      if (!text.trim()) throw new Error('empty file');
+      const info = engine.setDocument({ name: file.name, text });
+      renderDocChip();
+      const meta = info.lines.toLocaleString('en-US') + ' ' + t('linesWord') +
+        ', ' + info.chars.toLocaleString('en-US') + ' ' + t('charsWord') +
+        (info.truncated ? ', ' + t('docTruncated') : '');
+      showToast(t('docLoaded')(file.name, meta));
+      input.focus();
+    } catch (e) {
+      showToast(t('docFailed')(file.name, e.message));
+    }
+  }
+  async function routeFiles(fileList) {
+    const files = [...(fileList || [])];
+    const packs = [], docs = [];
+    for (const file of files) {
+      if (/\.(cpack|jsonl)$/i.test(file.name)) packs.push(file);
+      else if (/\.(txt|md|markdown|csv)$/i.test(file.name)) docs.push(file);
+      else if (/\.json$/i.test(file.name)) {
+        // A .json carrying the cpack marker is a pack; any other JSON
+        // is a document to read.
+        let head = '';
+        try { head = (await file.slice(0, 65536).text()); } catch (e) { /* read below */ }
+        if (head.includes('comfyprism.cpack')) packs.push(file);
+        else docs.push(file);
+      } else {
+        showToast(t('docFailed')(file.name,
+          'txt / md / csv / json / .cpack only'));
+      }
+    }
+    if (packs.length) await importPackFiles(packs);
+    for (const file of docs) await loadDocumentFile(file);
+  }
+  const attachBtn = $('attach-btn'), attachFile = $('attach-file');
+  if (attachBtn && attachFile) {
+    attachBtn.title = t('attachTitle');
+    attachBtn.setAttribute('aria-label', t('attachTitle'));
+    attachBtn.onclick = () => attachFile.click();
+    attachFile.addEventListener('change', async () => {
+      const files = [...attachFile.files];
+      attachFile.value = '';
+      if (files.length) await routeFiles(files);
+    });
+  }
+  const docChipClear = $('doc-chip-clear');
+  if (docChipClear) docChipClear.onclick = () => {
+    if (typeof engine.clearDocument === 'function') engine.clearDocument();
+    renderDocChip();
+    showToast(t('docCleared'));
+    input.focus();
+  };
+  renderDocChip();
 
   // ---------- chat history (localStorage, multiple chats) ----------
   const CHATS_KEY = 'comfyprism.chats.v1';
@@ -9375,6 +11097,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
   function startNewChat() {
     activeId = null;
     engine.resetConversation();
+    // v1.2: a loaded document belongs to its chat; a fresh chat
+    // starts without it so answers never leak across conversations.
+    if (typeof engine.clearDocument === 'function') engine.clearDocument();
+    if (typeof renderDocChip === 'function') renderDocChip();
     log.innerHTML = '';
     emptyEl.style.display = '';
     renderHistory();
@@ -9844,7 +11570,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       source: r.source || null,
       query: text,
     };
-    if (r.intent === 'unknown') recordMiss(text);
+    if (r.intent === 'unknown' ||
+        /対応するパターンはまだ持っていない/.test(r.text || ''))
+      recordMiss(text);
     if (['teach', 'forget'].includes(r.intent)) {
       fingerprint = selectionFingerprint();
       cacheIndexSoon(fingerprint);

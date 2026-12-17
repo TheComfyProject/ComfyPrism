@@ -142,16 +142,17 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
     { intent: 'unknown', includes: ['パック'], excludes: ['パリ'] }, 'unknown');
   expect('unknown-en', fresh(), 'What is the capital of Australia?',
     { intent: 'unknown', includes: ['pack'], excludes: ['Canberra'] }, 'unknown');
-  const geoPath = join(here, 'packs/Atlas.cpack');
+  const geoPath = join(here, 'packs/archive-2026-12-16/jsonl/地理.jsonl');
   if (existsSync(geoPath)) {
-    const lines = JSON.parse(readFileSync(geoPath, 'utf8')).knowledge;
+    const lines = readFileSync(geoPath, 'utf8').split('\n').filter(Boolean)
+      .map(l => JSON.parse(l));
     const france = lines.filter(x => x.title === 'フランス');
     check('archive-france', france.length === 1, `found=${france.length}`);
     const withPack = fresh(null, [{ name: 'geo-test', entries: france }]);
     expect('pack-fact', withPack, 'フランスの首都は？', { includes: ['パリ'] });
     check('pack-stats', withPack.stats().packEntries === 1, JSON.stringify(withPack.stats()));
   } else {
-    check('study-pack-exists', false, geoPath);
+    check('archive-exists', false, geoPath);
   }
 }
 
@@ -185,8 +186,8 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
 
 // --- .cpack coding pack: composition, patterns, knowledge, safety ---
 {
-  const cpackPath = join(here, 'packs/Workbench.cpack');
-  check('cpack-exists', existsSync(cpackPath), cpackPath);
+  const cpackPath = join(here, 'packs/coding/Workbench.cpack');
+  check('cpack-exists', existsSync(cpackPath), cpackPath + ' (run node tools/build_coding_pack.mjs)');
   if (existsSync(cpackPath)) {
     const text = readFileSync(cpackPath, 'utf8');
     const raw = JSON.parse(text); // single JSON.parse must suffice
@@ -369,7 +370,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
 }
 // --- v1.1 power-up: iterative app editing with the real Workbench ---
 {
-  const wbPath = join(here, 'packs/Workbench.cpack');
+  const wbPath = join(here, 'packs/coding/Workbench.cpack');
   if (existsSync(wbPath)) {
     const parsed = ComfyEngine.parseCpack(readFileSync(wbPath, 'utf8'));
     const e = fresh(null, [parsed.pack]);
@@ -390,7 +391,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
 
 // --- built HTML: single file, offline, core-sized ---
 {
-  const htmlPath = join(here, 'ComfyPrism.html');
+  const htmlPath = join(here, '..', 'your_files', 'ComfyPrism_v1.1.html');
   if (existsSync(htmlPath)) {
     const html = readFileSync(htmlPath, 'utf8');
     check('html-size', html.length < 1024 * 1024, `bytes=${html.length}`);
@@ -411,7 +412,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
         `embedded=${data.entries.length}`);
     }
   } else {
-    check('html-exists', false, htmlPath);
+    check('html-exists', false, htmlPath + ' (run node build.mjs)');
   }
 }
 

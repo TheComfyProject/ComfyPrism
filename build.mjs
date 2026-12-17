@@ -1,4 +1,4 @@
-// Build the ComfyPrism v1.1 HTML: single file, core entries embedded as chunked,
+// Build the ComfyPrism v1.2 HTML: single file, core entries embedded as chunked,
 // dictionary-encoded JSON blocks (no Base64). Prints measured sizes.
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -73,9 +73,9 @@ const template = readFileSync(join(here, 'src/template.html'), 'utf8');
 // wedge, amber apex dot; hand-drawn SVG + PNG, see tools/make_logo.py).
 // In-app marks use the UI variant (same geometry, legible stroke weights at
 // 28-56px); the favicon uses the simplified small-size variant.
-const logoDir = existsSync(join(here, 'assets', 'comfyprism-logo-ui.svg'))
-  ? join(here, 'assets')
-  : join(here, '..', 'your_files', 'comfyprism-logo');
+const logoDir = existsSync(join(here, '..', 'your_files', 'comfyprism-logo'))
+  ? join(here, '..', 'your_files', 'comfyprism-logo')
+  : join(here, 'assets');
 const logoSvg = readFileSync(join(logoDir, 'comfyprism-logo-ui.svg'), 'utf8').trim()
   .replace(' xmlns="http://www.w3.org/2000/svg"', '')
   .replace('<svg ', '<svg aria-hidden="true" focusable="false" ');
@@ -103,7 +103,9 @@ let html = template
   .replace('__PRISM__', () => prism)
   .replace('__UI__', () => ui);
 
-const out = process.env.COMFYPRISM_OUT || join(here, 'ComfyPrism.html');
+const out = process.env.COMFYPRISM_OUT || (existsSync(join(here, '..', 'your_files'))
+  ? join(here, '..', 'your_files', 'ComfyPrism_v1.2.html')
+  : join(here, 'ComfyPrism_v1.2.html'));
 writeFileSync(out, html);
 measures.htmlBytes = bytes(html);
 measures.chunks = chunks.length;

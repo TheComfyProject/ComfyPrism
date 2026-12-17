@@ -1,69 +1,14 @@
-ComfyPrism v1.1 is an offline conversational system in a single HTML file by TheComfyProject: a small Core for conversation, English and Japanese understanding, and memory, plus swappable cartridge packs (`.cpack`) that carry factual knowledge and domain engines. There is no real LLM inside and no trained model weights. No install, no account, and no server. The file is fully self-contained and works offline.
+ComfyPrism v1.2 is about the first question you ask it, phrased your way. v1.1 finished the cartridge shelf and the loop where use makes it smarter; v1.2 goes after unseen phrasings, the confident wrong answers they used to produce, and the everyday questions a small offline system should simply get right. There is still no real LLM inside and no trained model weights: the Core handles conversation, Japanese and English understanding, memory, and self-knowledge in a single HTML file, and factual knowledge lives in the five free `.cpack` cartridges (Workbench, Inkwell, Passport, Groovebox, Atlas) that you import and swap. No account, no install, no network.
 
-Download `ComfyPrism_v1.1.html` below (about 643 KB) and open it in a modern browser to start talking. Add any of the free `.cpack` packs below from **Select pack** at the bottom of the app, or download `ComfyPrism.zip` for the Core and all five packs together. An online version is at https://thecomfyproject.github.io/ComfyPrism/ .
+- **First-contact probe battery**: a new battery of 200 questions that appear in no existing test measures correct answers, honest unknowns, and wrong answers separately, with a confident wrong answer counted as the worst outcome. v1.1 scored 38.0% correct, 42.0% unknown, and 20.0% wrong; after the failures that battery exposed were fixed, v1.2 scores 99.5% correct, 0.5% unknown, and 0% wrong on the same battery, so that second number is not held-out. A first held-out round on 60 fresh questions, written after those fixes, scored 50.0% correct, 36.7% unknown, and 13.3% wrong; the standard classes it exposed were then fixed, and a second held-out round on another fresh set of 60 scored 45.0% correct, 38.3% unknown, and 16.7% wrong. Across both held-out rounds combined (120 fresh questions in total), the honest first-contact score is 47.5% correct, 37.5% unknown, and 15.0% wrong, and the standard classes the second round exposed were fixed after that measurement.
+- **Fewer confident wrong answers**: intent routing now absorbs question forms such as 「には？」「ちょうだい」「何のため」「どうすればいい？」 and 「コツは？」, domain synonym expansion covers pairs like 重複/ユニーク, 中央/真ん中, 延期/ずらす, 被る/濁る, and つなぎ/ミックス, and generation patterns check slot consistency before answering, so a request that specifies POST no longer returns GET code and a dictionary request no longer returns list code; when the specified slots do not match, Prism says it does not know or asks back instead of emitting the wrong thing.
+- **Practical calculation in the Core**: percentages, discounts, consumption tax, and bill splitting (「1000円の3割引」「3人で割ると」), dates (「来週の月曜は何日」「30日後」「今年あと何日」), and unit conversion (km/mile, kg/lb, ℃/℉, MB/GB) are computed deterministically with tests, no pack required. Groovebox adds music calculation: seconds from BPM and bar count, and delay times including dotted eighths.
+- **Conversation context**: 「さっき何の話してたっけ」 now answers with a summary of the recent topic, follow-ups such as 「もっと詳しく」「例ちょうだい」 and 「それの反対は？」 continue from the previous exchange instead of starting over, everyday updates such as 「明日テストなんだよね」 are received as conversation rather than misread as a question, and tone stays consistent within a reply instead of mixing polite and casual forms.
+- **Pack staples filled in**: the five cartridges gain the standard questions people ask first rather than more volume, including array deduplication, fetch POST, CSS centering, SQL counts, type guards, and phone-number regular expressions in Workbench; scene expressions such as 「承知しました」「お先に失礼します」, meeting postponement, and the present perfect in Passport; kick/bass overlap, track transitions, and what sidechain is for in Groovebox; and request templates such as deadline-extension email in Inkwell, each with paraphrase variants added to the probe battery at the same time. All five packs are now v1.2.0 (Workbench 2,983 knowledge entries, 399 generation patterns, 199 diagnostics; Inkwell 2,153, 77, 72; Passport 3,545, 47, 72; Groovebox 1,661, 45, 53; Atlas 15,946, 44, 47), and the packs now total 26,288 knowledge entries.
+- **File reading**: drop a txt, md, csv, or json file on Prism and ask it to summarize the file, find what it says about a topic, or total a CSV column. Summaries are extractive, search runs over the dropped file, and everything stays offline in the browser; the file is not uploaded anywhere.
+- **Pack authoring kit**: a template `.cpack` and a step-by-step guide (English and Japanese) now ship with the release, so anyone can build a cartridge for their own domain and share it as one file. Packs remain declarative JSON and pack code is never executed, and the import result shows how many entries, patterns, and diagnostics were accepted so authors can see what was dropped.
+- **Verification**: 126 Core tests, 240 coding-pack battery tests, 25 cross-pack tests, 44 coding probes, 20 assembly probes plus 12 DOM simulation tests, and 14 of 14 real-Chromium end-to-end tests all pass, alongside the 200-question first-contact battery above.
 
-## What's new in v1.1
+Download `ComfyPrism_v1.2.html` (about 757 KB) below and open it in a modern browser to start talking, add any of the free v1.2.0 `.cpack` packs from **Select pack** at the bottom of the app, or take `ComfyPrism.zip` for the Core and all five packs together. The pack authoring kit (`template.cpack`, `PACK_GUIDE.md`, `PACK_GUIDE.ja.md`) is in the repository under `docs/`, and an online version is at https://thecomfyproject.github.io/ComfyPrism/ .
 
-The cartridge, properly, and a Prism that grows. v1.1 finishes the pack-swapping experience and adds the loop where use makes it smarter. No new packs, and no knowledge-volume race: all five packs are updated to v1.1.0.
-
-- **Pack shelf**: imported pack metadata lives apart from pack bodies. Boot and switching load only the inserted cartridge, not every pack ever imported. Each selection (Core + learned + inserted packs) keeps its own fingerprint-keyed index cache, so swapping back skips the index rebuild.
-- **Pack management**: import many `.cpack` files at once, or drop them anywhere on the page. Re-importing the same pack replaces the old copy (that is how pack updates land; duplicates never accumulate). Packs can be removed individually from the selector. Import results show in the main UI, not only in developer settings.
-- **First 30 seconds**: the empty state shows starter questions for the inserted cartridge and says what is inserted. When a question cannot be answered, Prism suggests the shelf pack that covers it and offers to insert it and ask again.
-- **Provenance**: factual answers show their source pack and entry, and tapping the Source chip opens the actual knowledge entry, with category, keywords, and graph triples. Generated code shows which pack generated it.
-- **Generated apps**: HTML code blocks gain a sandboxed Preview and a Download .html button, so Workbench apps can be tried and kept without leaving the chat.
-- **Memory manager**: learned facts are listed in Settings and can be edited or deleted one by one.
-- **Manifest hints**: every v1.1.0 pack carries its own `examples` and `topics` in the manifest (see `packs/CPACK_FORMAT.md` in the repository), so starter chips and shelf guidance travel with the cartridge.
-- **Migration**: storage from the previous release migrates once on first boot; duplicate imports accumulated there are deduplicated, newest copy wins.
-- **Unanswered questions**: questions Prism cannot answer collect in Settings (this browser only). Teach the answer there and it is remembered immediately; the list exports or clears in one tap.
-- **My Pack**: learned facts, plus facts added by hand in Settings, export as a personal `.cpack` cartridge to keep, share, or re-import.
-- **Iterative app editing**: after Workbench assembles an app, follow-ups like "add dark mode" or "remove search" mutate the same spec and reassemble it. Saved data keeps working.
-- **Non-freezing index builds**: large cartridges build their index in chunks with a loading percentage; switching mid-load queues safely instead of corrupting the index.
-- **Japanese UI**: the whole interface follows the Language setting, Japanese included, not only the answers.
-
-### The five packs (v1.1.0)
-
-All five packs are free, available both in the repository under `packs/` and as assets of this release. Total knowledge across the five packs: 26,199 entries.
-
-| Pack | What it does | Knowledge · Generators · Diagnostics | Download |
-| --- | --- | --- | --- |
-| **Workbench** (Coding) v1.1.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,980 · 343 · 197 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Workbench.cpack) |
-| **Inkwell** (Writing) v1.1.0 | Writing templates such as business email, plus keigo correction | 2,146 · 57 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Inkwell.cpack) |
-| **Passport** (English) v1.1.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,508 · 46 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Passport.cpack) |
-| **Groovebox** (Music) v1.1.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,644 · 45 · 48 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Groovebox.cpack) |
-| **Atlas** (Study) v1.1.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,921 · 44 · 45 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.1/Atlas.cpack) |
-
-Workbench additionally carries 59 composition operations used when assembling generated code and apps.
-
-What changed inside the packs:
-
-- **Groovebox**: practical entries for house kick design, BPM/key matching, muddy-mix cleanup, basslines, and DJ set flow; 12 new generators (kick layer sheet, detailed mix checklist, set flow plan, chord and bassline ideas); 10 new diagnostics.
-- **Passport**: scene-by-scene English for otsukaresama and yoroshiku, article guidance that actually surfaces, 14 new phrase entries, 12 new generators, 10 new diagnostics.
-- **Workbench**: Git operations covered (undo commit, branches, stash, conflicts, history purge) plus npm/pnpm, .env, and CORS entries; 20 new code patterns (git cheat sheet, pipe, shuffle, async pool, event bus, observers, Python/CSS/shell staples).
-- **Inkwell**: 12 new writing entries, 14 new templates (meeting invite, price negotiation, complaint first reply, internal notices), 10 new diagnostics.
-- **Atlas**: second editions of all ten quizzes so repeats differ, study-method entries, 12 new misconception diagnostics.
-- Core routing fixes the pack probes exposed: music-production phrasing is no longer read as a code request, "how to use X" no longer triggers the capability card, and translation questions are no longer swallowed by smalltalk.
-
-### How to use
-
-1. Download `ComfyPrism_v1.1.html` from this release and open it, or use the online version.
-2. Download any `.cpack` files you want from this release, or take `ComfyPrism.zip` for the Core and all five packs together.
-3. Open **Select pack** at the bottom of the app, import the `.cpack` files (several at once, or by drag-and-drop), and select one. Choose **Core only** when you want conversation and memory only. To update a pack later, just import the new copy; it replaces the old one.
-
-Release assets: `ComfyPrism.zip` (Core plus all five packs), `ComfyPrism_v1.1.html`, `Workbench.cpack`, `Inkwell.cpack`, `Passport.cpack`, `Groovebox.cpack`, `Atlas.cpack`.
-
-Intent is classified with Naive Bayes plus rules. The loaded pack is searched with BM25, with a coverage check so weak matches produce an honest "I don't know". A knowledge graph supports relational reasoning for explanations and comparisons. Show reasoning displays the actual intent classification, search hits with scores, and reasoning steps under each reply. Packs are declarative JSON; JavaScript inside a pack is never executed. Imported packs are stored in IndexedDB, restored after reload, and included in `.prism` backups. Everything runs locally: no accounts, no tracking, no external requests.
-
-Verification: 126 Core tests, 236 coding-pack battery tests, 25 cross-pack tests across the five packs, 44 coding probes, 20 assembly probes plus 12 DOM simulation tests, real-Chromium end-to-end tests (23 for the cartridge work and 19 for the grow-Prism work, no console errors), and 7 migration and backup round-trip tests all pass. Desktop 1280x720 and phone 390x844 layouts were checked.
-
-## Known limitations
-
-- Not an LLM. It cannot answer facts that are not in the loaded pack, and it has no current information. Core only mode does not answer factual questions at all.
-- Complex paraphrase, long-document reading, and free multi-step reasoning are weak points.
-- App assembly covers CRUD-shaped apps. Feature parts are a closed set on the Core side, so a pack alone cannot add new part types.
-- Unknown large specifications, such as legal-move judging for shogi, are explicitly reported as unsupported instead of being faked.
-- Code generation is declarative patterns plus assembly, not free program synthesis.
-- Saved data lives in the browser. Export a `.prism` backup, which includes your packs, to survive clearing browser data.
-
-## License
-
-MIT. See LICENSE in the repository.
+Known limitations are unchanged in kind: ComfyPrism is not an LLM, complex paraphrase and long-document reading remain weak points, facts outside the inserted pack are declined honestly rather than guessed, and current information is out of reach because nothing ever connects to the network. New packs, personas and the Studio tools, pack signing, and voice input are not in v1.2.
