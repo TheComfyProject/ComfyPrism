@@ -36,17 +36,16 @@
 
 ### 5つのパック
 
-パックは全て無料。このリポジトリの `packs/` か、
-[v1.0リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0)
-からダウンロードできる。
+パックは全て無料。下の表から1枚ずつダウンロードするか、Coreと5パック全部入りの
+[ComfyPrism.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/ComfyPrism.zip) をまとめて取るか、このリポジトリの `packs/` からも取れる。
 
-| パック | バージョン | 知識 | 生成パターン | 診断 | 内容 | ダウンロード |
-| --- | --- | ---: | ---: | ---: | --- | --- |
-| coding | v2.3.0 | 2,972 | 323 | 195 | バグ修正、コード生成、アプリ生成。アプリは項目28種、機能部品30種（検索、グラフ、タイマー、ダークモード、CSV入出力、カレンダー、通知、印刷、共有、undo、ページング、進捗バー、連続記録など）、アプリ種別18種から、依頼仕様に合わせて単一HTMLへ組み立てる。未知のアプリ名も項目を推定して汎用CRUDとして組み立てる。PeerJS（P2Pチャット、ファイル転送、ビデオ通話など）、クイズ、ゲームなどの特殊系は雛形を使う。生成した純粋関数JavaScriptは実行検証する | [packs/coding.cpack](packs/coding.cpack) · [リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
-| writing | v1.0.0 | 2,134 | 43 | 62 | ビジネスメールなどの文章テンプレートと、敬語の添削診断 | [packs/writing.cpack](packs/writing.cpack) · [リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
-| english | v1.0.0 | 3,494 | 34 | 62 | 英単語、句動詞、慣用表現、英会話、文法、フレーズ集と、日本人がやりがちなミスの添削診断 | [packs/english.cpack](packs/english.cpack) · [リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
-| music | v1.0.0 | 1,628 | 33 | 38 | DTMとDJの実践知識、コード進行、構成とセットプラン、チェックリスト、BPMディレイとCamelotの表 | [packs/music.cpack](packs/music.cpack) · [リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
-| study | v1.0.0 | 15,909 | 30 | 33 | 地理、科学、歴史、動物、映画、日常などの教養知識と、クイズ、暗記シート、学習計画の生成、誤解の診断 | [packs/study.cpack](packs/study.cpack) · [リリース資産](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
+| パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
+| --- | --- | --- | --- |
+| **coding** v1.0.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,972 · 323 · 195 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
+| **writing** v1.0.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,134 · 43 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
+| **english** v1.0.0 | 英単語、慣用表現、文法、英会話と、よくあるミスの診断 | 3,494 · 34 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
+| **music** v1.0.0 | DTMとDJの実践知識、コード進行、セットプラン、BPMとCamelotの表 | 1,628 · 33 · 38 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
+| **study** v1.0.0 | 教養知識、クイズ、暗記シート、学習計画 | 15,909 · 30 · 33 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
 
 codingパックには、コードとアプリの組み立てに使う合成操作59件も含まれる。
 
@@ -56,7 +55,7 @@ v1.0は根本的な作り直しで、旧プレリリース版は削除した。
 
 - **知識をCoreから外へ**: 全知識を大きな1ファイルに内蔵する旧方式は廃止した。Coreは約581KBになり、会話、日英の理解、記憶、自己知識40件に特化した
 - **カートリッジ方式の `.cpack`**: 事実知識と分野エンジンは任意のパックで供給し、**Select pack** からインポートして差し替える。有効なパックは1枚、またはCore onlyで0枚。パックは宣言型JSONで、パック内JSは実行しない。インポートしたパックはIndexedDBに残り、再読み込み後も復元され、`.prism` バックアップにも含まれる
-- **公開時点で5パック、全て無料**: coding v2.3.0、writing v1.0.0、english v1.0.0、music v1.0.0、study v1.0.0。知識は合計26,137件
+- **公開時点で5パック、全て無料**: coding、writing、english、music、studyの5枚で、各v1.0.0。知識は合計26,137件
 - **codingパックのアプリ組み立て**: 固定テンプレートへの当てはめだけでなく、項目28種、機能部品30種、アプリ種別18種から依頼仕様に合わせて単一HTMLへ組み立てる。未知のアプリ名は項目推定で汎用CRUDになる。PeerJS、クイズ、ゲームは雛形方式の特殊系として残る
 - **正直なCore only**: パックなしでは会話と記憶のみで、事実を知っているふりはしない
 

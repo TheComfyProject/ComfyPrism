@@ -31,15 +31,18 @@ design has been retired, and those pre-releases have been removed.
 ## The five packs
 
 All five packs are free, available both in the repository under `packs/`
-and as assets of this release.
+and as assets of this release. `ComfyPrism.zip` bundles the Core and all
+five packs together.
 
-| Pack | Version | Knowledge | Generation patterns | Diagnostics | What it does |
-| --- | --- | ---: | ---: | ---: | --- |
-| coding | v2.3.0 | 2,972 | 323 | 195 | Bug fixing, code generation, and app generation. Apps are assembled into a single HTML file from 28 field types, 30 feature parts (search, charts, timers, dark mode, CSV import/export, calendar, notifications, printing, sharing, undo, paging, progress bars, streaks, and more), and 18 app types, matched to your request. Unknown app names are assembled as generic CRUD apps by estimating their fields. PeerJS apps (P2P chat, file transfer, video calls), quizzes, and games use templates. Generated pure-function JavaScript is execution-verified. Also includes 59 composition operations |
-| writing | v1.0.0 | 2,134 | 43 | 62 | Writing templates such as business email, plus polite-language (keigo) correction diagnostics |
-| english | v1.0.0 | 3,494 | 34 | 62 | English words, phrasal verbs, idioms, conversation, grammar, and phrase collections, with diagnostics for mistakes Japanese speakers commonly make |
-| music | v1.0.0 | 1,628 | 33 | 38 | Practical DTM and DJ knowledge, chord progressions, arrangement and set plans, checklists, and BPM delay and Camelot tables |
-| study | v1.0.0 | 15,909 | 30 | 33 | General knowledge across geography, science, history, animals, film, everyday life, and more, with quiz, memorization-sheet, and study-plan generation and misconception diagnostics |
+| Pack | What it does | Knowledge · Generators · Diagnostics |
+| --- | --- | --- |
+| **coding** v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 |
+| **writing** v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 |
+| **english** v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 |
+| **music** v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 |
+| **study** v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 |
+
+The coding pack additionally carries 59 composition operations.
 
 Total knowledge across the five packs: 26,137 entries.
 
@@ -52,7 +55,8 @@ Total knowledge across the five packs: 26,137 entries.
    select it. Choose **Core only** when you want conversation and memory
    only.
 
-Release assets: `ComfyPrism_v1.0.html`, `coding.cpack`, `writing.cpack`,
+Release assets: `ComfyPrism.zip` (Core plus all five packs),
+`ComfyPrism_v1.0.html`, `coding.cpack`, `writing.cpack`,
 `english.cpack`, `music.cpack`, `study.cpack`.
 
 ## How it works, briefly

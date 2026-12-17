@@ -37,16 +37,17 @@ and it answers in Japanese.
 
 ### The five packs
 
-All packs are free. Download from this repository (`packs/`) or from the
-[v1.0 release assets](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.0).
+All packs are free. Download them one by one below, get
+[ComfyPrism.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/ComfyPrism.zip) with the Core and all five packs
+together, or browse `packs/` in this repository.
 
-| Pack | Version | Knowledge | Generation patterns | Diagnostics | What it does | Download |
-| --- | --- | ---: | ---: | ---: | --- | --- |
-| coding | v2.3.0 | 2,972 | 323 | 195 | Bug fixing, code generation, and app generation. Apps are assembled into a single HTML file from 28 field types, 30 feature parts (search, charts, timers, dark mode, CSV import/export, calendar, notifications, printing, sharing, undo, paging, progress bars, streaks, and more), and 18 app types, matched to your request. Even an unknown app name is assembled as a generic CRUD app by estimating its fields. Special cases such as PeerJS apps (P2P chat, file transfer, video calls), quizzes, and games use templates. Generated pure-function JavaScript is execution-verified | [packs/coding.cpack](packs/coding.cpack) · [release asset](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
-| writing | v1.0.0 | 2,134 | 43 | 62 | Writing templates such as business email, plus polite-language (keigo) correction diagnostics | [packs/writing.cpack](packs/writing.cpack) · [release asset](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
-| english | v1.0.0 | 3,494 | 34 | 62 | English words, phrasal verbs, idioms, conversation, grammar, and phrase collections, with diagnostics for mistakes Japanese speakers commonly make | [packs/english.cpack](packs/english.cpack) · [release asset](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
-| music | v1.0.0 | 1,628 | 33 | 38 | Practical DTM and DJ knowledge, chord progressions, arrangement and set plans, checklists, and BPM delay and Camelot tables | [packs/music.cpack](packs/music.cpack) · [release asset](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
-| study | v1.0.0 | 15,909 | 30 | 33 | General knowledge across geography, science, history, animals, film, everyday life, and more, with quiz, memorization-sheet, and study-plan generation and misconception diagnostics | [packs/study.cpack](packs/study.cpack) · [release asset](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
+| Pack | What it does | Knowledge · Generators · Diagnostics | Download |
+| --- | --- | --- | --- |
+| **coding** v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
+| **writing** v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
+| **english** v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
+| **music** v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
+| **study** v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
 
 The coding pack additionally carries 59 composition operations used when
 assembling generated code and apps.
@@ -58,7 +59,7 @@ removed.
 
 - **Knowledge moved out of the Core**: the old design embedded all knowledge in one large file. That design is gone. The Core is now about 581 KB and specializes in conversation, English and Japanese understanding, memory, and 40 self-knowledge entries
 - **Cartridge `.cpack` packs**: factual knowledge and domain engines are supplied by optional packs that you import from **Select pack** and swap as needed. One pack is active at a time, or none in Core only mode. Packs are declarative JSON; pack JavaScript is never executed. Imported packs persist in IndexedDB across reloads and are included in `.prism` backups
-- **Five packs at launch, all free**: coding v2.3.0, writing v1.0.0, english v1.0.0, music v1.0.0, and study v1.0.0, with 26,137 knowledge entries in total
+- **Five packs at launch, all free**: coding, writing, english, music, and study, each at v1.0.0, with 26,137 knowledge entries in total
 - **Coding pack app assembly**: apps are assembled to your specification from 28 field types, 30 feature parts, and 18 app types into a single HTML file, instead of only filling fixed templates. Unknown app names are estimated into a generic CRUD app. PeerJS, quiz, and game apps remain template-based special cases
 - **Honest Core only mode**: with no pack loaded, ComfyPrism converses and remembers, but does not pretend to know facts
 
