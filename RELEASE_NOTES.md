@@ -1,16 +1,20 @@
-## ComfyPrism v1.0
+ComfyPrism v1.0 is an offline conversational system in a single HTML
+file by TheComfyProject: a small Core for conversation, English and
+Japanese understanding, and memory, plus swappable cartridge packs
+(`.cpack`) that carry factual knowledge and domain engines. There is no
+real LLM inside and no trained model weights. No install, no account,
+and no server. The file is fully self-contained and works offline.
 
-ComfyPrism, the Offline Cognitive System, reaches its first stable
-release with a fundamental redesign. There is still no real LLM inside
-and no trained model weights. What changed is where the knowledge lives.
+Download `ComfyPrism_v1.0.html` below (about 581 KB) and open it in a
+modern browser to start talking. Add any of the free `.cpack` packs
+below from **Select pack** at the bottom of the app, or download
+`ComfyPrism.zip` for the Core and all five packs together. An online
+version is at https://thecomfyproject.github.io/ComfyPrism/ .
 
-Download `ComfyPrism_v1.0.html` (about 581 KB) and open it in a modern
-browser. No install, no server, no account, no network. Or try it online
-at https://thecomfyproject.github.io/ComfyPrism/ .
+## What's new in v1.0
 
-## The redesign: Core plus cartridges
-
-The previous pre-releases embedded all knowledge in one large file. That
+First stable release of ComfyPrism, with a fundamental redesign. The
+previous pre-releases embedded all knowledge in one large file. That
 design has been retired, and those pre-releases have been removed.
 
 - **Core**: a single HTML file of about 581 KB, specialized in
@@ -28,11 +32,10 @@ design has been retired, and those pre-releases have been removed.
 - **Empty state**: the logo and "What can I help with?" now sit at the
   vertical centre of the chat area.
 
-## The five packs
+### The five packs
 
 All five packs are free, available both in the repository under `packs/`
-and as assets of this release. `ComfyPrism.zip` bundles the Core and all
-five packs together.
+and as assets of this release.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics |
 | --- | --- | --- |
@@ -42,11 +45,10 @@ five packs together.
 | **Groovebox** (Music) v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 |
 | **Atlas** (Study) v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 |
 
-Workbench additionally carries 59 composition operations.
+Workbench additionally carries 59 composition operations. Total
+knowledge across the five packs: 26,137 entries.
 
-Total knowledge across the five packs: 26,137 entries.
-
-## How to use
+### How to use
 
 1. Download `ComfyPrism_v1.0.html` from this release and open it, or use
    the online version.
@@ -59,8 +61,6 @@ Release assets: `ComfyPrism.zip` (Core plus all five packs),
 `ComfyPrism_v1.0.html`, `Workbench.cpack`, `Inkwell.cpack`,
 `Passport.cpack`, `Groovebox.cpack`, `Atlas.cpack`.
 
-## How it works, briefly
-
 Intent is classified with Naive Bayes plus rules. The loaded pack is
 searched with BM25, with a coverage check so weak matches produce an
 honest "I don't know". A knowledge graph supports relational reasoning
@@ -68,6 +68,10 @@ for explanations and comparisons. Show reasoning displays the actual
 intent classification, search hits with scores, and reasoning steps under
 each reply. Everything runs locally: no accounts, no tracking, no
 external requests.
+
+Verification: 116 Core tests, 236 coding-pack battery tests, 25
+cross-pack tests across the five packs, 20 assembly probes, 12 DOM
+simulation tests, and 44 existing probes all pass.
 
 ## Known limitations
 
@@ -85,8 +89,6 @@ external requests.
 - Saved data lives in the browser. Export a `.prism` backup, which
   includes your packs, to survive clearing browser data.
 
-## Verification
+## License
 
-116 Core tests, 236 coding-pack battery tests, 25 cross-pack tests
-across the five packs, 20 assembly probes, 12 DOM simulation tests, and
-44 existing probes all pass.
+MIT. See LICENSE in the repository.
