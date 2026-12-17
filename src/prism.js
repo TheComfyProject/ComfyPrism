@@ -9,7 +9,7 @@ const ComfyPrismBackup = (() => {
   'use strict';
   const FORMAT = 'comfyprism-backup';
   const SCHEMA = 1;
-  const APP_VERSION = '1.1.1-alpha';
+  const APP_VERSION = '1.0';
 
   // cyrb53: small synchronous hash, enough to detect a corrupted/truncated
   // file before it touches existing data (not a security mechanism).
@@ -119,12 +119,32 @@ const ComfyPrismBackup = (() => {
     for (const p of raw.slice(0, 200)) {
       if (!isObj(p)) continue;
       const entries = sanitizeEntries(p.entries);
-      if (!entries.length) continue;
-      out.push({
+      // .cpack packs also carry manifest / lexicon / declarative engine.
+      // They are pure JSON data here; the Core re-validates every rule on
+      // load, so carrying them through a backup cannot smuggle in code.
+      const clone = (v) => {
+        if (!isObj(v)) return undefined;
+        try {
+          const text = JSON.stringify(v);
+          return text.length <= 8000000 ? JSON.parse(text) : undefined;
+        } catch (e) { return undefined; }
+      };
+      const engine = clone(p.engine);
+      if (!entries.length && !engine) continue;
+      const pack = {
         name: str(p.name, 200) || 'imported pack',
         importedAt: typeof p.importedAt === 'number' ? p.importedAt : Date.now(),
         entries,
-      });
+      };
+      if (typeof p.fileName === 'string') pack.fileName = p.fileName.slice(0, 200);
+      const manifest = clone(p.manifest);
+      if (manifest) pack.manifest = manifest;
+      const lexicon = clone(p.lexicon);
+      if (lexicon) pack.lexicon = lexicon;
+      if (engine) pack.engine = engine;
+      const cpack = clone(p.cpack);
+      if (cpack) pack.cpack = cpack;
+      out.push(pack);
     }
     return out;
   }

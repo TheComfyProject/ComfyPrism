@@ -4,7 +4,7 @@
 // over triples -> template-varied generation with honest confidence.
 const ComfyEngine = (() => {
   'use strict';
-  const APP_VERSION = '1.1.1-alpha';
+  const APP_VERSION = '1.0';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -85,12 +85,531 @@ const ComfyEngine = (() => {
   function sanitizePackEntries(packs) {
     const out = [];
     for (const pack of Array.isArray(packs) ? packs : [])
-      for (const e of (pack && pack.entries) || []) {
+      for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
         if (!e || !e.title || !e.body) continue;
         out.push(sanitizePackEntry(e, null, 'pack-' + out.length));
       }
     return out;
   }
+  // ---------- .cpack declarative pack engine (Core interpreter) ----------
+  // Language machinery lives in Core: language detection, normalization,
+  // request understanding, slot extraction, explanation framing, and this
+  // interpreter. A pack only carries domain vocabulary (lexicon), facts
+  // (knowledge), and declarative generation rules (engine). Pack data is
+  // never executed as code: no eval / new Function on pack strings, ever.
+  // Templates and restricted expressions are data the Core splices into
+  // generated code; verify calls are restricted to one plain function call
+  // with literal arguments.
+  const CPACK_FORMAT = 'comfyprism.cpack';
+  const CPACK_VERSION = 2;
+  const CPACK_LIMITS = { patterns: 800, ops: 300, diagnostics: 400,
+    triggersPerItem: 40, triggerChars: 160, templateChars: 20000,
+    explainChars: 1200, verifyCallChars: 300, exprChars: 90,
+    knowledge: 20000, lexicon: 2000 };
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const cleanStr = (v, max) => (typeof v === 'string' ? v.slice(0, max) : null);
+  const cleanStrList = (v, maxItems, maxChars) => (Array.isArray(v)
+    ? v.filter(x => typeof x === 'string' && x.trim())
+        .slice(0, maxItems).map(x => x.slice(0, maxChars)) : []);
+
+  // Trigger: a plain string (literal substring, case-insensitive) or
+  // { re: "..." } (regular expression source). Regexes get a length cap and
+  // a simple guard against classic catastrophic shapes (nested quantifiers,
+  // backreferences, lookaround). Returns a matcher or null when rejected.
+  function compileTrigger(raw) {
+    if (typeof raw === 'string' || (isObj(raw) && typeof raw.t === 'string')) {
+      const needle = normSpaced(typeof raw === 'string' ? raw : raw.t);
+      if (!needle || needle.length > CPACK_LIMITS.triggerChars) return null;
+      return { kind: 'literal', needle, strong: !!(isObj(raw) && raw.strong),
+        specificity: needle.replace(/ /g, '').length,
+        find: (spaced) => spaced.indexOf(needle) };
+    }
+    if (isObj(raw) && typeof raw.re === 'string') {
+      const src = raw.re;
+      if (!src || src.length > CPACK_LIMITS.triggerChars) return null;
+      if (/\\[1-9]|\(\?<?[=!]/.test(src)) return null; // backrefs / lookaround
+      if (/\([^)]*[+*][^)]*\)\s*[+*]/.test(src)) return null; // nested quantifiers
+      if (/(\.\*){2,}|(\.\+){2,}/.test(src)) return null; // repeated wildcards
+      let re;
+      try { re = new RegExp(src, 'i'); } catch (e) { return null; }
+      return { kind: 'regex', needle: src, strong: !!raw.strong,
+        specificity: Math.max(2, src.replace(/\\[bwdsWDS]|\[\^?[^\]]*\]|[()?:.*+|]/g, '').length),
+        find: (spaced) => { const m = re.exec(spaced); return m ? m.index : -1; } };
+    }
+    return null;
+  }
+  function compileTriggers(raw, lexiconTriggers) {
+    const out = [];
+    const seen = new Set();
+    const pushAll = (list) => {
+      for (const t of Array.isArray(list) ? list : []) {
+        if (out.length >= CPACK_LIMITS.triggersPerItem) return;
+        const key = typeof t === 'string' ? 's:' + t
+          : 'o:' + (t && (t.re || t.t)) + ':' + !!(t && t.strong);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const compiled = compileTrigger(t);
+        if (compiled) out.push(compiled);
+      }
+    };
+    // triggers: { ja: [...], en: [...] } or a flat array. Both languages are
+    // matched regardless of reply language, so mixed requests still work.
+    if (Array.isArray(raw)) pushAll(raw);
+    else if (isObj(raw)) { pushAll(raw.ja); pushAll(raw.en); }
+    if (lexiconTriggers) { pushAll(lexiconTriggers.ja); pushAll(lexiconTriggers.en); }
+    return out;
+  }
+  const firstTriggerIndex = (triggers, spaced) => {
+    let best = -1;
+    for (const t of triggers) {
+      const i = t.find(spaced);
+      if (i >= 0 && (best < 0 || i < best)) best = i;
+    }
+    return best;
+  };
+  // Earliest match, plus whether any matched trigger was marked strong
+  // (direction-specific wording like 降順 / descending beats a generic
+  // 並べる / sort when both sort directions seem to be mentioned).
+  const bestTriggerMatch = (triggers, spaced) => {
+    let best = -1, strong = false;
+    for (const t of triggers) {
+      const i = t.find(spaced);
+      if (i >= 0) {
+        if (best < 0 || i < best) best = i;
+        if (t.strong) strong = true;
+      }
+    }
+    return best < 0 ? null : { index: best, strong };
+  };
+
+  // Verify spec: { call, expect }. call must be exactly one plain function
+  // call whose arguments are literals only (numbers, strings, booleans,
+  // null, arrays/objects of literals). Anything else is rejected and the
+  // pattern simply ships without verification.
+  const VERIFY_FORBIDDEN = /\b(fetch|eval|Function|constructor|prototype|__proto__|document|window|globalThis|import|require|process|localStorage|sessionStorage|setTimeout|setInterval|XMLHttpRequest|WebSocket|alert|new|function|class|this|await|async|yield|delete|typeof|instanceof|void)\b|=>|;|`|\$\{/;
+  function isLiteralArgs(src) {
+    let i = 0;
+    const skip = () => { while (i < src.length && /\s/.test(src[i])) i++; };
+    function literal() {
+      skip();
+      const rest = src.slice(i);
+      let m;
+      if ((m = /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(rest))) { i += m[0].length; return true; }
+      if ((m = /^"([^"\\\n]|\\.)*"/.exec(rest)) || (m = /^'([^'\\\n]|\\.)*'/.exec(rest))) {
+        i += m[0].length; return true;
+      }
+      if ((m = /^(true|false|null)\b/.exec(rest))) { i += m[0].length; return true; }
+      if (src[i] === '[') {
+        i++; skip();
+        if (src[i] === ']') { i++; return true; }
+        for (;;) {
+          if (!literal()) return false;
+          skip();
+          if (src[i] === ',') { i++; continue; }
+          if (src[i] === ']') { i++; return true; }
+          return false;
+        }
+      }
+      if (src[i] === '{') {
+        i++; skip();
+        if (src[i] === '}') { i++; return true; }
+        for (;;) {
+          skip();
+          const km = /^([A-Za-z_$][\w$]*|"([^"\\\n]|\\.)*"|'([^'\\\n]|\\.)*')\s*:/.exec(src.slice(i));
+          if (!km) return false;
+          i += km[0].length;
+          if (!literal()) return false;
+          skip();
+          if (src[i] === ',') { i++; continue; }
+          if (src[i] === '}') { i++; return true; }
+          return false;
+        }
+      }
+      return false;
+    }
+    skip();
+    if (i >= src.length) return true; // zero arguments
+    for (;;) {
+      if (!literal()) return false;
+      skip();
+      if (i >= src.length) return true;
+      if (src[i] === ',') { i++; continue; }
+      return false;
+    }
+  }
+  function sanitizeVerify(raw) {
+    if (!isObj(raw) || typeof raw.call !== 'string') return null;
+    const call = raw.call.trim();
+    if (!call || call.length > CPACK_LIMITS.verifyCallChars) return null;
+    if (VERIFY_FORBIDDEN.test(call)) return null;
+    // {{name}} is allowed as the callee at import time; the filled call is
+    // re-checked after slot substitution before it can reach a Worker.
+    const m = /^(\{\{\s*name\s*\}\}|[A-Za-z_$][\w$]*)\s*\(([\s\S]*)\)$/.exec(call);
+    if (!m || !isLiteralArgs(m[2])) return null;
+    let expect;
+    try { expect = JSON.parse(JSON.stringify(raw.expect === undefined ? null : raw.expect)); }
+    catch (e) { return null; }
+    return { call, expect };
+  }
+
+  // Restricted pipeline expressions (filter predicates / map transforms).
+  // Only the variable n, numeric literals, and arithmetic/comparison
+  // operators may appear, so a pack cannot smuggle arbitrary code into the
+  // generated snippet (which the UI may run in a Worker for verification).
+  function sanitizeExpr(raw, lang) {
+    if (typeof raw !== 'string') return null;
+    const expr = raw.trim();
+    if (!expr || expr.length > CPACK_LIMITS.exprChars) return null;
+    // {{k}} is the numeric parameter slot (filled by Core from the request,
+    // always a plain number). Validate with a dummy value in its place.
+    let stripped = expr.replace(/\{\{\s*k\s*\}\}/g, '1');
+    if (lang === 'python') {
+      stripped = stripped
+        .replace(/\b(and|or|not|True|False)\b/g, ' ')
+        .replace(/\bmath\.(sqrt|floor|ceil|trunc)\b/g, ' ')
+        .replace(/\b(abs|round|len|str)\b/g, ' ')
+        .replace(/\bn\.(strip|upper|lower|title)\b/g, ' n ');
+    } else {
+      stripped = stripped
+        .replace(/\bMath\.(sqrt|abs|floor|ceil|round|trunc|sign|pow)\b/g, ' ')
+        .replace(/\bn\.(trim|toUpperCase|toLowerCase|length)\b/g, ' n ')
+        .replace(/\bString\b/g, ' ');
+    }
+    stripped = stripped.replace(/''|""/g, '0'); // empty-string literal only
+    if (!/^[n0-9\s.+\-*/%<>=!&|(),]+$/.test(stripped)) return null;
+    if (/\bn\s*\(/.test(expr)) return null; // n is a value, never a call
+    const opsOnly = stripped.replace(/\*\*|===|!==|==|!=|>=|<=|&&|\|\|/g, ' ');
+    if (/[+\-*/%<>=!&|]{2,}/.test(opsOnly)) return null;
+    return expr;
+  }
+
+  const CPACK_LANGS = ['javascript', 'typescript', 'tsx', 'python', 'html',
+    'css', 'sql', 'bash', 'yaml', 'json', 'rust', 'go', 'vue', 'svelte',
+    'dockerfile', 'markdown'];
+  function sanitizePattern(raw, lexicon) {
+    if (!isObj(raw)) return null;
+    const id = cleanStr(raw.id, 80);
+    const lang = CPACK_LANGS.includes(raw.lang) ? raw.lang : null;
+    const template = cleanStr(raw.template, CPACK_LIMITS.templateChars);
+    // Multi-file app scaffolds: files: [{path, lang, template}] (max 8).
+    const files = (Array.isArray(raw.files) ? raw.files : []).slice(0, 8)
+      .map(f => {
+        if (!isObj(f)) return null;
+        const path = cleanStr(f.path, 90);
+        const flang = CPACK_LANGS.includes(f.lang) ? f.lang : null;
+        const ftpl = cleanStr(f.template, CPACK_LIMITS.templateChars);
+        if (!path || !flang || !ftpl) return null;
+        if (!/^[\w][\w./-]*$/.test(path) || path.includes('..')) return null;
+        return { path, lang: flang, template: ftpl };
+      }).filter(Boolean);
+    if (!id || !lang || (!template && !files.length)) return null;
+    const concept = cleanStr(raw.concept, 80);
+    const triggers = compileTriggers(raw.triggers,
+      concept && lexicon ? lexicon[concept] : null);
+    if (!triggers.length) return null;
+    const verifyCases = (Array.isArray(raw.verifyCases) ? raw.verifyCases : [])
+      .slice(0, 8).map(sanitizeVerify).filter(Boolean);
+    return {
+      id, lang, template, files, triggers,
+      exclude: compileTriggers(raw.exclude, null),
+      priority: Number.isFinite(raw.priority)
+        ? Math.max(-20, Math.min(30, Math.trunc(raw.priority))) : 0,
+      tags: cleanStrList(raw.tags, 12, 40),
+      features: cleanStrList(raw.features, 20, 40),
+      defaultName: /^[A-Za-z_$][\w$]*$/.test(raw.defaultName || '')
+        ? raw.defaultName : null,
+      defaultN: Number.isFinite(raw.defaultN) ? raw.defaultN : null,
+      defaultM: Number.isFinite(raw.defaultM) ? raw.defaultM : null,
+      defaultText: cleanStr(raw.defaultText, 120),
+      explain: {
+        ja: cleanStr(isObj(raw.explain) && raw.explain.ja, CPACK_LIMITS.explainChars) || '',
+        en: cleanStr(isObj(raw.explain) && raw.explain.en, CPACK_LIMITS.explainChars) || '',
+      },
+      verify: sanitizeVerify(raw.verify),
+      verifyCases,
+      // raw declarative form, kept for IndexedDB / backup round-trips
+      raw: { id, lang, template, files: files.length ? files : undefined,
+        triggers: isObj(raw.triggers) || Array.isArray(raw.triggers) ? raw.triggers : [],
+        exclude: raw.exclude, priority: raw.priority, tags: raw.tags,
+        features: raw.features,
+        concept: concept || undefined,
+        defaultName: raw.defaultName, defaultN: raw.defaultN,
+        defaultM: raw.defaultM, defaultText: raw.defaultText,
+        explain: isObj(raw.explain) ? raw.explain : undefined,
+        verify: raw.verify, verifyCases: raw.verifyCases },
+    };
+  }
+  const PIPELINE_KINDS = ['filter', 'map', 'sort', 'unique', 'terminal',
+    'take', 'drop', 'reverse', 'chunk', 'flatten'];
+  const TERMINALS = ['sum', 'average', 'max', 'min', 'count', 'product',
+    'median', 'range', 'first', 'last', 'join'];
+  function sanitizePipelineOp(raw, lexicon) {
+    if (!isObj(raw)) return null;
+    const id = cleanStr(raw.id, 80);
+    const kind = PIPELINE_KINDS.includes(raw.kind) ? raw.kind : null;
+    if (!id || !kind) return null;
+    const concept = cleanStr(raw.concept, 80);
+    const triggers = compileTriggers(raw.triggers,
+      concept && lexicon ? lexicon[concept] : null);
+    if (!triggers.length) return null;
+    const op = { id, kind, triggers,
+      semantics: cleanStr(raw.semantics, 40) || null,
+      param: raw.param === 'k' ? 'k' : null,
+      defaultK: Number.isFinite(raw.defaultK) ? raw.defaultK : null,
+      label: {
+        ja: cleanStr(isObj(raw.label) && raw.label.ja, 120) || id,
+        en: cleanStr(isObj(raw.label) && raw.label.en, 120) || id,
+      },
+      raw: { id, kind, triggers: raw.triggers, concept: concept || undefined,
+        semantics: raw.semantics, label: raw.label, param: raw.param,
+        defaultK: raw.defaultK,
+        direction: raw.direction, terminal: raw.terminal, by: raw.by,
+        expr: raw.expr } };
+    if (kind === 'filter' || kind === 'map') {
+      const js = sanitizeExpr(isObj(raw.expr) && raw.expr.js, 'javascript');
+      const py = sanitizeExpr(isObj(raw.expr) && raw.expr.py, 'python');
+      if (!js || !py) return null;
+      op.expr = { js, py };
+    }
+    if (kind === 'sort') {
+      op.direction = raw.direction === 'desc' ? 'desc' : 'asc';
+      op.by = raw.by === 'length' ? 'length' : null;
+    }
+    if (kind === 'terminal') {
+      if (!TERMINALS.includes(raw.terminal)) return null;
+      op.terminal = raw.terminal;
+    }
+    return op;
+  }
+  // Diagnostic rule: declarative pattern matched against pasted code or an
+  // error message. Core never runs the pasted code; it only reports the
+  // rule's explanation and fix.
+  function sanitizeDiagnostic(raw, lexicon) {
+    if (!isObj(raw)) return null;
+    const id = cleanStr(raw.id, 80);
+    if (!id) return null;
+    const concept = cleanStr(raw.concept, 80);
+    const triggers = compileTriggers(raw.detect,
+      concept && lexicon ? lexicon[concept] : null);
+    if (!triggers.length) return null;
+    const title = { ja: cleanStr(isObj(raw.title) && raw.title.ja, 160) || id,
+      en: cleanStr(isObj(raw.title) && raw.title.en, 160) || id };
+    const advice = { ja: cleanStr(isObj(raw.advice) && raw.advice.ja, 900) || '',
+      en: cleanStr(isObj(raw.advice) && raw.advice.en, 900) || '' };
+    if (!advice.ja && !advice.en) return null;
+    return { id, triggers, title, advice,
+      severity: ['error', 'warn', 'info'].includes(raw.severity)
+        ? raw.severity : 'warn',
+      langs: cleanStrList(raw.langs, 6, 30),
+      bad: cleanStr(raw.bad, 2000),
+      good: cleanStr(raw.good, 2000),
+      fix: cleanStr(raw.fix, 2000),
+      raw: { id, detect: raw.detect, concept: concept || undefined,
+        severity: raw.severity, title: raw.title, advice: raw.advice,
+        langs: raw.langs, bad: raw.bad, good: raw.good, fix: raw.fix } };
+  }
+  // App-builder declaration: the pack declares parts (fields, features,
+  // app types, ja/en vocabulary); Core owns the assembly into one HTML
+  // file. Feature ids are a closed set the assembler knows how to emit;
+  // unknown ids are dropped, never interpreted as code.
+  const APP_FIELD_TYPES = ['text', 'textarea', 'number', 'date', 'select',
+    'checkbox', 'rating', 'url', 'email', 'tel', 'image'];
+  const APP_FEATURE_IDS = ['list', 'form', 'edit', 'delete', 'storage',
+    'emptyState', 'responsive', 'countDisplay', 'confirmDelete', 'keyboard',
+    'search', 'searchHighlight', 'categoryFilter', 'sort', 'stats',
+    'chartMonthly', 'chartCategory', 'timer', 'darkMode', 'csvExport',
+    'csvImport', 'jsonBackup', 'calendar', 'reminder', 'print', 'share',
+    'undo', 'pagination', 'progressBar', 'streak'];
+  const cleanLabel = (raw, fallback) => ({
+    ja: cleanStr(isObj(raw) && raw.ja, 80) || fallback || '',
+    en: cleanStr(isObj(raw) && raw.en, 80) || fallback || '',
+  });
+  function sanitizeAppBuilder(raw, lexicon) {
+    const empty = { fields: [], features: [], appTypes: [], hints: [] };
+    if (!isObj(raw)) return empty;
+    const fields = (Array.isArray(raw.fields) ? raw.fields : []).slice(0, 80)
+      .map(f => {
+        if (!isObj(f)) return null;
+        const id = cleanStr(f.id, 40);
+        if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return null;
+        if (!APP_FIELD_TYPES.includes(f.type)) return null;
+        return { id, type: f.type, required: !!f.required,
+          label: cleanLabel(f.label, id),
+          unit: cleanStr(f.unit, 12) || '',
+          options: cleanStrList(f.options, 12, 40),
+          triggers: compileTriggers(f.triggers, null),
+          raw: { id, type: f.type, required: !!f.required,
+            label: f.label, unit: f.unit, options: f.options,
+            triggers: f.triggers } };
+      }).filter(Boolean);
+    const fieldIds = new Set(fields.map(f => f.id));
+    const features = (Array.isArray(raw.features) ? raw.features : [])
+      .slice(0, 80).map(f => {
+        if (!isObj(f) || !APP_FEATURE_IDS.includes(f.id)) return null;
+        return { id: f.id, base: !!f.base,
+          label: cleanLabel(f.label, f.id),
+          triggers: compileTriggers(f.triggers, null),
+          raw: { id: f.id, base: !!f.base, label: f.label,
+            triggers: f.triggers } };
+      }).filter(Boolean);
+    const featureIds = new Set(features.map(f => f.id));
+    const cleanFieldRefs = (list) => (Array.isArray(list) ? list : [])
+      .slice(0, 16).map(ref => {
+        if (typeof ref === 'string')
+          return fieldIds.has(ref) ? { id: ref } : null;
+        if (isObj(ref) && fieldIds.has(ref.id))
+          return { id: ref.id, label: cleanLabel(ref.label, '') };
+        return null;
+      }).filter(Boolean);
+    const cleanFeatureRefs = (list) => cleanStrList(list, 32, 40)
+      .filter(id => featureIds.has(id));
+    const appTypes = (Array.isArray(raw.appTypes) ? raw.appTypes : [])
+      .slice(0, 80).map(t => {
+        if (!isObj(t)) return null;
+        const id = cleanStr(t.id, 40);
+        if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return null;
+        const triggers = compileTriggers(t.triggers, null);
+        if (!triggers.length) return null;
+        const tFields = cleanFieldRefs(t.fields);
+        if (!tFields.length) return null;
+        return { id, title: cleanLabel(t.title, id),
+          storageKey: /^[A-Za-z][\w-]{0,60}$/.test(t.storageKey || '')
+            ? t.storageKey : 'assembled-' + id,
+          triggers, fields: tFields,
+          features: cleanFeatureRefs(t.features),
+          raw: { id, title: t.title, storageKey: t.storageKey,
+            triggers: t.triggers, fields: t.fields,
+            features: t.features } };
+      }).filter(Boolean);
+    const hints = (Array.isArray(raw.hints) ? raw.hints : []).slice(0, 60)
+      .map(h => {
+        if (!isObj(h)) return null;
+        const match = cleanStrList(h.match, 12, 40);
+        if (!match.length) return null;
+        return { match, fields: cleanFieldRefs(h.fields),
+          features: cleanFeatureRefs(h.features),
+          raw: { match: h.match, fields: h.fields,
+            features: h.features } };
+      }).filter(Boolean);
+    return { fields, features, appTypes, hints };
+  }
+  const appBuilderRaw = (ab) => ({
+    fields: ab.fields.map(f => f.raw),
+    features: ab.features.map(f => f.raw),
+    appTypes: ab.appTypes.map(t => t.raw),
+    hints: ab.hints.map(h => h.raw),
+  });
+  function sanitizeLexicon(raw) {
+    const out = {};
+    if (!isObj(raw)) return out;
+    for (const [concept, entry] of Object.entries(raw).slice(0, CPACK_LIMITS.lexicon)) {
+      if (!isObj(entry)) continue;
+      const ja = (Array.isArray(entry.ja) ? entry.ja : []).slice(0, CPACK_LIMITS.triggersPerItem);
+      const en = (Array.isArray(entry.en) ? entry.en : []).slice(0, CPACK_LIMITS.triggersPerItem);
+      out[String(concept).slice(0, 80)] = { ja, en };
+    }
+    return out;
+  }
+  // Normalize any pack shape the app may hold: a raw .cpack object, a stored
+  // pack ({entries, manifest, lexicon, engine}), or a legacy JSONL pack
+  // ({entries}). Returns { entries, manifest, lexicon, patterns, ops } with
+  // compiled triggers; invalid declarative items are dropped, never run.
+  function normalizePackEngine(pack) {
+    const empty = { patterns: [], ops: [], diagnostics: [], lexicon: {},
+      appBuilder: { fields: [], features: [], appTypes: [], hints: [] },
+      manifest: null };
+    if (!isObj(pack)) return empty;
+    const lexicon = sanitizeLexicon(pack.lexicon);
+    const eng = isObj(pack.engine) ? pack.engine : {};
+    const patterns = (Array.isArray(eng.patterns) ? eng.patterns : [])
+      .slice(0, CPACK_LIMITS.patterns)
+      .map(p => sanitizePattern(p, lexicon)).filter(Boolean);
+    const ops = [];
+    for (const pipe of (Array.isArray(eng.pipelines) ? eng.pipelines : []).slice(0, 20))
+      for (const op of (isObj(pipe) && Array.isArray(pipe.ops) ? pipe.ops : []))
+        if (ops.length < CPACK_LIMITS.ops) {
+          const clean = sanitizePipelineOp(op, lexicon);
+          if (clean) ops.push(clean);
+        }
+    const diagnostics = (Array.isArray(eng.diagnostics) ? eng.diagnostics : [])
+      .slice(0, CPACK_LIMITS.diagnostics)
+      .map(d => sanitizeDiagnostic(d, lexicon)).filter(Boolean);
+    const appBuilder = sanitizeAppBuilder(eng.appBuilder, lexicon);
+    return { patterns, ops, diagnostics, lexicon, appBuilder,
+      manifest: isObj(pack.manifest) ? pack.manifest : null };
+  }
+  // Parse and validate a .cpack file (text or already-parsed object).
+  // Returns { ok:true, pack } where pack is the stored-pack shape
+  // ({ name, fileName?, manifest, lexicon, entries, engine, cpack }), or
+  // { ok:false, error }. Never throws on bad input.
+  function parseCpack(input) {
+    let obj = input;
+    if (typeof input === 'string') {
+      try { obj = JSON.parse(input); }
+      catch (e) { return { ok: false, error: 'The file is not valid JSON, so it cannot be a .cpack pack.' }; }
+    }
+    if (!isObj(obj) || obj.format !== CPACK_FORMAT)
+      return { ok: false, error: 'This is not a ComfyPrism .cpack pack (format marker missing).' };
+    if (typeof obj.version !== 'number')
+      return { ok: false, error: 'The pack has no format version, so it cannot be trusted.' };
+    if (obj.version > CPACK_VERSION)
+      return { ok: false, error: `This pack uses .cpack format ${obj.version}, which is newer than this app understands (${CPACK_VERSION}). Open it with a newer ComfyPrism.` };
+    const m = isObj(obj.manifest) ? obj.manifest : {};
+    const manifest = {
+      id: cleanStr(m.id, 80) || 'unnamed-pack',
+      name: { ja: cleanStr(isObj(m.name) && m.name.ja, 120) || '',
+              en: cleanStr(isObj(m.name) && m.name.en, 120) || '' },
+      version: cleanStr(m.version, 40) || '0.0.0',
+      kind: cleanStr(m.kind, 40) || 'knowledge',
+      languages: cleanStrList(m.languages, 10, 10),
+      core: cleanStr(m.core, 40) || '',
+      description: { ja: cleanStr(isObj(m.description) && m.description.ja, 400) || '',
+                     en: cleanStr(isObj(m.description) && m.description.en, 400) || '' },
+      updated: cleanStr(m.updated, 40) || '',
+      knowledgeDate: cleanStr(m.knowledgeDate, 40) || '',
+    };
+    const knowledge = (Array.isArray(obj.knowledge) ? obj.knowledge : [])
+      .slice(0, CPACK_LIMITS.knowledge)
+      .filter(e => e && e.title && e.body)
+      .map((e, i) => sanitizePackEntry(e, null, manifest.id + '-' + i));
+    const lexicon = sanitizeLexicon(obj.lexicon);
+    const eng = isObj(obj.engine) ? obj.engine : {};
+    const patterns = (Array.isArray(eng.patterns) ? eng.patterns : [])
+      .slice(0, CPACK_LIMITS.patterns)
+      .map(p => sanitizePattern(p, lexicon)).filter(Boolean);
+    const pipelines = [];
+    for (const pipe of (Array.isArray(eng.pipelines) ? eng.pipelines : []).slice(0, 20)) {
+      if (!isObj(pipe)) continue;
+      const ops = (Array.isArray(pipe.ops) ? pipe.ops : [])
+        .map(op => sanitizePipelineOp(op, lexicon)).filter(Boolean);
+      if (ops.length) pipelines.push({ id: cleanStr(pipe.id, 80) || 'pipeline',
+        ops: ops.map(op => op.raw) });
+    }
+    const diagnostics = (Array.isArray(eng.diagnostics) ? eng.diagnostics : [])
+      .slice(0, CPACK_LIMITS.diagnostics)
+      .map(d => sanitizeDiagnostic(d, lexicon)).filter(Boolean);
+    const appBuilder = sanitizeAppBuilder(eng.appBuilder, lexicon);
+    if (!knowledge.length && !patterns.length && !pipelines.length &&
+        !diagnostics.length && !appBuilder.appTypes.length)
+      return { ok: false, error: 'The pack contains no usable knowledge or generation rules.' };
+    const pack = {
+      name: manifest.name.en || manifest.name.ja || manifest.id,
+      manifest, lexicon,
+      entries: knowledge,
+      engine: { patterns: patterns.map(p => p.raw), pipelines,
+        diagnostics: diagnostics.map(d => d.raw),
+        appBuilder: appBuilderRaw(appBuilder) },
+      cpack: { format: CPACK_FORMAT, version: obj.version },
+    };
+    return { ok: true, pack,
+      summary: { entries: knowledge.length, patterns: patterns.length,
+        ops: pipelines.reduce((n, p) => n + p.ops.length, 0),
+        diagnostics: diagnostics.length,
+        appFields: appBuilder.fields.length,
+        appFeatures: appBuilder.features.length,
+        appTypes: appBuilder.appTypes.length } };
+  }
+
   const EN_STOP = new Set(['the','a','an','is','are','was','were','be','been','am',
     'what','where','who','whom','when','why','how','which','whose','do','does','did',
     'can','could','will','would','should','you','your','yours','i','me','my','mine',
@@ -101,7 +620,7 @@ const ComfyEngine = (() => {
   function detectLang(text) {
     // Japanese question markers win even for ASCII-heavy queries like
     // "Array.prototype.mapとは" (otherwise misread as English).
-    if (/とは|って何|ってなに|の意味|について|教えて/.test(String(text))) return 'ja';
+    if (/とは|って何|ってなに|の意味|について|教えて|説明して|解説して|違い|どう違う|ですか|ますか|ください|作って|書いて|直して|ほしい|欲しい|ちょうだい|なぜ|どうして|どうやって|なんで|リファクタ/.test(String(text))) return 'ja';
     const jp = (String(text).match(/[ぁ-んァ-ヶ一-龥]/g) || []).length;
     const en = (String(text).match(/[a-zA-Z]/g) || []).length;
     if (en > 0 && jp === 0) return 'en';
@@ -270,6 +789,29 @@ const ComfyEngine = (() => {
     const baseEntries = (opts.entries || []).slice();
     let entries = baseEntries.slice();
     let packEntries = sanitizePackEntries(opts.packs);
+    // Declarative generation rules from inserted .cpack packs. Empty in
+    // Core-only mode, which disables pack generation (incl. composition).
+    let packPatterns = [];
+    let packOps = [];
+    let packDiagnostics = [];
+    let packAppBuilders = [];
+    const loadPackEngines = (list) => {
+      packPatterns = []; packOps = []; packDiagnostics = [];
+      packAppBuilders = [];
+      for (const pack of Array.isArray(list) ? list : []) {
+        // accept a raw .cpack object as well as the stored-pack shape
+        const normalized = (pack && pack.format === CPACK_FORMAT)
+          ? (parseCpack(pack).pack || pack) : pack;
+        const eng = normalizePackEngine(normalized);
+        packPatterns.push(...eng.patterns);
+        packOps.push(...eng.ops);
+        packDiagnostics.push(...(eng.diagnostics || []));
+        if (eng.appBuilder && (eng.appBuilder.fields.length ||
+            eng.appBuilder.appTypes.length))
+          packAppBuilders.push(eng.appBuilder);
+      }
+    };
+    loadPackEngines(opts.packs);
     let learned = [];
     let profile = {};
     if (storage) {
@@ -769,22 +1311,53 @@ const ComfyEngine = (() => {
       const t = norm(text);
       const tSpaced = normSpaced(text);
       const titleHit = new Map(); // entry index -> {order, hit}
-      const keywordHit = new Set();
+      const keywordHit = new Map(); // entry index -> longest keyword hit
       for (const d of nameCandidates(t, tSpaced)) {
         const matched = d.ascii ? descRe(d).test(tSpaced)
           : d.needle.length >= 2 ? t.includes(d.needle)
           : singleTitleAt(t, d.needle) >= 0;
         if (!matched) continue;
-        if (d.kind === 'keyword') { keywordHit.add(d.i); continue; }
+        if (d.kind === 'keyword') {
+          if (d.hitLen > (keywordHit.get(d.i) || 0)) keywordHit.set(d.i, d.hitLen);
+          continue;
+        }
         const prev = titleHit.get(d.i);
         if (!prev || d.order < prev.order) titleHit.set(d.i, { order: d.order, hit: d.hitLen });
       }
-      const boosted = [...new Set([...titleHit.keys(), ...keywordHit])]
+      const boosted = [...new Set([...titleHit.keys(), ...keywordHit.keys()])]
         .sort((a, b) => a - b);
       for (const i of boosted) {
         const th = titleHit.get(i);
         if (th) scores.set(i, (scores.get(i) || 0) + 12 + th.hit);
-        else scores.set(i, (scores.get(i) || 0) + 4);
+        else scores.set(i, (scores.get(i) || 0) + 6 + (keywordHit.get(i) || 0));
+      }
+      // Version-aware boost: "TypeScript 7" / "Python 3.14" must land on
+      // the versioned entry, not the generic one or a same-major RC.
+      const vm = tSpaced.match(/\b([a-z][a-z0-9.+#-]*)\s+(\d+(?:\.\d+)*)\b/);
+      if (vm) {
+        const vRe = new RegExp('^' + escapeRe(vm[1]) + '\\s+(\\d+(?:\\.\\d+)*)');
+        const ver = vm[2];
+        entries.forEach((e, i) => {
+          let best = 0;
+          const checkName = (raw, isTitle) => {
+            if (!raw) return;
+            const m = normSpaced(raw).match(vRe);
+            if (!m) return;
+            const ev = m[1];
+            if (ev === ver || ev.startsWith(ver + '.')) {
+              let b = isTitle ? 26 : 18;
+              if (ev === ver) b += 4;
+              else if (!ver.includes('.') && ev.split('.')[1] === '0') b += 6;
+              if (b > best) best = b;
+            } else if (ev.split('.')[0] !== ver.split('.')[0] && best === 0) {
+              best = -6;
+            }
+          };
+          checkName(e.title, true);
+          if (e.en) checkName(e.en.t, true);
+          for (const k of e.keywords || []) checkName(k, false);
+          if (best) scores.set(i, (scores.get(i) || 0) + best);
+        });
       }
       return [...scores.entries()]
         .map(([i, score]) => ({ entry: entries[i], score }))
@@ -871,6 +1444,11 @@ const ComfyEngine = (() => {
       userName: profile.name || null, lang: 'ja', recentLines: [], casualScore: 0,
       lastUserText: null, lastAnswerText: null, pendingRiddle: null, shiritori: null,
       topicHistory: [],
+      // Dialogue state (common ground): what we are talking about, what the
+      // assistant just asked, and what is still unresolved. This is the
+      // Core's job regardless of which knowledge pack is inserted.
+      dialogue: { topics: [], openQuestion: null, pendingClarify: null,
+        lastAct: null, lastEmotion: null, lastAnalysis: null },
       contextProvider: null,
       settings: (() => {
         const merged = Object.assign({ answerLength: 'balanced', language: 'auto', tone: 'auto' },
@@ -1064,11 +1642,11 @@ const ComfyEngine = (() => {
         gen: (p) => ({ code: `function ${p.name || 'average'}(numbers) {\n  if (numbers.length === 0) return 0;\n  return numbers.reduce((t, n) => t + n, 0) / numbers.length;\n}`,
           ja: '合計を要素数で割る。空配列のときは0を返してゼロ除算を避ける。', en: 'Sum divided by count, with a guard against dividing by zero.',
           verify: { call: `${p.name || 'average'}([2, 4, 6])`, expect: 4 } }) },
-      { id: 'max', lang: 'javascript', keys: [/最大値/, /\bmax(imum)?\b/i, /一番大きい/],
+      { id: 'max', lang: 'javascript', keys: [/最大値|最大の/, /\bmax(imum)?\b/i, /一番大きい|いちばん大きな|一番大きな/, /largest (number|value)/i],
         gen: (p) => ({ code: `function ${p.name || 'max'}(numbers) {\n  return Math.max(...numbers);\n}`,
           ja: 'スプレッド構文で配列を展開してMath.maxに渡す。', en: 'Spread the array into Math.max.',
           verify: { call: `${p.name || 'max'}([3, 9, 4])`, expect: 9 } }) },
-      { id: 'min', lang: 'javascript', keys: [/最小値/, /\bmin(imum)?\b/i, /一番小さい/],
+      { id: 'min', lang: 'javascript', keys: [/最小値|最小の/, /\bmin(imum)?\b/i, /一番小さい|いちばん小さな|一番小さな/, /smallest (number|value)/i],
         gen: (p) => ({ code: `function ${p.name || 'min'}(numbers) {\n  return Math.min(...numbers);\n}`,
           ja: 'スプレッド構文で配列を展開してMath.minに渡す。', en: 'Spread the array into Math.min.',
           verify: { call: `${p.name || 'min'}([3, 9, 4])`, expect: 3 } }) },
@@ -1161,7 +1739,7 @@ const ComfyEngine = (() => {
       { id: 'countdown', lang: 'javascript', keys: [/カウントダウン/, /countdown/i, /タイマー/],
         gen: (p) => ({ code: `let seconds = ${p.n || 10};\nconst timer = setInterval(() => {\n  console.log(seconds);\n  seconds--;\n  if (seconds < 0) clearInterval(timer);\n}, 1000);`,
           ja: '1秒ごとに減らし、0未満になったら止める。', en: 'Tick down every second and stop below zero.' }) },
-      { id: 'format-date', lang: 'javascript', keys: [/日付.*フォーマット|日付.*表示/, /format (a )?date/i],
+      { id: 'format-date', lang: 'javascript', keys: [/日付.*(フォーマット|整形|形式|文字列|変換|表示)/, /yyyy-mm-dd/i, /format (a )?date/i],
         gen: (p) => ({ code: `function ${p.name || 'formatDate'}(date) {\n  const pad = (n) => String(n).padStart(2, '0');\n  return date.getFullYear() + '-' +\n    pad(date.getMonth() + 1) + '-' + pad(date.getDate());\n}`,
           ja: '月は0始まりなので+1する。padStartで2桁に揃える。', en: 'Months are zero-based, hence the +1; padStart keeps two digits.',
           verify: { call: `${p.name || 'formatDate'}(new Date(2026, 0, 5))`, expect: '2026-01-05' } }) },
@@ -1203,60 +1781,2031 @@ const ComfyEngine = (() => {
           ja: '角丸と余白、ホバー時の変化まで含めたボタンの基本形。', en: 'A basic button with rounded corners, padding, and a hover state.' }) },
     ];
 
+    const toPascal = (name) => String(name || 'main')
+      .replace(/[_-]+([a-z0-9])/gi, (m, c) => c.toUpperCase())
+      .replace(/^./, c => c.toUpperCase());
+    const toSnake = (name) => String(name || 'main')
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/-/g, '_').toLowerCase();
+    const toKebab = (name) => toSnake(name).replace(/_/g, '-');
     function codeParams(text) {
-      const nameM = text.match(/(?:関数名は|名前は|named|called)\s*([A-Za-z_$][A-Za-z0-9_$]*)/) ||
+      const nameM = text.match(/(?:関数名は|名前は|コンポーネント名は|named|called)\s*([A-Za-z_$][A-Za-z0-9_$]*)/) ||
         text.match(/\bfunction\s+(?!to\b|that\b|for\b|named\b|called\b)([A-Za-z_$][A-Za-z0-9_$]*)/);
-      const nums = (text.match(/[0-9]+/g) || []).map(Number);
+      const nums = (text.match(/-?[0-9]+(?:\.[0-9]+)?/g) || []).map(Number);
+      const quoted = text.match(/「([^」]{1,80})」|"([^"\n]{1,80})"|'([^'\n]{1,80})'|`([^`\n]{1,80})`/);
+      const textSlot = quoted
+        ? (quoted[1] || quoted[2] || quoted[3] || quoted[4] || '')
+            .replace(/\\/g, '\\\\').replace(/['"`$]/g, '')
+        : null;
       let lang = null;
-      if (/python|パイソン/i.test(text)) lang = 'python';
+      if (/\bvue\b|vue\.js/i.test(text)) lang = 'vue';
+      else if (/\bsvelte\b/i.test(text)) lang = 'svelte';
+      else if (/next\.js|nextjs|\breact\b|jsx|tsx/i.test(text)) lang = 'tsx';
+      else if (/typescript|\bts\b/i.test(text)) lang = 'typescript';
+      else if (/python|パイソン|fastapi|flask|django|pytest|pandas/i.test(text)) lang = 'python';
+      else if (/\bsql\b|postgres|sqlite|mysql/i.test(text)) lang = 'sql';
+      else if (/dockerfile/i.test(text)) lang = 'dockerfile';
+      else if (/github actions|\byaml\b|\.ya?ml\b/i.test(text)) lang = 'yaml';
+      else if (/\bbash\b|\bshell\b|シェルスクリプト/i.test(text)) lang = 'bash';
+      else if (/\brust\b/i.test(text)) lang = 'rust';
+      else if (/\bgolang\b|\bgo言語\b|\bgo\b.*(コード|関数|サーバ)/i.test(text)) lang = 'go';
       else if (/\bhtml\b/i.test(text)) lang = 'html';
       else if (/\bcss\b/i.test(text)) lang = 'css';
-      else if (/javascript|\bjs\b/i.test(text)) lang = 'javascript';
-      return { name: nameM ? nameM[1] : null, n: nums.length ? nums[nums.length - 1] : null, lang };
+      else if (/javascript|\bjs\b|node\.js|\bnode\b/i.test(text)) lang = 'javascript';
+      return { name: nameM ? nameM[1] : null,
+        n: nums.length ? nums[nums.length - 1] : null,
+        m: nums.length > 1 ? nums[nums.length - 2] : null,
+        nums, text: textSlot, lang };
     }
     function isCodeRequest(text, lang) {
       if (lang === 'en') {
         if (/^(what is|what'?s|who is)\b/i.test(text)) return false;
-        return /\b(write|create|make|implement|show me|give me)\b.*\b(code|function|program|script)\b/i.test(text) ||
+        return /\b(write|create|make|build|implement|show me|give me|generate)\b.*\b(code|function|program|script|component|app|api|query|regex|test|dockerfile|workflow)\b/i.test(text) ||
           /\bcode (to|for)\b/i.test(text) || /\bfunction (to|that)\b/i.test(text) ||
-          /\bhow (do i|to)\b.*\b(javascript|python|html|css|code)\b/i.test(text) ||
-          /\b(javascript|python|html|css) code\b/i.test(text) ||
-          /\b(write|create|make)\b.*\b(css|html|javascript|python|hello world)\b/i.test(text);
+          /\bhow (do i|to)\b/i.test(text) ||
+          /\b(javascript|typescript|python|html|css|sql|bash|react|vue|svelte|rust|go) (code|example|component)\b/i.test(text) ||
+          /\b(write|create|make|build)\b.*\b(css|html|javascript|typescript|python|react|vue|svelte|sql|hello world|todo|calculator|timer)\b/i.test(text) ||
+          /\b(example|snippet) (of|for)\b/i.test(text) ||
+          /\b(peerjs|webrtc|p2p)\b/i.test(text) ||
+          /\b(write|create|make|build|give me|show me)\b.*\b(counter|memo|notes? app|quiz|timer|calculator|manager|tracker|log|list|notebook)\b/i.test(text) ||
+          /\b(read|load|write|export|save)\b.*\b(csv|file)\b/i.test(text) ||
+          /\bshow me the code\b/i.test(text);
       }
-      return /コードを?(書いて|作って|ください|見せて)|プログラムを?(書いて|作って)|関数を?(書いて|作って)|実装して|コードの例|例を見せて/.test(text) ||
-        /(の|する|ための)コード/.test(text) || /雛形を?(作って|書いて)/.test(text) ||
-        /(css|html|javascript|python)を?(書いて|作って)/i.test(text);
+      return /コードを?(書いて|作って|ください|見せて|生成)|プログラムを?(書いて|作って)|関数を?(書いて|作って)|コンポーネントを?(書いて|作って)|アプリを?(作って|書いて)|実装して|コードの例|例を見せて|書き方を?教えて|どう書く|するにはどう|の作り方/.test(text) ||
+        /(の|する|ための)コード/.test(text) || /雛形を?(作って|書いて)|テンプレートを?(作って|書いて)/.test(text) ||
+        /(css|html|javascript|typescript|python|react|vue|svelte|sql|bash|rust|go|next\.js)を?(書いて|作って|で書いて|で作って)/i.test(text) ||
+        /(todo|計算機|タイマー|ストップウォッチ|クイズ|カウンター|モーダル|タブ|フォーム).*(作って|書いて)/i.test(text) ||
+        /(クエリ|api|スクリプト|ワークフロー|dockerfile|正規表現|テスト|サーバ|サーバー)を?(書いて|作って|実装して)/i.test(text) ||
+        /(fastapi|flask|django|next\.js|nuxt|svelte|vue|react|astro|vite|express|hono|prisma|tailwind|peerjs|webrtc|p2p).*(書いて|作って|実装して)/i.test(text) ||
+        /(チャット|通話|ファイル転送|ゲーム|エディタ|ボード|タイマー|カレンダー|メモ|家計簿|クイズ|ダッシュボード).*(アプリ|作って|書いて)/.test(text) ||
+        // casual request forms: 「〜するやつちょうだい」「画面がほしい」
+        /(関数|コード|プログラム|スクリプト|アプリ|画面|ボタン|正規表現|クエリ|コンポーネント|タイマー|カウンタ|メモ帳|メモ|クイズ|家計簿|ファイル転送|チャット|ゲーム|フォーム|モーダル|計算機|ストップウォッチ|カレンダー|ダッシュボード|エディタ|配列|リスト).{0,24}(作って|書いて|ちょうだい|ください|くれ|ほしい|欲しい|出して|見せて|実装して)/.test(text) ||
+        /(一番大きい|いちばん大きな|一番大きな|最大値|最小値|一番小さい|いちばん小さな).{0,20}(返す|取り出す|求める|関数|コード|やつ)/.test(text) ||
+        /手順.{0,12}コード付き|コード付きで/.test(text) ||
+        /(next\.?js|stripe).{0,24}(認証|課金|ログイン|追加|入れる)/i.test(text) ||
+        // assembled-app requests: 「読書記録アプリに検索と星評価を付けて」
+        (!/とは|って何|ってなに/.test(text) &&
+          /(記録|管理|リスト|帳|ログ|ノート|トラッカー)アプリ/.test(text) &&
+          /(作って|書いて|付けて|つけて|ほしい|欲しい|ちょうだい|ください)/.test(text)) ||
+        /アプリ.{0,30}(付けて|つけて)作って/.test(text);
+    }
+    // ---- pipeline composition: the pack declares operations, Core reads
+    // the request (ja/en), orders the operations by where they appear in
+    // the sentence, and assembles a function. Semantics ids let Core
+    // compute the expected verify result without executing pack code.
+    const OP_SEMANTICS = {
+      even: n => n % 2 === 0, odd: n => Math.abs(n % 2) === 1,
+      positive: n => n > 0, negative: n => n < 0, nonzero: n => n !== 0,
+      double: n => n * 2, triple: n => n * 3, square: n => n * n,
+      cube: n => n * n * n, sqrt: n => Math.sqrt(n), abs: n => Math.abs(n),
+      round: n => Math.round(n), floor: n => Math.floor(n),
+      ceil: n => Math.ceil(n), reciprocal: n => 1 / n,
+      increment: n => n + 1, decrement: n => n - 1,
+      halve: n => n / 2, negate: n => -n,
+      multiple3: n => n % 3 === 0, multiple5: n => n % 5 === 0,
+      // parameterized semantics: (n, k) with k read from the request
+      gt: (n, k) => n > k, lt: (n, k) => n < k,
+      gte: (n, k) => n >= k, lte: (n, k) => n <= k,
+      eqk: (n, k) => n === k, nek: (n, k) => n !== k,
+      multiple: (n, k) => k !== 0 && n % k === 0,
+      trim: n => String(n).trim(), upper: n => String(n).toUpperCase(),
+      lower: n => String(n).toLowerCase(),
+      nonempty: n => String(n).trim() !== '',
+      strlen: n => String(n).length,
+      roundk: (n, k) => Math.round(n * 10 ** k) / 10 ** k,
+      tostring: n => String(n),
+      lengt: (n, k) => String(n).length > k,
+      addk: (n, k) => n + k, subk: (n, k) => n - k,
+      mulk: (n, k) => n * k, divk: (n, k) => n / k,
+      powk: (n, k) => Math.pow(n, k), modk: (n, k) => n % k,
+    };
+    function applyOpsForVerify(ops, input) {
+      let arr = input.slice();
+      for (const op of ops) {
+        if (op.kind === 'filter') {
+          const fn = OP_SEMANTICS[op.semantics];
+          if (!fn) return undefined;
+          arr = arr.filter(n => fn(n, op.k));
+        } else if (op.kind === 'map') {
+          const fn = OP_SEMANTICS[op.semantics];
+          if (!fn) return undefined;
+          arr = arr.map(n => fn(n, op.k));
+        } else if (op.kind === 'unique') arr = [...new Set(arr)];
+        else if (op.kind === 'chunk') {
+          const size = Math.max(1, Math.trunc(op.k) || 1);
+          const out = [];
+          for (let i = 0; i < arr.length; i += size)
+            out.push(arr.slice(i, i + size));
+          arr = out;
+        }
+        else if (op.kind === 'flatten')
+          arr = arr.flatMap(x => Array.isArray(x) ? x : [x]);
+        else if (op.kind === 'reverse') arr = arr.slice().reverse();
+        else if (op.kind === 'take') arr = arr.slice(0, op.k);
+        else if (op.kind === 'drop') arr = arr.slice(op.k);
+        else if (op.kind === 'sort')
+          arr = arr.slice().sort(op.by === 'length'
+            ? (a, b) => (String(a).length - String(b).length) *
+                (op.direction === 'desc' ? -1 : 1)
+            : (a, b) => op.direction === 'desc' ? b - a : a - b);
+        else if (op.kind === 'terminal') {
+          if (op.terminal === 'join') return arr.join(', ');
+          if (op.terminal === 'sum') return arr.reduce((t, n) => t + n, 0);
+          if (op.terminal === 'product') return arr.reduce((t, n) => t * n, 1);
+          if (op.terminal === 'count') return arr.length;
+          if (op.terminal === 'average')
+            return arr.length ? arr.reduce((t, n) => t + n, 0) / arr.length : 0;
+          if (op.terminal === 'max') return arr.length ? Math.max(...arr) : 0;
+          if (op.terminal === 'min') return arr.length ? Math.min(...arr) : 0;
+          if (op.terminal === 'range')
+            return arr.length ? Math.max(...arr) - Math.min(...arr) : 0;
+          if (op.terminal === 'first') return arr.length ? arr[0] : 0;
+          if (op.terminal === 'last') return arr.length ? arr[arr.length - 1] : 0;
+          if (op.terminal === 'median') {
+            if (!arr.length) return 0;
+            const sorted = arr.slice().sort((a, b) => a - b);
+            const mid = Math.floor(sorted.length / 2);
+            return sorted.length % 2 ? sorted[mid]
+              : (sorted[mid - 1] + sorted[mid]) / 2;
+          }
+          return undefined;
+        }
+      }
+      return arr;
+    }
+    // Numeric parameter for a parameterized op: the number nearest its
+    // trigger phrase (「10より大きい」「5を足して」「最初の3個」「first 3」).
+    function extractOpK(spaced, at, op, lang) {
+      // Japanese puts the number before the verb (「5を足して」), English
+      // after it ("adds 5"); prefer that side so a neighbouring op's
+      // number ("over 10, adds 5") is not stolen.
+      const before = spaced.slice(Math.max(0, at - 18), at);
+      const beforeNums = [...before.matchAll(/-?[0-9]+(?:\.[0-9]+)?/g)];
+      let beforeK = null;
+      if (beforeNums.length) {
+        const last = beforeNums[beforeNums.length - 1];
+        if (before.length - (last.index + last[0].length) <= 4)
+          beforeK = Number(last[0]);
+      }
+      const after = spaced.slice(at, at + 24);
+      const afterM = after.match(/-?[0-9]+(?:\.[0-9]+)?/);
+      const afterK = afterM && afterM.index <= 14 ? Number(afterM[0]) : null;
+      if (lang === 'en') return afterK != null ? afterK : beforeK != null ? beforeK : op.defaultK;
+      return beforeK != null ? beforeK : afterK != null ? afterK : op.defaultK;
+    }
+    function composePipeline(text, lang, params, trace) {
+      if (!packOps.length) return null;
+      if (params.lang && params.lang !== 'javascript' && params.lang !== 'python')
+        return null;
+      const spaced = normSpaced(text);
+      const hits = [];
+      for (const op of packOps) {
+        const m = bestTriggerMatch(op.triggers, spaced);
+        if (m) {
+          const k = op.param === 'k' ? extractOpK(spaced, m.index, op, lang) : null;
+          if (op.param === 'k' && (k == null || !Number.isFinite(k))) continue;
+          hits.push({ op: Object.assign({}, op, { k }),
+            at: m.index, strong: m.strong });
+        }
+      }
+      // A specific op beats a generic parameterized one at the same spot
+      // (「2倍」 is map-double, not mul-k with k=2; 「1を足す」 likewise).
+      const specificIds = new Set(hits.map(h => h.op.id));
+      const genericOf = { 'map-mul-k': ['map-double', 'map-triple'],
+        'map-add-k': ['map-increment'], 'map-sub-k': ['map-decrement'],
+        'map-div-k': ['map-halve'], 'map-pow-k': ['map-square', 'map-cube'] };
+      for (let i = hits.length - 1; i >= 0; i--) {
+        const rivals = genericOf[hits[i].op.id];
+        if (rivals && rivals.some(id => specificIds.has(id) &&
+            hits.some(h => h.op.id === id &&
+              Math.abs(h.at - hits[i].at) <= 6)))
+          hits.splice(i, 1);
+      }
+      hits.sort((a, b) => a.at - b.at);
+      const seen = new Set();
+      let hitList = [];
+      for (const h of hits) {
+        if (seen.has(h.op.id)) continue;
+        seen.add(h.op.id);
+        hitList.push(h);
+      }
+      // Sort-direction conflict: keep one sort. A strong (explicit
+      // direction) mention beats a generic sort mention; among equals the
+      // later mention wins.
+      const sortHits = hitList.filter(h => h.op.kind === 'sort');
+      if (sortHits.length > 1) {
+        const strong = sortHits.filter(h => h.strong);
+        const keep = (strong.length ? strong : sortHits).slice(-1)[0];
+        hitList = hitList.filter(h => h.op.kind !== 'sort' || h === keep);
+      }
+      let ops = hitList.map(h => h.op);
+      // A terminal (sum / average / ...) always closes the pipeline; if the
+      // sentence mentions two, the later mention wins.
+      const terminals = ops.filter(op => op.kind === 'terminal');
+      if (terminals.length) {
+        const last = terminals[terminals.length - 1];
+        ops = ops.filter(op => op.kind !== 'terminal');
+        ops.push(last);
+      }
+      // Composition needs at least two steps; a single step is served by
+      // the pattern library below. Two terminals alone (「最大値と最小値」)
+      // are not a pipeline either.
+      if (ops.length < 2) return null;
+      if (ops.every(op => op.kind === 'terminal')) return null;
+      const target = params.lang === 'python' ? 'python' : 'javascript';
+      const name = params.name ||
+        (target === 'python' ? 'process_numbers' : 'processNumbers');
+      let code;
+      if (target === 'javascript') {
+        let expr = 'numbers';
+        const fillK = (e, op) => e.replace(/\{\{\s*k\s*\}\}/g, String(op.k));
+        ops.forEach((op, i) => {
+          if (op.kind === 'filter') expr += `.filter(n => ${fillK(op.expr.js, op)})`;
+          else if (op.kind === 'map') expr += `.map(n => ${fillK(op.expr.js, op)})`;
+          else if (op.kind === 'unique')
+            expr = `[...new Set(${expr})]`;
+          else if (op.kind === 'chunk')
+            expr = `Array.from({ length: Math.ceil(${expr}.length / ${op.k}) }, (_, i) => ${expr}.slice(i * ${op.k}, i * ${op.k} + ${op.k}))`;
+          else if (op.kind === 'flatten')
+            expr = `${expr}.flat()`;
+          else if (op.kind === 'reverse')
+            expr = `[...${expr}].reverse()`;
+          else if (op.kind === 'take') expr = `${expr}.slice(0, ${op.k})`;
+          else if (op.kind === 'drop') expr = `${expr}.slice(${op.k})`;
+          else if (op.kind === 'sort') {
+            const cmp = op.by === 'length'
+              ? (op.direction === 'desc'
+                ? '(a, b) => String(b).length - String(a).length'
+                : '(a, b) => String(a).length - String(b).length')
+              : op.direction === 'desc' ? '(a, b) => b - a' : '(a, b) => a - b';
+            expr = i === 0 ? `[...numbers].sort(${cmp})` : `${expr}.sort(${cmp})`;
+          }
+        });
+        const term = ops[ops.length - 1];
+        if (term.kind === 'terminal') {
+          const body = ops.length > 1 ? `const result = ${expr};\n  ` : '';
+          const src = ops.length > 1 ? 'result' : 'numbers';
+          const ret = term.terminal === 'join' ? `${src}.join(', ')`
+            : term.terminal === 'sum' ? `${src}.reduce((total, n) => total + n, 0)`
+            : term.terminal === 'product' ? `${src}.reduce((total, n) => total * n, 1)`
+            : term.terminal === 'count' ? `${src}.length`
+            : term.terminal === 'first' ? `${src}.length === 0 ? 0 : ${src}[0]`
+            : term.terminal === 'last' ? `${src}.length === 0 ? 0 : ${src}[${src}.length - 1]`
+            : term.terminal === 'range'
+              ? `${src}.length === 0 ? 0 : Math.max(...${src}) - Math.min(...${src})`
+            : term.terminal === 'median'
+              ? `medianOf(${src})`
+            : term.terminal === 'average'
+              ? `${src}.length === 0 ? 0 : ${src}.reduce((total, n) => total + n, 0) / ${src}.length`
+            : term.terminal === 'max'
+              ? `${src}.length === 0 ? 0 : Math.max(...${src})`
+              : `${src}.length === 0 ? 0 : Math.min(...${src})`;
+          const helper = term.terminal === 'median'
+            ? 'const medianOf = (arr) => {\n    if (arr.length === 0) return 0;\n    const sorted = [...arr].sort((a, b) => a - b);\n    const mid = Math.floor(sorted.length / 2);\n    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;\n  };\n  '
+            : '';
+          code = `function ${name}(numbers) {\n  ${helper}${body}return ${ret};\n}`;
+        } else {
+          code = `function ${name}(numbers) {\n  return ${expr};\n}`;
+        }
+      } else {
+        let expr = 'numbers';
+        const fillK = (e, op) => e.replace(/\{\{\s*k\s*\}\}/g, String(op.k));
+        for (const op of ops) {
+          if (op.kind === 'filter') expr = `[n for n in ${expr} if ${fillK(op.expr.py, op)}]`;
+          else if (op.kind === 'map') expr = `[${fillK(op.expr.py, op)} for n in ${expr}]`;
+          else if (op.kind === 'unique') expr = `list(dict.fromkeys(${expr}))`;
+          else if (op.kind === 'chunk')
+            expr = `[${expr}[i:i + ${op.k}] for i in range(0, len(${expr}), ${op.k})]`;
+          else if (op.kind === 'flatten')
+            expr = `[y for x in ${expr} for y in (x if isinstance(x, list) else [x])]`;
+          else if (op.kind === 'reverse') expr = `list(reversed(${expr}))`;
+          else if (op.kind === 'take') expr = `${expr}[:${op.k}]`;
+          else if (op.kind === 'drop') expr = `${expr}[${op.k}:]`;
+          else if (op.kind === 'sort')
+            expr = op.by === 'length'
+              ? `sorted(${expr}, key=len${op.direction === 'desc' ? ', reverse=True' : ''})`
+              : op.direction === 'desc'
+                ? `sorted(${expr}, reverse=True)` : `sorted(${expr})`;
+        }
+        const term = ops[ops.length - 1];
+        if (term.kind === 'terminal' && ops.length > 1) {
+          const ret = term.terminal === 'join' ? "', '.join(map(str, result))"
+            : term.terminal === 'sum' ? 'sum(result)'
+            : term.terminal === 'product' ? 'prod(result)'
+            : term.terminal === 'count' ? 'len(result)'
+            : term.terminal === 'first' ? 'result[0] if result else 0'
+            : term.terminal === 'last' ? 'result[-1] if result else 0'
+            : term.terminal === 'range' ? 'max(result) - min(result) if result else 0'
+            : term.terminal === 'median' ? 'median(result) if result else 0'
+            : term.terminal === 'average' ? 'sum(result) / len(result) if result else 0'
+            : term.terminal === 'max' ? 'max(result, default=0)'
+            : 'min(result, default=0)';
+          const pyImport = term.terminal === 'product'
+            ? 'from math import prod\n\n\n'
+            : term.terminal === 'median'
+              ? 'from statistics import median\n\n\n' : '';
+          code = `${pyImport}def ${name}(numbers):\n    result = ${expr}\n    return ${ret}`;
+        } else if (term.kind === 'terminal') {
+          const ret = term.terminal === 'join' ? "', '.join(map(str, numbers))"
+            : term.terminal === 'sum' ? 'sum(numbers)'
+            : term.terminal === 'count' ? 'len(numbers)'
+            : term.terminal === 'average' ? 'sum(numbers) / len(numbers) if numbers else 0'
+            : term.terminal === 'max' ? 'max(numbers, default=0)'
+            : term.terminal === 'min' ? 'min(numbers, default=0)'
+            : term.terminal === 'first' ? 'numbers[0] if numbers else 0'
+            : term.terminal === 'last' ? 'numbers[-1] if numbers else 0'
+            : 'sum(numbers)';
+          code = `def ${name}(numbers):\n    return ${ret}`;
+        } else {
+          code = `def ${name}(numbers):\n    return ${expr}`;
+        }
+      }
+      const stringOps = ops.some(op =>
+        ['trim', 'upper', 'lower', 'nonempty', 'strlen', 'lengt']
+          .includes(op.semantics) || op.by === 'length');
+      const sample = ops.some(op => op.kind === 'flatten')
+        ? [[1, 2], [3, 4], 5]
+        : stringOps ? ['  a ', '', 'B ', ' c'] : [3, 1, 2, 4, 2, -5, 6];
+      const expect = applyOpsForVerify(ops, sample);
+      const verify = expect === undefined ? null
+        : { lang: target, code,
+            call: `${name}(${JSON.stringify(sample)})`, expect };
+      const steps = ops.map(op => (op.label[lang] || op.label.en || op.id)
+        .replace(/\{\{\s*k\s*\}\}/g, String(op.k)));
+      trace.steps.push('パックの操作を依頼文の出現順に合成：' +
+        ops.map(op => op.id).join(' -> ') + `（${target}）`);
+      if (verify)
+        trace.steps.push(`実行検証可能：${verify.call} が ${JSON.stringify(verify.expect)} になるはず`);
+      const explain = lang === 'en'
+        ? `Composed from the pack's operations, in the order you asked: ${steps.join(' -> ')}. Each step returns a new array, so the input is never modified.`
+        : `パックの操作を、頼まれた順に組み立てたよ。${steps.join(' → ')}。各段階で新しい配列を作るので、元の配列は壊れない。`;
+      const intro = lang === 'en'
+        ? pick(['Here you go.', 'Sure — here is a clean version.', 'This should do it.', 'Got it, try this.'], text + 'codeintro')
+        : pick(['書いたよ。', 'はい、こんな感じ。', 'これでどうかな。', 'うん、書けた。'], text + 'codeintro');
+      return { intent: 'code', confidence: 0.92, verify,
+        text: `${intro}\n\n\`\`\`${target}\n${code}\n\`\`\`\n\n${explain}` };
+    }
+    // Declarative pack pattern -> generated code. Slots: {{name}}, {{n}},
+    // {{m}}, {{text}}, {{namePascal}}, {{nameSnake}}, {{nameKebab}}.
+    function renderPackPattern(pat, params, lang) {
+      const name = params.name || pat.defaultName || 'main';
+      const n = params.n != null ? params.n
+        : (pat.defaultN != null ? pat.defaultN : 10);
+      const m = params.m != null ? params.m
+        : (pat.defaultM != null ? pat.defaultM : n);
+      const text = params.text != null ? params.text
+        : (pat.defaultText != null ? pat.defaultText : 'Hello');
+      const fill = (str) => String(str)
+        .replace(/\{\{\s*namePascal\s*\}\}/g, toPascal(name))
+        .replace(/\{\{\s*nameSnake\s*\}\}/g, toSnake(name))
+        .replace(/\{\{\s*nameKebab\s*\}\}/g, toKebab(name))
+        .replace(/\{\{\s*name\s*\}\}/g, name)
+        .replace(/\{\{\s*text\s*\}\}/g, text)
+        .replace(/\{\{\s*m\s*\}\}/g, String(m))
+        .replace(/\{\{\s*n\s*\}\}/g, String(n));
+      const code = pat.template ? fill(pat.template) : '';
+      const files = (pat.files || []).map(f =>
+        ({ path: f.path, lang: f.lang, code: fill(f.template) }));
+      const mkVerify = (v) => v
+        ? { lang: pat.lang, code, call: fill(v.call), expect: v.expect }
+        : null;
+      // the filled call must still pass the safe-shape check
+      const safe = (v) => (v && sanitizeVerify(v) ? v : null);
+      const verify = safe(mkVerify(pat.verify));
+      const cases = (pat.verifyCases || []).map(mkVerify).map(safe).filter(Boolean);
+      const allCases = verify ? [verify, ...cases] : cases;
+      const finalVerify = allCases.length
+        ? Object.assign({}, allCases[0], { cases: allCases }) : null;
+      return { code, files, verify: finalVerify,
+        explain: (lang === 'en' ? pat.explain.en : pat.explain.ja) ||
+          pat.explain.en || pat.explain.ja };
+    }
+    // Pattern scoring: specific triggers and priority beat generic ones, so
+    // 「ReactでTodoアプリ」 does not lose to a stray 「配列」 pattern and a
+    // scaffold beats a one-liner. Language mismatch is a heavy penalty,
+    // compatible languages (tsx ~ typescript ~ javascript) a small one.
+    const LANG_COMPAT = { tsx: ['typescript', 'javascript'],
+      typescript: ['javascript', 'tsx'], javascript: ['typescript'],
+      vue: ['typescript', 'javascript'], svelte: ['typescript', 'javascript'],
+      html: ['css'], css: ['html'] };
+    function scorePackPattern(pat, spaced, params) {
+      if (pat.exclude && pat.exclude.length &&
+          firstTriggerIndex(pat.exclude, spaced) >= 0) return -Infinity;
+      let score = (pat.priority || 0) * 3, hits = 0;
+      for (const t of pat.triggers) {
+        if (t.find(spaced) >= 0) {
+          hits++;
+          score += Math.min(t.specificity || 4, 26) + (t.strong ? 5 : 0);
+        }
+      }
+      if (!hits) return -Infinity;
+      score += (hits - 1) * 7;
+      if (params.lang) {
+        if (pat.lang === params.lang) score += 34;
+        else if ((LANG_COMPAT[params.lang] || []).includes(pat.lang)) score += 10;
+        else score -= 46;
+      }
+      return score;
+    }
+    function bestPackPattern(text, params) {
+      const spaced = normSpaced(text);
+      let best = null, bestScore = -Infinity;
+      for (const pat of packPatterns) {
+        // Markdown patterns are document templates; tryPackGenerate owns
+        // them so they render as documents, not code fences.
+        if (pat.lang === 'markdown') continue;
+        const score = scorePackPattern(pat, spaced, params);
+        if (score > bestScore) { bestScore = score; best = pat; }
+      }
+      return bestScore === -Infinity ? null : { pat: best, score: bestScore };
+    }
+
+    // Requested-feature vocabulary: when a scaffold is emitted, Core
+    // checks whether the features named in the request (timer, cancel,
+    // chart...) are actually in the template, and says so honestly when
+    // they are not, instead of silently ignoring that part of the spec.
+    const FEATURE_VOCAB = [
+      ['timer', /タイマー|制限時間|カウントダウン|\btimer\b|countdown/i, 'タイマー', 'a timer',
+        /setInterval|setTimeout|timer|タイマー/i],
+      ['progress', /進捗|プログレス|progress/i, '進捗表示', 'a progress indicator',
+        /<progress|progress|進捗/i],
+      ['cancel', /キャンセル|\bcancel\b/i, 'キャンセル', 'cancel support',
+        /cancel|キャンセル/i],
+      ['chart', /グラフ|チャート|\bchart\b|\bgraph\b/i, 'グラフ', 'a chart',
+        /canvas|chart|グラフ/i],
+      ['monthly-chart', /月別|月ごと|monthly/i, '月別表示', 'a monthly view',
+        /月別|monthlyChart|monthly/i],
+      ['csv-export', /csv.{0,8}(エクスポート|書き出|出力|保存)|エクスポート|\bexport\b/i,
+        'CSVエクスポート', 'CSV export', /csv/i],
+      ['localstorage', /localstorage|ブラウザに保存|保存できる|保存される/i,
+        'localStorage保存', 'localStorage persistence', /localStorage/],
+      ['search', /検索機能|検索付き|検索できる|\bsearch\b/i, '検索', 'search',
+        /search|検索/i],
+      ['dark-mode', /ダークモード|dark mode/i, 'ダークモード', 'dark mode',
+        /dark|ダーク/i],
+      ['auth', /認証|ログイン|\bauth\b|\blogin\b/i, '認証', 'auth',
+        /auth|認証|ログイン/i],
+      ['billing', /課金|決済|billing|stripe/i, '課金', 'billing',
+        /stripe|課金|billing/i],
+    ];
+    function unmetFeatures(text, pat) {
+      const declared = new Set(pat.features || []);
+      const body = (pat.template || '') +
+        (pat.files || []).map(f => f.template).join('\n') +
+        (pat.explain ? pat.explain.ja + pat.explain.en : '');
+      const unmet = [];
+      for (const [id, askRe, jaLabel, enLabel, bodyRe] of FEATURE_VOCAB) {
+        if (!askRe.test(text)) continue;
+        if (declared.has(id) || bodyRe.test(body)) continue;
+        unmet.push({ id, jaLabel, enLabel });
+      }
+      return unmet;
+    }
+    // ---------- app assembly from declarative parts ----------
+    // The pack declares fields / features / app types; Core parses the
+    // request (ja/en), picks the parts, and emits a single HTML file
+    // containing only the selected parts' markup, styles, and logic.
+    // This is the app-level analogue of pipeline composition: the answer
+    // is assembled from parts, not selected from finished templates.
+    const APP_UI = {
+      ja: { add: '追加', update: '更新', cancelEdit: '編集をやめる',
+        edit: '編集', del: '削除', search: '検索', all: 'すべて',
+        sortNew: '新しい順', sortOld: '古い順', sortTitle: '名前順',
+        sortNumDesc: '数値の大きい順', sortNumAsc: '数値の小さい順',
+        count: '件', empty: 'まだ何もありません。上のフォームから追加してください。',
+        noMatch: '条件に合うものがありません。',
+        confirmDelete: '削除しますか？', required: 'は必須です',
+        total: '合計', average: '平均', doneRatio: '完了率',
+        monthlyChart: '月別グラフ', categoryChart: 'カテゴリ別グラフ',
+        calendar: 'カレンダー', timer: 'タイマー', start: '開始',
+        pause: '一時停止', reset: 'リセット', minutes: '分',
+        dark: 'ダークモード', light: 'ライトモード',
+        csvExport: 'CSV保存', csvImport: 'CSV読み込み',
+        jsonBackup: 'JSONバックアップ', jsonRestore: 'JSON復元',
+        share: '共有', print: '印刷', undo: '元に戻す',
+        prev: '前へ', next: '次へ', page: 'ページ',
+        streak: '連続記録', days: '日',
+        reminderDue: '期限が今日以前のものがあります',
+        notify: '通知を許可', timerDone: 'タイマー終了',
+        copied: 'コピーしました', imageNote: '画像はブラウザ内に保存されます（容量に注意）',
+        shortcuts: 'ショートカット: / で検索、Ctrl+Enter で追加、Esc で編集取消' },
+      en: { add: 'Add', update: 'Update', cancelEdit: 'Cancel edit',
+        edit: 'Edit', del: 'Delete', search: 'Search', all: 'All',
+        sortNew: 'Newest first', sortOld: 'Oldest first', sortTitle: 'By name',
+        sortNumDesc: 'Largest value first', sortNumAsc: 'Smallest value first',
+        count: 'items', empty: 'Nothing here yet. Add the first item above.',
+        noMatch: 'No items match the current filter.',
+        confirmDelete: 'Delete this item?', required: 'is required',
+        total: 'Total', average: 'Average', doneRatio: 'Done',
+        monthlyChart: 'Monthly chart', categoryChart: 'Category chart',
+        calendar: 'Calendar', timer: 'Timer', start: 'Start',
+        pause: 'Pause', reset: 'Reset', minutes: 'min',
+        dark: 'Dark mode', light: 'Light mode',
+        csvExport: 'Export CSV', csvImport: 'Import CSV',
+        jsonBackup: 'JSON backup', jsonRestore: 'Restore JSON',
+        share: 'Share', print: 'Print', undo: 'Undo',
+        prev: 'Prev', next: 'Next', page: 'page',
+        streak: 'Streak', days: 'days',
+        reminderDue: 'Some items are due today or overdue',
+        notify: 'Allow notifications', timerDone: 'Timer finished',
+        copied: 'Copied to clipboard',
+        imageNote: 'Images are stored in the browser (watch the storage quota)',
+        shortcuts: 'Shortcuts: / to search, Ctrl+Enter to add, Esc to cancel editing' },
+    };
+    const APP_SPECIAL_PATTERNS = new Set([
+      'peerjs-chat-app', 'peerjs-file-transfer-app', 'peerjs-video-call-app',
+      'quiz-app', 'snake-game-app', 'typing-game-app', 'flashcard-app',
+      'pixel-editor-app', 'drum-machine-app', 'synth-app', 'weather-app',
+      'pomodoro-app', 'markdown-editor-app', 'kanban-board-app',
+      'calendar-app', 'form-wizard-app', 'pwa-shell-app',
+      'chrome-extension-app', 'react-crud-api-app', 'nextjs-auth-app',
+      'dashboard-app', 'chat-ui-app', 'portfolio-site-app',
+      'landing-page-app', 'admin-table-app',
+    ]);
+    const mergedAppBuilder = () => {
+      const byId = (lists) => {
+        const map = new Map();
+        for (const list of lists) for (const item of list) map.set(item.id, item);
+        return [...map.values()];
+      };
+      return {
+        fields: byId(packAppBuilders.map(a => a.fields)),
+        features: byId(packAppBuilders.map(a => a.features)),
+        appTypes: byId(packAppBuilders.map(a => a.appTypes)),
+        hints: packAppBuilders.flatMap(a => a.hints),
+      };
+    };
+    // A mentioned part followed by なし/不要 (or "no X") is a negation,
+    // not a request.
+    const partMentioned = (triggers, spaced) => {
+      for (const t of triggers) {
+        const at = t.find(spaced);
+        if (at < 0) continue;
+        const after = spaced.slice(at, at + 40);
+        if (/なし|不要|いらない|付けない|つけない/.test(after.slice(0, 24)))
+          continue;
+        return true;
+      }
+      return false;
+    };
+    const partNegated = (triggers, spaced) => {
+      for (const t of triggers) {
+        const at = t.find(spaced);
+        if (at < 0) continue;
+        if (/なし|不要|いらない|付けない|つけない/
+            .test(spaced.slice(at, at + 24)))
+          return true;
+      }
+      return false;
+    };
+    function parseAppSpec(text, lang, trace) {
+      const ab = mergedAppBuilder();
+      if (!ab.appTypes.length && !ab.fields.length) return null;
+      const spaced = normSpaced(text);
+      // 1) known app type, best trigger score wins
+      let type = null, typeScore = -Infinity;
+      for (const t of ab.appTypes) {
+        let score = 0, hits = 0;
+        for (const trig of t.triggers) {
+          if (trig.find(spaced) >= 0) {
+            hits++;
+            score += Math.min(trig.specificity || 4, 26) + (trig.strong ? 5 : 0);
+          }
+        }
+        if (hits && score > typeScore) { typeScore = score; type = t; }
+      }
+      let title = null, storageKey = null;
+      let fieldRefs = [], featureIds = [];
+      if (type) {
+        title = type.title[lang] || type.title.ja || type.id;
+        storageKey = type.storageKey;
+        fieldRefs = type.fields.slice();
+        featureIds = type.features.slice();
+      } else {
+        // 2) unknown app name: ○○記録/管理/リスト/帳アプリ, or
+        // "build a ○○ tracker/manager/log". Fields come from hints
+        // matching the noun, else a generic CRUD model.
+        let noun = null, suffix = '';
+        const jaM = text.match(/([一-龥ァ-ヶーA-Za-z]{1,14}?)(記録|管理|リスト|帳|ログ|ノート|トラッカー)アプリ/) ||
+          text.match(/([一-龥ァ-ヶーA-Za-z]{1,14}?)を記録するアプリ/);
+        const enM = text.match(/\b(?:build|create|make)\s+(?:a|an|the)\s+([a-z][a-z ]{0,30}?)\s+(tracker|manager|log|list|notebook)\b/i);
+        if (jaM) { noun = jaM[1]; suffix = jaM[2] || '記録'; }
+        else if (enM) { noun = enM[1].trim(); suffix = enM[2]; }
+        if (!noun) return null;
+        noun = noun.replace(/^(検索付き|ダークモード付き|グラフ付き|タイマー付き|csv付き|保存できる|単一htmlで|htmlで)/i, '')
+          .replace(/の$/, '').trim();
+        if (!noun || /^(単一|サンプル|web|html)$/i.test(noun)) return null;
+        if (/将棋|クイズ|ゲーム|チャット|カウンタ|ドラム|ピアノ|時計/.test(noun))
+          return null;
+        const hint = ab.hints.find(h =>
+          h.match.some(m => noun.toLowerCase().includes(m.toLowerCase()) ||
+            text.toLowerCase().includes(m.toLowerCase())));
+        title = lang === 'en'
+          ? noun.replace(/\b\w/g, c => c.toUpperCase()) + ' ' +
+            suffix.replace(/\b\w/g, c => c.toUpperCase())
+          : noun + suffix + 'アプリ';
+        storageKey = 'assembled-' +
+          (noun.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase().replace(/^-|-$/g, '') ||
+            'custom');
+        fieldRefs = hint ? hint.fields.slice()
+          : [{ id: 'title' }, { id: 'category' }, { id: 'date' }, { id: 'memo' }];
+        featureIds = hint ? hint.features.slice()
+          : ['search', 'sort', 'categoryFilter'];
+        trace.steps.push(`未知のアプリ名「${noun}」から項目を推定して汎用CRUDとして組み立てる`);
+      }
+      const fieldById = new Map(ab.fields.map(f => [f.id, f]));
+      const featureById = new Map(ab.features.map(f => [f.id, f]));
+      const chosenFields = new Map();
+      const addField = (ref) => {
+        const def = fieldById.get(ref.id);
+        if (!def || chosenFields.has(ref.id)) return;
+        chosenFields.set(ref.id, Object.assign({}, def,
+          ref.label && (ref.label.ja || ref.label.en)
+            ? { label: { ja: ref.label.ja || def.label.ja,
+                en: ref.label.en || def.label.en } } : {}));
+      };
+      fieldRefs.forEach(addField);
+      const chosenFeatures = new Set(
+        ab.features.filter(f => f.base).map(f => f.id));
+      featureIds.forEach(id => chosenFeatures.add(id));
+      // 3) parts named in the request itself
+      for (const f of ab.fields)
+        if (partMentioned(f.triggers, spaced)) addField({ id: f.id });
+      for (const f of ab.features)
+        if (!f.base && partMentioned(f.triggers, spaced))
+          chosenFeatures.add(f.id);
+      // explicit negation removes even default parts (「検索なしで」);
+      // the bare label counts too, since 「検索なし」 matches no trigger
+      const negatedByLabel = (label) => {
+        const stem = String(label.ja || '').replace(/（.*$/, '');
+        return stem.length >= 2 &&
+          (text.includes(stem + 'なし') || text.includes(stem + '不要') ||
+           text.includes(stem + 'はいらない'));
+      };
+      for (const f of ab.features)
+        if (!f.base && (partNegated(f.triggers, spaced) ||
+            negatedByLabel(f.label)))
+          chosenFeatures.delete(f.id);
+      for (const f of ab.fields)
+        if (partNegated(f.triggers, spaced) || negatedByLabel(f.label))
+          chosenFields.delete(f.id);
+      // 4) implications between parts
+      const imply = (feature, fieldId) => {
+        if (chosenFeatures.has(feature) && fieldId) addField({ id: fieldId });
+      };
+      imply('searchHighlight', null);
+      if (chosenFeatures.has('searchHighlight')) chosenFeatures.add('search');
+      imply('chartMonthly', 'date');
+      imply('calendar', 'date');
+      imply('streak', 'date');
+      imply('reminder', 'dueDate');
+      imply('progressBar', 'done');
+      if (chosenFeatures.has('categoryFilter') &&
+          !chosenFields.has('category') && !chosenFields.has('tags'))
+        addField({ id: 'category' });
+      if (chosenFeatures.has('chartCategory') &&
+          !chosenFields.has('category') && !chosenFields.has('tags')) {
+        // a category chart with nothing to group by becomes monthly
+        if (chosenFields.has('date')) {
+          chosenFeatures.delete('chartCategory');
+          chosenFeatures.add('chartMonthly');
+        } else addField({ id: 'category' });
+      }
+      if ([...chosenFields.values()].some(f => f.type === 'image'))
+        chosenFeatures.add('storage');
+      // keep a stable, readable field order: title-ish first, then the
+      // order fields were declared in the pack
+      const order = new Map(ab.fields.map((f, i) => [f.id, i]));
+      const fields = [...chosenFields.values()]
+        .sort((a, b) => (order.get(a.id) || 0) - (order.get(b.id) || 0));
+      if (!fields.length) return null;
+      return { title, storageKey, lang, fields,
+        features: chosenFeatures,
+        featureLabels: [...chosenFeatures]
+          .map(id => featureById.get(id)).filter(Boolean)
+          .map(f => f.label[lang] || f.label.ja || f.id) };
+    }
+    function assembleAppHtml(spec) {
+      const L = APP_UI[spec.lang] || APP_UI.ja;
+      const F = spec.features;
+      const has = (id) => F.has(id);
+      const fields = spec.fields;
+      const numericFields = fields.filter(f => f.type === 'number');
+      const dateField = fields.find(f => f.id === 'dueDate') ||
+        fields.find(f => f.type === 'date');
+      const filterField = fields.find(f => f.id === 'category') ||
+        fields.find(f => f.id === 'tags');
+      const escHtml = (s) => String(s).replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const jsStr = (s) => JSON.stringify(String(s));
+      const fieldConfig = fields.map(f => ({
+        id: f.id, type: f.type, label: f.label[spec.lang] || f.label.ja,
+        unit: f.unit || '', options: f.options || [],
+        required: !!f.required }));
+      const css = [
+        '*{box-sizing:border-box}',
+        'body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c1e24}',
+        'main{max-width:820px;margin:0 auto;padding:24px 16px 48px}',
+        'h1{font-size:24px;margin:0 0 4px}',
+        '.card{background:#fff;border:1px solid #dde0e6;border-radius:12px;padding:16px;margin:12px 0}',
+        'input,select,textarea{background:#fff;color:#1c1e24;border:1px solid #c6cad2;border-radius:8px;padding:9px 11px;font:inherit;max-width:100%}',
+        'textarea{width:100%;min-height:90px}',
+        'button{background:#1e3a7a;color:#faf3e3;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}',
+        'button.ghost{background:#e6e8ee;color:#1c1e24}',
+        'button:disabled{opacity:.5;cursor:default}',
+        '.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+        '.muted{color:#6a707c;font-size:13px}',
+        '.field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}',
+        '.field label{font-size:13px;color:#6a707c}',
+        '.item-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+        '.item-title{font-weight:700;font-size:16px}',
+        '.chip{background:#e6e8ee;border-radius:999px;padding:2px 10px;font-size:12px}',
+        '.stars{color:#e8a13a;letter-spacing:2px}',
+        '.done-title{text-decoration:line-through;color:#6a707c}',
+        'mark{background:#ffe58a;padding:0 1px}',
+        '.item-img{max-width:220px;border-radius:8px;display:block;margin-top:8px}',
+        '.banner{background:#fff3d6;border:1px solid #e8c96a;border-radius:12px;padding:12px 16px;margin:12px 0}',
+        '@media (max-width:640px){main{padding:16px 10px 40px}h1{font-size:20px}.row>*{flex:1 1 auto}}',
+      ];
+      if (has('darkMode')) css.push(
+        'body.dark{background:#111318;color:#e8eaf0}',
+        'body.dark .card{background:#1b1e26;border-color:#2c303c}',
+        'body.dark input,body.dark select,body.dark textarea{background:#0d0f14;color:#e8eaf0;border-color:#3a3f4d}',
+        'body.dark button.ghost{background:#2c303c;color:#e8eaf0}',
+        'body.dark .chip{background:#2c303c}',
+        'body.dark .muted,body.dark .field label{color:#9aa1b1}',
+        'body.dark .banner{background:#3a3115;border-color:#8a7433}');
+      if (has('progressBar')) css.push(
+        '.bar-wrap{background:#e6e8ee;border-radius:999px;height:12px;overflow:hidden;margin-top:8px}',
+        '.bar-fill{background:#3f9e5f;height:100%;width:0%}',
+        'body.dark .bar-wrap{background:#2c303c}');
+      if (has('calendar')) css.push(
+        '.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}',
+        '.cal-cell{border:1px solid #dde0e6;border-radius:8px;min-height:44px;padding:4px;font-size:12px;cursor:pointer;background:transparent;color:inherit;text-align:left}',
+        '.cal-cell.today{border-color:#1e3a7a;font-weight:700}',
+        '.cal-dot{color:#e8a13a;font-size:14px;line-height:1}',
+        'body.dark .cal-cell{border-color:#2c303c}');
+      if (has('print')) css.push(
+        '@media print{button,.no-print{display:none!important}body{background:#fff}.card{border-color:#bbb;break-inside:avoid}}');
+      const body = [];
+      body.push('<main>');
+      body.push('<h1>' + escHtml(spec.title) + '</h1>');
+      body.push('<p class="muted"><span id="count"></span>' +
+        (has('keyboard') ? ' / ' + escHtml(L.shortcuts) : '') + '</p>');
+      if (has('reminder'))
+        body.push('<div id="reminder" class="banner" style="display:none"></div>');
+      // toolbar part
+      const tools = [];
+      if (has('search'))
+        tools.push('<input id="search" type="search" placeholder="' +
+          escHtml(L.search) + '" style="flex:1;min-width:160px">');
+      if (has('categoryFilter') && filterField)
+        tools.push('<select id="filter"><option value="">' +
+          escHtml(L.all) + '</option></select>');
+      if (has('sort'))
+        tools.push('<select id="sort">' +
+          '<option value="new">' + escHtml(L.sortNew) + '</option>' +
+          '<option value="old">' + escHtml(L.sortOld) + '</option>' +
+          '<option value="title">' + escHtml(L.sortTitle) + '</option>' +
+          (numericFields.length
+            ? '<option value="numDesc">' + escHtml(L.sortNumDesc) + '</option>' +
+              '<option value="numAsc">' + escHtml(L.sortNumAsc) + '</option>'
+            : '') + '</select>');
+      if (has('darkMode'))
+        tools.push('<button id="darkBtn" class="ghost">' + escHtml(L.dark) + '</button>');
+      if (has('undo'))
+        tools.push('<button id="undoBtn" class="ghost" disabled>' + escHtml(L.undo) + '</button>');
+      if (has('share'))
+        tools.push('<button id="shareBtn" class="ghost">' + escHtml(L.share) + '</button>');
+      if (has('print'))
+        tools.push('<button id="printBtn" class="ghost">' + escHtml(L.print) + '</button>');
+      if (has('csvExport'))
+        tools.push('<button id="csvBtn" class="ghost">' + escHtml(L.csvExport) + '</button>');
+      if (has('csvImport'))
+        tools.push('<label class="muted">' + escHtml(L.csvImport) +
+          ' <input id="csvFile" type="file" accept=".csv,text/csv"></label>');
+      if (has('jsonBackup')) {
+        tools.push('<button id="jsonBtn" class="ghost">' + escHtml(L.jsonBackup) + '</button>');
+        tools.push('<label class="muted">' + escHtml(L.jsonRestore) +
+          ' <input id="jsonFile" type="file" accept=".json,application/json"></label>');
+      }
+      if (has('reminder'))
+        tools.push('<button id="notifyBtn" class="ghost">' + escHtml(L.notify) + '</button>');
+      if (tools.length)
+        body.push('<div class="card no-print"><div class="row">' +
+          tools.join('\n') + '</div></div>');
+      if (has('stats') || has('streak') || has('progressBar'))
+        body.push('<div class="card"><div id="stats" class="row"></div>' +
+          (has('progressBar')
+            ? '<div class="bar-wrap"><div id="progressFill" class="bar-fill"></div></div>'
+            : '') + '</div>');
+      if (has('chartMonthly'))
+        body.push('<div class="card"><h3 style="margin-top:0">' +
+          escHtml(L.monthlyChart) + '</h3>' +
+          '<canvas id="monthlyChart" width="720" height="240" style="width:100%"></canvas></div>');
+      if (has('chartCategory'))
+        body.push('<div class="card"><h3 style="margin-top:0">' +
+          escHtml(L.categoryChart) + '</h3>' +
+          '<canvas id="categoryChart" width="720" height="240" style="width:100%"></canvas></div>');
+      if (has('calendar'))
+        body.push('<div class="card"><div class="row">' +
+          '<button id="calPrev" class="ghost">' + escHtml(L.prev) + '</button>' +
+          '<b id="calTitle">' + escHtml(L.calendar) + '</b>' +
+          '<button id="calNext" class="ghost">' + escHtml(L.next) + '</button></div>' +
+          '<div id="calendar" class="cal-grid"></div></div>');
+      if (has('timer'))
+        body.push('<div class="card no-print"><h3 style="margin-top:0">' +
+          escHtml(L.timer) + '</h3><div class="row">' +
+          '<input id="timerMin" type="number" value="25" min="1" style="width:90px">' +
+          '<span class="muted">' + escHtml(L.minutes) + '</span>' +
+          '<b id="timerText" style="font-size:22px">25:00</b>' +
+          '<button id="timerStart">' + escHtml(L.start) + '</button>' +
+          '<button id="timerPause" class="ghost">' + escHtml(L.pause) + '</button>' +
+          '<button id="timerReset" class="ghost">' + escHtml(L.reset) + '</button>' +
+          '</div></div>');
+      body.push('<div class="card no-print"><form id="itemForm"></form>' +
+        '<p id="formError" style="color:#c0392b"></p>' +
+        '<div class="row"><button id="submitBtn" type="button">' +
+        escHtml(L.add) + '</button>' +
+        '<button id="cancelEditBtn" type="button" class="ghost" style="display:none">' +
+        escHtml(L.cancelEdit) + '</button></div></div>');
+      body.push('<div id="list"></div>');
+      if (has('pagination'))
+        body.push('<div class="row no-print" style="margin-top:12px">' +
+          '<button id="pagePrev" class="ghost">' + escHtml(L.prev) + '</button>' +
+          '<span id="pageInfo" class="muted"></span>' +
+          '<button id="pageNext" class="ghost">' + escHtml(L.next) + '</button></div>');
+      body.push('</main>');
+      // ---- generated script: only the selected parts are emitted ----
+      const js = [];
+      js.push('// Assembled by ComfyPrism from declarative parts: ' +
+        [...F].join(', '));
+      js.push('const FIELDS = ' + JSON.stringify(fieldConfig) + ';');
+      js.push('const STORAGE_KEY = ' + jsStr(spec.storageKey) + ';');
+      js.push('const L = ' + JSON.stringify(L) + ';');
+      js.push("const $ = (id) => document.getElementById(id);");
+      js.push('let items = [];');
+      js.push('try { items = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (e) { items = []; }');
+      js.push('if (!Array.isArray(items)) items = [];');
+      js.push('let editingId = null;');
+      if (has('pagination')) js.push('let page = 1; const PAGE_SIZE = 10;');
+      if (has('calendar')) js.push('let calCursor = new Date(); calCursor.setDate(1); let calDay = "";');
+      js.push('function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) { /* quota: image parts can fill storage */ } }');
+      if (has('undo')) {
+        js.push('// part: undo');
+        js.push('const history = [];');
+        js.push('function pushHistory() { history.push(JSON.stringify(items)); if (history.length > 30) history.shift(); syncUndo(); }');
+        js.push('function syncUndo() { const b = $("undoBtn"); if (b) b.disabled = !history.length; }');
+        js.push('function undo() { if (!history.length) return; items = JSON.parse(history.pop()); editingId = null; save(); render(); syncUndo(); }');
+      }
+      js.push('function fieldOf(id) { return FIELDS.find((f) => f.id === id); }');
+      js.push('function titleField() { return FIELDS.find((f) => f.type === "text" || f.type === "url") || FIELDS[0]; }');
+      js.push('function fmtValue(f, v) {');
+      js.push('  if (v === undefined || v === null || v === "") return "";');
+      js.push('  if (f.type === "number") return Number(v).toLocaleString() + (f.unit || "");');
+      js.push('  if (f.type === "checkbox") return v ? "✓" : "";');
+      js.push('  return String(v);');
+      js.push('}');
+      js.push('function stars(n) { const r = Math.max(0, Math.min(5, Number(n) || 0)); return "★".repeat(r) + "☆".repeat(5 - r); }');
+      // visible items: search / filter / sort parts
+      js.push('function visibleItems() {');
+      js.push('  let list = items.slice();');
+      if (has('search')) {
+        js.push('  // part: search');
+        js.push('  const q = $("search").value.trim().toLowerCase();');
+        js.push('  if (q) list = list.filter((it) => FIELDS.some((f) => String(it[f.id] ?? "").toLowerCase().includes(q)));');
+      }
+      if (has('categoryFilter') && filterField) {
+        js.push('  // part: categoryFilter');
+        js.push('  const fv = $("filter").value;');
+        js.push('  if (fv) list = list.filter((it) => String(it[' + jsStr(filterField.id) +
+          '] ?? "").split(",").map((s) => s.trim()).includes(fv));');
+      }
+      if (has('calendar') && dateField) {
+        js.push('  if (calDay) list = list.filter((it) => it[' +
+          jsStr(dateField.id) + '] === calDay);');
+      }
+      if (has('sort')) {
+        js.push('  // part: sort');
+        js.push('  const mode = $("sort").value;');
+        js.push('  const tf = titleField();');
+        js.push('  const nf = FIELDS.find((f) => f.type === "number");');
+        js.push('  list.sort((a, b) => {');
+        js.push('    if (mode === "old") return a.createdAt - b.createdAt;');
+        js.push('    if (mode === "title") return String(a[tf.id] ?? "").localeCompare(String(b[tf.id] ?? ""));');
+        js.push('    if (mode === "numDesc" && nf) return (Number(b[nf.id]) || 0) - (Number(a[nf.id]) || 0);');
+        js.push('    if (mode === "numAsc" && nf) return (Number(a[nf.id]) || 0) - (Number(b[nf.id]) || 0);');
+        js.push('    return b.createdAt - a.createdAt;');
+        js.push('  });');
+      } else {
+        js.push('  list.sort((a, b) => b.createdAt - a.createdAt);');
+      }
+      js.push('  return list;');
+      js.push('}');
+      if (has('searchHighlight')) {
+        js.push('// part: searchHighlight');
+        js.push('function appendHighlighted(parent, text) {');
+        js.push('  const q = $("search") ? $("search").value.trim() : "";');
+        js.push('  if (!q) { parent.textContent = text; return; }');
+        js.push('  const lower = text.toLowerCase(); const needle = q.toLowerCase();');
+        js.push('  let at = 0;');
+        js.push('  for (;;) {');
+        js.push('    const hit = lower.indexOf(needle, at);');
+        js.push('    if (hit < 0) { parent.appendChild(document.createTextNode(text.slice(at))); break; }');
+        js.push('    if (hit > at) parent.appendChild(document.createTextNode(text.slice(at, hit)));');
+        js.push('    const mark = document.createElement("mark");');
+        js.push('    mark.textContent = text.slice(hit, hit + needle.length);');
+        js.push('    parent.appendChild(mark);');
+        js.push('    at = hit + needle.length;');
+        js.push('  }');
+        js.push('}');
+      }
+      // list rendering part
+      js.push('// part: list');
+      js.push('function renderList() {');
+      js.push('  const wrap = $("list");');
+      js.push('  wrap.innerHTML = "";');
+      js.push('  const all = visibleItems();');
+      js.push('  $("count").textContent = all.length + " " + L.count;');
+      if (has('pagination')) {
+        js.push('  const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));');
+        js.push('  if (page > pages) page = pages;');
+        js.push('  const list = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);');
+        js.push('  $("pageInfo").textContent = page + " / " + pages + " " + L.page;');
+        js.push('  $("pagePrev").disabled = page <= 1;');
+        js.push('  $("pageNext").disabled = page >= pages;');
+      } else {
+        js.push('  const list = all;');
+      }
+      js.push('  if (!list.length) {');
+      js.push('    const empty = document.createElement("div");');
+      js.push('    empty.className = "card muted";');
+      js.push('    empty.textContent = items.length ? L.noMatch : L.empty;');
+      js.push('    wrap.appendChild(empty);');
+      js.push('    return;');
+      js.push('  }');
+      js.push('  const tf = titleField();');
+      js.push('  for (const item of list) {');
+      js.push('    const card = document.createElement("div");');
+      js.push('    card.className = "card";');
+      js.push('    const head = document.createElement("div");');
+      js.push('    head.className = "item-head";');
+      if (fields.some(f => f.id === 'done')) {
+        js.push('    const check = document.createElement("input");');
+        js.push('    check.type = "checkbox";');
+        js.push('    check.checked = !!item.done;');
+        js.push('    check.addEventListener("change", () => {');
+        if (has('undo')) js.push('      pushHistory();');
+        js.push('      item.done = check.checked; save(); render();');
+        js.push('    });');
+        js.push('    head.appendChild(check);');
+      }
+      js.push('    const titleEl = document.createElement("span");');
+      js.push('    titleEl.className = "item-title" + (item.done ? " done-title" : "");');
+      if (has('searchHighlight'))
+        js.push('    appendHighlighted(titleEl, String(item[tf.id] ?? ""));');
+      else
+        js.push('    titleEl.textContent = String(item[tf.id] ?? "");');
+      js.push('    head.appendChild(titleEl);');
+      if (fields.some(f => f.id === 'rating')) {
+        js.push('    const starEl = document.createElement("span");');
+        js.push('    starEl.className = "stars";');
+        js.push('    starEl.textContent = stars(item.rating);');
+        js.push('    head.appendChild(starEl);');
+      }
+      if (filterField) {
+        js.push('    const chipText = String(item[' + jsStr(filterField.id) + '] ?? "");');
+        js.push('    if (chipText) { const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = chipText; head.appendChild(chip); }');
+      }
+      js.push('    card.appendChild(head);');
+      js.push('    for (const f of FIELDS) {');
+      js.push('      if (f.id === tf.id || f.type === "checkbox" || f.type === "rating" || f.type === "image") continue;');
+      js.push('      const v = fmtValue(f, item[f.id]);');
+      js.push('      if (!v) continue;');
+      js.push('      const row = document.createElement("div");');
+      js.push('      row.className = "muted";');
+      if (has('searchHighlight'))
+        js.push('      appendHighlighted(row, f.label + ": " + v);');
+      else
+        js.push('      row.textContent = f.label + ": " + v;');
+      js.push('      card.appendChild(row);');
+      js.push('    }');
+      if (fields.some(f => f.type === 'image')) {
+        js.push('    if (item.image) {');
+        js.push('      const img = document.createElement("img");');
+        js.push('      img.className = "item-img";');
+        js.push('      img.src = item.image;');
+        js.push('      img.alt = "";');
+        js.push('      card.appendChild(img);');
+        js.push('    }');
+      }
+      js.push('    const actions = document.createElement("div");');
+      js.push('    actions.className = "row";');
+      js.push('    actions.style.marginTop = "10px";');
+      js.push('    const editBtn = document.createElement("button");');
+      js.push('    editBtn.className = "ghost";');
+      js.push('    editBtn.textContent = L.edit;');
+      js.push('    editBtn.addEventListener("click", () => startEdit(item.id));');
+      js.push('    const delBtn = document.createElement("button");');
+      js.push('    delBtn.className = "ghost";');
+      js.push('    delBtn.textContent = L.del;');
+      js.push('    delBtn.addEventListener("click", () => {');
+      if (has('confirmDelete'))
+        js.push('      if (!confirm(L.confirmDelete)) return;');
+      if (has('undo')) js.push('      pushHistory();');
+      js.push('      items = items.filter((it) => it.id !== item.id);');
+      js.push('      save(); render();');
+      js.push('    });');
+      js.push('    actions.appendChild(editBtn);');
+      js.push('    actions.appendChild(delBtn);');
+      js.push('    card.appendChild(actions);');
+      js.push('    wrap.appendChild(card);');
+      js.push('  }');
+      js.push('}');
+      // stats / streak / progress parts
+      if (has('stats') || has('streak') || has('progressBar')) {
+        js.push('// part: stats');
+        js.push('function renderStats() {');
+        js.push('  const wrap = $("stats");');
+        js.push('  wrap.innerHTML = "";');
+        js.push('  const addStat = (text) => { const s = document.createElement("span"); s.textContent = text; wrap.appendChild(s); };');
+        js.push('  addStat(items.length + " " + L.count);');
+        for (const nf of numericFields) {
+          js.push('  { const vals = items.map((it) => Number(it[' + jsStr(nf.id) +
+            '])).filter((v) => Number.isFinite(v));');
+          js.push('    if (vals.length) { const sum = vals.reduce((a, b) => a + b, 0);');
+          js.push('      addStat(' + jsStr(nf.label[spec.lang] || nf.label.ja) +
+            ' + " " + L.total + " " + sum.toLocaleString() + ' + jsStr(nf.unit || '') +
+            ' + " / " + L.average + " " + (Math.round(sum / vals.length * 10) / 10).toLocaleString() + ' +
+            jsStr(nf.unit || '') + '); } }');
+        }
+        if (has('streak') && dateField) {
+          js.push('  // part: streak');
+          js.push('  { const days = new Set(items.map((it) => it[' +
+            jsStr(dateField.id) + ']).filter(Boolean));');
+          js.push('    const keyOf = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");');
+          js.push('    const cursor = new Date();');
+          js.push('    if (!days.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1);');
+          js.push('    let streak = 0;');
+          js.push('    while (days.has(keyOf(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }');
+          js.push('    addStat(L.streak + " " + streak + " " + L.days); }');
+        }
+        if (has('progressBar')) {
+          js.push('  // part: progressBar');
+          if (fields.some(f => f.id === 'done')) {
+            js.push('  const ratio = items.length ? items.filter((it) => it.done).length / items.length : 0;');
+          } else {
+            js.push('  const ratio = 0;');
+          }
+          js.push('  $("progressFill").style.width = Math.round(ratio * 100) + "%";');
+          js.push('  addStat(L.doneRatio + " " + Math.round(ratio * 100) + "%");');
+        }
+        js.push('}');
+      }
+      // chart parts (canvas bar charts, drawn by hand)
+      const chartFn = (canvasId, heading) => {
+        js.push('function drawBars(canvasId, labels, values) {');
+        js.push('  const canvas = $(canvasId);');
+        js.push('  if (!canvas || !canvas.getContext) return;');
+        js.push('  const ctx = canvas.getContext("2d");');
+        js.push('  const W = canvas.width, H = canvas.height;');
+        js.push('  ctx.clearRect(0, 0, W, H);');
+        js.push('  const max = Math.max(1, ...values);');
+        js.push('  const slot = W / Math.max(1, labels.length);');
+        js.push('  const barW = Math.min(48, slot * 0.55);');
+        js.push('  ctx.font = "13px system-ui, sans-serif";');
+        js.push('  labels.forEach((label, i) => {');
+        js.push('    const h = (values[i] / max) * (H - 64);');
+        js.push('    const x = i * slot + slot / 2;');
+        js.push('    ctx.fillStyle = "#1e3a7a";');
+        js.push('    ctx.fillRect(x - barW / 2, H - 34 - h, barW, h);');
+        js.push('    ctx.fillStyle = "#6a707c";');
+        js.push('    ctx.textAlign = "center";');
+        js.push('    ctx.fillText(label, x, H - 14);');
+        js.push('    if (values[i]) ctx.fillText(String(Math.round(values[i] * 10) / 10), x, H - 40 - h);');
+        js.push('  });');
+        js.push('  ctx.strokeStyle = "#c6cad2";');
+        js.push('  ctx.beginPath(); ctx.moveTo(0, H - 34); ctx.lineTo(W, H - 34); ctx.stroke();');
+        js.push('}');
+      };
+      if (has('chartMonthly') || has('chartCategory')) chartFn();
+      if (has('chartMonthly')) {
+        const nf = numericFields[0];
+        js.push('// part: chartMonthly');
+        js.push('function renderMonthlyChart() {');
+        js.push('  const labels = []; const values = [];');
+        js.push('  const now = new Date();');
+        js.push('  for (let i = 5; i >= 0; i--) {');
+        js.push('    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);');
+        js.push('    const key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");');
+        js.push('    labels.push((d.getMonth() + 1) + ' +
+          jsStr(spec.lang === 'en' ? '' : '月') + ');');
+        if (dateField && nf) {
+          js.push('    values.push(items.filter((it) => String(it[' +
+            jsStr(dateField.id) + '] ?? "").startsWith(key))' +
+            '.reduce((s, it) => s + (Number(it[' + jsStr(nf.id) + ']) || 0), 0));');
+        } else if (dateField) {
+          js.push('    values.push(items.filter((it) => String(it[' +
+            jsStr(dateField.id) + '] ?? "").startsWith(key)).length);');
+        } else {
+          js.push('    values.push(0);');
+        }
+        js.push('  }');
+        js.push('  drawBars("monthlyChart", labels, values);');
+        js.push('}');
+      }
+      if (has('chartCategory') && filterField) {
+        const nf = numericFields[0];
+        js.push('// part: chartCategory');
+        js.push('function renderCategoryChart() {');
+        js.push('  const groups = {};');
+        js.push('  for (const it of items) {');
+        js.push('    const key = String(it[' + jsStr(filterField.id) + '] ?? "").trim() || "-";');
+        js.push('    groups[key] = (groups[key] || 0) + ' +
+          (nf ? '(Number(it[' + jsStr(nf.id) + ']) || 0)' : '1') + ';');
+        js.push('  }');
+        js.push('  const entries = Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 8);');
+        js.push('  drawBars("categoryChart", entries.map((e) => e[0]), entries.map((e) => e[1]));');
+        js.push('}');
+      }
+      if (has('calendar') && dateField) {
+        js.push('// part: calendar');
+        js.push('function renderCalendar() {');
+        js.push('  const wrap = $("calendar");');
+        js.push('  wrap.innerHTML = "";');
+        js.push('  const year = calCursor.getFullYear();');
+        js.push('  const month = calCursor.getMonth();');
+        js.push('  $("calTitle").textContent = year + "-" + String(month + 1).padStart(2, "0");');
+        js.push('  const counts = {};');
+        js.push('  for (const it of items) { const d = it[' + jsStr(dateField.id) +
+          ']; if (d) counts[d] = (counts[d] || 0) + 1; }');
+        js.push('  const first = new Date(year, month, 1).getDay();');
+        js.push('  const lastDate = new Date(year, month + 1, 0).getDate();');
+        js.push('  const todayKey = new Date().toISOString().slice(0, 10);');
+        js.push('  for (let i = 0; i < first; i++) wrap.appendChild(document.createElement("span"));');
+        js.push('  for (let day = 1; day <= lastDate; day++) {');
+        js.push('    const key = year + "-" + String(month + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");');
+        js.push('    const cell = document.createElement("button");');
+        js.push('    cell.type = "button";');
+        js.push('    cell.className = "cal-cell" + (key === todayKey ? " today" : "");');
+        js.push('    cell.textContent = String(day);');
+        js.push('    if (counts[key]) { const dot = document.createElement("div"); dot.className = "cal-dot"; dot.textContent = "●".repeat(Math.min(3, counts[key])); cell.appendChild(dot); }');
+        js.push('    cell.addEventListener("click", () => { calDay = calDay === key ? "" : key; render(); });');
+        js.push('    wrap.appendChild(cell);');
+        js.push('  }');
+        js.push('}');
+      }
+      if (has('reminder')) {
+        js.push('// part: reminder (Notification needs the user to grant permission)');
+        js.push('function renderReminder() {');
+        js.push('  const banner = $("reminder");');
+        js.push('  const today = new Date().toISOString().slice(0, 10);');
+        const dueId = fields.some(f => f.id === 'dueDate') ? 'dueDate'
+          : (dateField ? dateField.id : null);
+        if (dueId) {
+          js.push('  const due = items.filter((it) => it[' + jsStr(dueId) +
+            '] && it[' + jsStr(dueId) + '] <= today && !it.done);');
+          js.push('  if (!due.length) { banner.style.display = "none"; return; }');
+          js.push('  banner.style.display = "block";');
+          js.push('  banner.textContent = L.reminderDue + ": " + due.length + " " + L.count;');
+        } else {
+          js.push('  banner.style.display = "none";');
+        }
+        js.push('}');
+      }
+      // form part: inputs are built from the field parts
+      js.push('// part: form');
+      js.push('const inputs = {};');
+      js.push('function buildForm() {');
+      js.push('  const form = $("itemForm");');
+      js.push('  form.innerHTML = "";');
+      js.push('  for (const f of FIELDS) {');
+      js.push('    const wrap = document.createElement("div");');
+      js.push('    wrap.className = "field";');
+      js.push('    const label = document.createElement("label");');
+      js.push('    label.textContent = f.label + (f.unit ? " (" + f.unit + ")" : "");');
+      js.push('    wrap.appendChild(label);');
+      js.push('    let input;');
+      js.push('    if (f.type === "textarea") { input = document.createElement("textarea"); }');
+      js.push('    else if (f.type === "select" || f.type === "rating") {');
+      js.push('      input = document.createElement("select");');
+      js.push('      const opts = f.type === "rating" ? ["0", "1", "2", "3", "4", "5"] : f.options;');
+      js.push('      for (const opt of opts) { const o = document.createElement("option"); o.value = opt; o.textContent = f.type === "rating" ? stars(Number(opt)) : opt; input.appendChild(o); }');
+      js.push('    } else {');
+      js.push('      input = document.createElement("input");');
+      js.push('      input.type = f.type === "image" ? "file" : f.type;');
+      js.push('      if (f.type === "image") input.accept = "image/*";');
+      js.push('      if (f.type === "number") input.step = "any";');
+      js.push('    }');
+      js.push('    input.id = "field-" + f.id;');
+      js.push('    inputs[f.id] = input;');
+      js.push('    wrap.appendChild(input);');
+      js.push('    if (f.type === "image") { const note = document.createElement("span"); note.className = "muted"; note.textContent = L.imageNote; wrap.appendChild(note); }');
+      js.push('    form.appendChild(wrap);');
+      js.push('  }');
+      js.push('}');
+      js.push('function readForm(existing) {');
+      js.push('  const item = existing ? Object.assign({}, existing) : { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };');
+      js.push('  for (const f of FIELDS) {');
+      js.push('    const input = inputs[f.id];');
+      js.push('    if (f.type === "checkbox") item[f.id] = !!input.checked;');
+      js.push('    else if (f.type === "number" || f.type === "rating") item[f.id] = input.value === "" ? "" : Number(input.value);');
+      js.push('    else if (f.type === "image") { if (input.dataset && input.dataset.dataUrl) item[f.id] = input.dataset.dataUrl; }');
+      js.push('    else item[f.id] = input.value.trim();');
+      js.push('  }');
+      js.push('  return item;');
+      js.push('}');
+      js.push('function clearForm() {');
+      js.push('  for (const f of FIELDS) {');
+      js.push('    const input = inputs[f.id];');
+      js.push('    if (f.type === "checkbox") input.checked = false;');
+      js.push('    else if (f.type === "date") input.value = new Date().toISOString().slice(0, 10);');
+      js.push('    else if (f.type === "rating") input.value = "0";');
+      js.push('    else if (f.type === "select") input.value = f.options[0] || "";');
+      js.push('    else { input.value = ""; if (input.dataset) delete input.dataset.dataUrl; }');
+      js.push('  }');
+      js.push('  editingId = null;');
+      js.push('  $("submitBtn").textContent = L.add;');
+      js.push('  $("cancelEditBtn").style.display = "none";');
+      js.push('  $("formError").textContent = "";');
+      js.push('}');
+      js.push('function startEdit(id) {');
+      js.push('  const item = items.find((it) => it.id === id);');
+      js.push('  if (!item) return;');
+      js.push('  editingId = id;');
+      js.push('  for (const f of FIELDS) {');
+      js.push('    const input = inputs[f.id];');
+      js.push('    if (f.type === "checkbox") input.checked = !!item[f.id];');
+      js.push('    else if (f.type !== "image") input.value = item[f.id] ?? "";');
+      js.push('  }');
+      js.push('  $("submitBtn").textContent = L.update;');
+      js.push('  $("cancelEditBtn").style.display = "";');
+      js.push('}');
+      js.push('function submitForm() {');
+      js.push('  const existing = editingId ? items.find((it) => it.id === editingId) : null;');
+      js.push('  const item = readForm(existing);');
+      js.push('  for (const f of FIELDS) {');
+      js.push('    if (f.required && (item[f.id] === "" || item[f.id] === undefined)) {');
+      js.push('      $("formError").textContent = f.label + " " + L.required;');
+      js.push('      return;');
+      js.push('    }');
+      js.push('  }');
+      if (has('undo')) js.push('  pushHistory();');
+      js.push('  if (existing) items = items.map((it) => it.id === item.id ? item : it);');
+      js.push('  else items.push(item);');
+      js.push('  save(); clearForm(); render();');
+      js.push('}');
+      if (fields.some(f => f.type === 'image')) {
+        js.push('// part: imageAttach (FileReader -> data URL; large images can exceed the localStorage quota)');
+        js.push('function wireImageInputs() {');
+        js.push('  for (const f of FIELDS) {');
+        js.push('    if (f.type !== "image") continue;');
+        js.push('    const input = inputs[f.id];');
+        js.push('    input.addEventListener("change", () => {');
+        js.push('      const file = input.files && input.files[0];');
+        js.push('      if (!file) return;');
+        js.push('      const reader = new FileReader();');
+        js.push('      reader.onload = () => { input.dataset.dataUrl = String(reader.result); };');
+        js.push('      reader.readAsDataURL(file);');
+        js.push('    });');
+        js.push('  }');
+        js.push('}');
+      }
+      if (has('categoryFilter') && filterField) {
+        js.push('function syncFilterOptions() {');
+        js.push('  const select = $("filter");');
+        js.push('  const current = select.value;');
+        js.push('  const values = [...new Set(items.flatMap((it) => String(it[' +
+          jsStr(filterField.id) + '] ?? "").split(",").map((s) => s.trim()).filter(Boolean)))].sort();');
+        js.push('  select.innerHTML = "";');
+        js.push('  const all = document.createElement("option");');
+        js.push('  all.value = ""; all.textContent = L.all;');
+        js.push('  select.appendChild(all);');
+        js.push('  for (const v of values) { const o = document.createElement("option"); o.value = v; o.textContent = v; select.appendChild(o); }');
+        js.push('  select.value = values.includes(current) ? current : "";');
+        js.push('}');
+      }
+      // csv / json / share parts
+      if (has('csvExport') || has('csvImport')) {
+        js.push('function csvCell(v) { return "\\"" + String(v ?? "").replace(/"/g, "\\"\\"") + "\\""; }');
+      }
+      if (has('csvExport')) {
+        js.push('// part: csvExport');
+        js.push('function exportCsv() {');
+        js.push('  const head = FIELDS.map((f) => f.label).join(",");');
+        js.push('  const rows = items.map((it) => FIELDS.map((f) => csvCell(it[f.id])).join(","));');
+        js.push('  download(new Blob(["\\ufeff" + head + "\\n" + rows.join("\\n")], { type: "text/csv" }), STORAGE_KEY + ".csv");');
+        js.push('}');
+      }
+      if (has('csvImport')) {
+        js.push('// part: csvImport');
+        js.push('function parseCsv(text) {');
+        js.push('  const rows = []; let row = []; let cell = ""; let quoted = false;');
+        js.push('  for (let i = 0; i < text.length; i++) {');
+        js.push('    const c = text[i];');
+        js.push('    if (quoted) {');
+        js.push('      if (c === "\\"" && text[i + 1] === "\\"") { cell += "\\""; i++; }');
+        js.push('      else if (c === "\\"") quoted = false;');
+        js.push('      else cell += c;');
+        js.push('    } else if (c === "\\"") quoted = true;');
+        js.push('    else if (c === ",") { row.push(cell); cell = ""; }');
+        js.push('    else if (c === "\\n") { row.push(cell); rows.push(row); row = []; cell = ""; }');
+        js.push('    else if (c !== "\\r") cell += c;');
+        js.push('  }');
+        js.push('  if (cell || row.length) { row.push(cell); rows.push(row); }');
+        js.push('  return rows.filter((r) => r.some((c) => c !== ""));');
+        js.push('}');
+        js.push('function importCsv(text) {');
+        js.push('  const rows = parseCsv(text.replace(/^\\ufeff/, ""));');
+        js.push('  if (rows.length < 2) return;');
+        js.push('  const head = rows[0].map((h) => h.trim());');
+        js.push('  const colField = head.map((h) => FIELDS.find((f) => f.label === h || f.id === h));');
+        if (has('undo')) js.push('  pushHistory();');
+        js.push('  for (const row of rows.slice(1)) {');
+        js.push('    const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: Date.now() };');
+        js.push('    colField.forEach((f, i) => {');
+        js.push('      if (!f) return;');
+        js.push('      item[f.id] = (f.type === "number" || f.type === "rating") ? Number(row[i]) || "" : (row[i] ?? "");');
+        js.push('    });');
+        js.push('    items.push(item);');
+        js.push('  }');
+        js.push('  save(); render();');
+        js.push('}');
+      }
+      if (has('csvExport') || has('jsonBackup')) {
+        js.push('function download(blob, name) {');
+        js.push('  const a = document.createElement("a");');
+        js.push('  a.href = URL.createObjectURL(blob);');
+        js.push('  a.download = name;');
+        js.push('  a.click();');
+        js.push('  URL.revokeObjectURL(a.href);');
+        js.push('}');
+      }
+      if (has('timer')) {
+        js.push('// part: timer');
+        js.push('let timerLeft = 25 * 60; let timerId = null;');
+        js.push('function drawTimer() {');
+        js.push('  const m = Math.floor(timerLeft / 60); const s = timerLeft % 60;');
+        js.push('  $("timerText").textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");');
+        js.push('}');
+        js.push('function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }');
+      }
+      // render + wiring
+      js.push('function render() {');
+      if (has('categoryFilter') && filterField) js.push('  syncFilterOptions();');
+      js.push('  renderList();');
+      if (has('stats') || has('streak') || has('progressBar')) js.push('  renderStats();');
+      if (has('chartMonthly')) js.push('  renderMonthlyChart();');
+      if (has('chartCategory') && filterField) js.push('  renderCategoryChart();');
+      if (has('calendar') && dateField) js.push('  renderCalendar();');
+      if (has('reminder')) js.push('  renderReminder();');
+      js.push('}');
+      js.push('buildForm();');
+      if (fields.some(f => f.type === 'image')) js.push('wireImageInputs();');
+      js.push('clearForm();');
+      js.push('$("submitBtn").addEventListener("click", submitForm);');
+      js.push('$("cancelEditBtn").addEventListener("click", clearForm);');
+      if (has('search'))
+        js.push('$("search").addEventListener("input", () => { ' +
+          (has('pagination') ? 'page = 1; ' : '') + 'renderList(); });');
+      if (has('categoryFilter') && filterField)
+        js.push('$("filter").addEventListener("change", () => { ' +
+          (has('pagination') ? 'page = 1; ' : '') + 'renderList(); });');
+      if (has('sort'))
+        js.push('$("sort").addEventListener("change", renderList);');
+      if (has('darkMode')) {
+        js.push('// part: darkMode');
+        js.push('if (localStorage.getItem(STORAGE_KEY + "-theme") === "dark") document.body.classList.add("dark");');
+        js.push('$("darkBtn").addEventListener("click", () => {');
+        js.push('  const dark = document.body.classList.toggle("dark");');
+        js.push('  localStorage.setItem(STORAGE_KEY + "-theme", dark ? "dark" : "light");');
+        js.push('  $("darkBtn").textContent = dark ? L.light : L.dark;');
+        js.push('});');
+      }
+      if (has('undo')) {
+        js.push('$("undoBtn").addEventListener("click", undo);');
+        js.push('syncUndo();');
+      }
+      if (has('share')) {
+        js.push('// part: share (Web Share API, clipboard fallback)');
+        js.push('$("shareBtn").addEventListener("click", async () => {');
+        js.push('  const tf = titleField();');
+        js.push('  const text = items.map((it) => String(it[tf.id] ?? "")).join("\\n");');
+        js.push('  if (navigator.share) { try { await navigator.share({ title: document.title, text }); } catch (e) { /* user cancelled */ } }');
+        js.push('  else if (navigator.clipboard) { await navigator.clipboard.writeText(text); $("shareBtn").textContent = L.copied; }');
+        js.push('});');
+      }
+      if (has('print'))
+        js.push('$("printBtn").addEventListener("click", () => window.print());');
+      if (has('csvExport'))
+        js.push('$("csvBtn").addEventListener("click", exportCsv);');
+      if (has('csvImport')) {
+        js.push('$("csvFile").addEventListener("change", async () => {');
+        js.push('  const file = $("csvFile").files && $("csvFile").files[0];');
+        js.push('  if (file) importCsv(await file.text());');
+        js.push('});');
+      }
+      if (has('jsonBackup')) {
+        js.push('// part: jsonBackup');
+        js.push('$("jsonBtn").addEventListener("click", () => {');
+        js.push('  download(new Blob([JSON.stringify(items, null, 2)], { type: "application/json" }), STORAGE_KEY + ".json");');
+        js.push('});');
+        js.push('$("jsonFile").addEventListener("change", async () => {');
+        js.push('  const file = $("jsonFile").files && $("jsonFile").files[0];');
+        js.push('  if (!file) return;');
+        js.push('  try {');
+        js.push('    const data = JSON.parse(await file.text());');
+        js.push('    if (Array.isArray(data)) {');
+        if (has('undo')) js.push('      pushHistory();');
+        js.push('      items = data; save(); render();');
+        js.push('    }');
+        js.push('  } catch (e) { /* invalid backup file */ }');
+        js.push('});');
+      }
+      if (has('pagination')) {
+        js.push('// part: pagination');
+        js.push('$("pagePrev").addEventListener("click", () => { if (page > 1) { page--; renderList(); } });');
+        js.push('$("pageNext").addEventListener("click", () => { page++; renderList(); });');
+      }
+      if (has('calendar') && dateField) {
+        js.push('$("calPrev").addEventListener("click", () => { calCursor.setMonth(calCursor.getMonth() - 1); renderCalendar(); });');
+        js.push('$("calNext").addEventListener("click", () => { calCursor.setMonth(calCursor.getMonth() + 1); renderCalendar(); });');
+      }
+      if (has('timer')) {
+        js.push('$("timerStart").addEventListener("click", () => {');
+        js.push('  stopTimer();');
+        js.push('  if (timerLeft <= 0) timerLeft = Math.max(1, Number($("timerMin").value) || 25) * 60;');
+        js.push('  timerId = setInterval(() => {');
+        js.push('    timerLeft--; drawTimer();');
+        js.push('    if (timerLeft <= 0) {');
+        js.push('      stopTimer();');
+        js.push('      document.title = L.timerDone;');
+        if (has('reminder'))
+          js.push('      if (window.Notification && Notification.permission === "granted") new Notification(L.timerDone);');
+        js.push('    }');
+        js.push('  }, 1000);');
+        js.push('});');
+        js.push('$("timerPause").addEventListener("click", stopTimer);');
+        js.push('$("timerReset").addEventListener("click", () => { stopTimer(); timerLeft = Math.max(1, Number($("timerMin").value) || 25) * 60; drawTimer(); });');
+        js.push('drawTimer();');
+      }
+      if (has('reminder')) {
+        js.push('$("notifyBtn").addEventListener("click", async () => {');
+        js.push('  // Notification requires explicit user permission');
+        js.push('  if (window.Notification) await Notification.requestPermission();');
+        js.push('});');
+      }
+      if (has('keyboard')) {
+        js.push('// part: keyboard');
+        js.push('document.addEventListener("keydown", (e) => {');
+        js.push('  const tag = (e.target && e.target.tagName) || "";');
+        js.push('  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";');
+        if (has('search'))
+          js.push('  if (e.key === "/" && !typing) { e.preventDefault(); $("search").focus(); }');
+        js.push('  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitForm(); }');
+        js.push('  if (e.key === "Escape") clearForm();');
+        if (has('undo'))
+          js.push('  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); undo(); }');
+        js.push('});');
+      }
+      js.push('render();');
+      const html = [
+        '<!DOCTYPE html>',
+        '<html lang="' + (spec.lang === 'en' ? 'en' : 'ja') + '">',
+        '<head>',
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>' + escHtml(spec.title) + '</title>',
+        '<style>',
+        css.join('\n'),
+        '</style>',
+        '</head>',
+        '<body>',
+        body.join('\n'),
+        '<script>',
+        js.join('\n'),
+        '<\/script>',
+        '</body>',
+        '</html>',
+      ].join('\n');
+      return html;
+    }
+    function tryAppAssembly(text, lang, trace, params, best) {
+      if (!packAppBuilders.length) return null;
+      if (params.lang && params.lang !== 'html' && params.lang !== 'javascript')
+        return null;
+      if (/react|vue|svelte|next\.?js|peerjs|webrtc|\bp2p\b/i.test(text))
+        return null;
+      if (best && APP_SPECIAL_PATTERNS.has(best.pat.id) &&
+          (best.pat.priority || 0) >= 15)
+        return null;
+      const spec = parseAppSpec(text, lang, trace);
+      if (!spec) return null;
+      const html = assembleAppHtml(spec);
+      const fieldNames = spec.fields
+        .map(f => f.label[lang] || f.label.ja || f.id);
+      trace.steps.push('アプリを部品から組み立てた：項目[' +
+        spec.fields.map(f => f.id).join(', ') + '] 機能[' +
+        [...spec.features].join(', ') + ']');
+      const intro = lang === 'en'
+        ? pick(['Here you go.', 'Sure — assembled from parts.'], text + 'appintro')
+        : pick(['書いたよ。', 'はい、部品を組み立てた。'], text + 'appintro');
+      const explain = lang === 'en'
+        ? 'Assembled from parts, not a fixed template. Fields: ' +
+          fieldNames.join(', ') + '. Parts: ' +
+          spec.featureLabels.join(', ') +
+          '. Data is saved in localStorage; ask for more parts (search, chart, dark mode, CSV...) and they get assembled in.'
+        : '完成形テンプレじゃなく、部品を組み立てて作ったよ。項目は' +
+          fieldNames.join('、') + '。入れた部品は' +
+          spec.featureLabels.join('、') +
+          '。データはlocalStorageに保存される。検索やグラフやダークモードみたいな部品を足して頼めば、その分も組み込まれる。';
+      const declared = new Set([...spec.features].flatMap(id =>
+        id === 'chartMonthly' ? ['chart', 'monthly-chart']
+        : id === 'chartCategory' ? ['chart']
+        : id === 'storage' ? ['localstorage']
+        : id === 'progressBar' ? ['progress']
+        : id === 'csvExport' ? ['csv-export']
+        : id === 'darkMode' ? ['dark-mode']
+        : [id]));
+      const unmet = unmetFeatures(text, { features: [...declared],
+        template: html, files: [], explain: { ja: '', en: '' } });
+      let note = '';
+      if (unmet.length) {
+        trace.steps.push('組み立て部品に無い機能を明示した：' +
+          unmet.map(u => u.id).join(', '));
+        note = lang === 'en'
+          ? '\n\nHonest note: I do not have a part for ' +
+            unmet.map(u => u.enLabel).join(', ') +
+            ' yet, so that part is not included.'
+          : '\n\n正直に言うと、頼まれた' +
+            unmet.map(u => u.jaLabel).join('、') +
+            'の部品はまだ持っていないので、そこは入っていない。';
+      }
+      return { intent: 'code', confidence: unmet.length ? 0.8 : 0.92,
+        verify: null,
+        text: intro + '\n\n```html\n' + html + '\n```\n\n' + explain + note };
     }
     function tryCodeGen(text, lang, trace) {
       if (!isCodeRequest(text, lang)) return null;
       const params = codeParams(text);
+      let best = bestPackPattern(text, params);
+      // A generic skeleton must not pose as a specific app: when the
+      // request names an app or a feature the skeleton does not have,
+      // drop it and let the honest no-pattern path answer instead.
+      // A named app (将棋アプリ, メモアプリ...) that the skeleton does
+      // not contain is a specific request, not a skeleton request.
+      const appNoun = text.match(/([一-龥ァ-ヶー]{2,12}|[A-Za-z]{3,})アプリ/);
+      const specificApp = appNoun &&
+        !/単一|サンプル|雛形|web|html/i.test(appNoun[1]) &&
+        !(best && (best.pat.template || '').includes(appNoun[1]));
+      if (best && (best.pat.tags || []).includes('generic-scaffold') &&
+          (unmetFeatures(text, best.pat).length || specificApp ||
+           /メモ|クイズ|家計簿|カウンタ|チャット|ゲーム|タイマー|カレンダー|todo|ダッシュボード|エディタ/i.test(text))) {
+        trace.steps.push('汎用雛形が依頼の仕様を満たさないため、充足したふりをせず外した');
+        best = null;
+      }
+      const intro = lang === 'en'
+        ? pick(['Here you go.', 'Sure — here is a clean version.', 'This should do it.', 'Got it, try this.'], text + 'codeintro')
+        : pick(['書いたよ。', 'はい、こんな感じ。', 'これでどうかな。', 'うん、書けた。'], text + 'codeintro');
+      const emitPattern = (pat) => {
+        const out = renderPackPattern(pat, params, lang);
+        trace.steps.push(`パックのパターン「${pat.id}」（${pat.lang}）にパラメータを埋め込んで生成した`);
+        if (out.verify)
+          trace.steps.push(`実行検証可能：${out.verify.call} が ${JSON.stringify(out.verify.expect)} になるはず。UI側Workerで実際に実行して結果を表示する`);
+        const body = out.files && out.files.length
+          ? out.files.map(f =>
+              `**${f.path}**\n\`\`\`${f.lang}\n${f.code}\n\`\`\``).join('\n\n')
+          : `\`\`\`${pat.lang}\n${out.code}\n\`\`\``;
+        const unmet = unmetFeatures(text, pat);
+        let note = '';
+        if (unmet.length) {
+          trace.steps.push('依頼されたが雛形に無い機能を明示した：' +
+            unmet.map(u => u.id).join(', '));
+          note = lang === 'en'
+            ? `\n\nHonest note: this scaffold does not include ${unmet.map(u => u.enLabel).join(', ')} yet, even though you asked for it. The rest is as requested; that part still needs adding.`
+            : `\n\n正直に言うと、頼まれた${unmet.map(u => u.jaLabel).join('、')}はこの雛形にはまだ入っていない。他の部分は依頼通りだけど、そこは追加が要る。`;
+        }
+        return { intent: 'code', confidence: unmet.length ? 0.75 : 0.9,
+          verify: out.verify,
+          text: `${intro}\n\n${body}\n\n${out.explain}${note}` };
+      };
+      // 0a) app assembly from declarative parts beats finished CRUD
+      // templates; special scaffolds (PeerJS, quiz, games...) keep theirs
+      const assembled = tryAppAssembly(text, lang, trace, params, best);
+      if (assembled) return assembled;
+      // 0) high-priority scaffolds (apps, components) beat composition
+      if (best && (best.pat.priority || 0) >= 15) return emitPattern(best.pat);
+      // 1) composition from pack operations (disabled in Core-only mode)
+      const composed = composePipeline(text, lang, params, trace);
+      if (composed) return composed;
+      // 2) declarative pack patterns, best score wins
+      if (best) return emitPattern(best.pat);
+      // 3) built-in pattern library (fallback; slated to move into packs)
       const candidates = CODE_PATTERNS.filter(pat =>
         pat.keys.some(re => re.test(text)));
       let pat = null;
       if (params.lang) pat = candidates.find(c => c.lang === params.lang) || null;
       if (!pat) pat = candidates[0] || null;
+      if (pat && pat.id === 'html-template' &&
+          (specificApp ||
+           /メモ|クイズ|家計簿|カウンタ|チャット|ゲーム|タイマー|カレンダー|todo|ダッシュボード|エディタ/i.test(text)))
+        pat = null;
       trace.steps.push(`コード生成意図を検出。パターン候補${candidates.length}件` +
         (params.lang ? `、言語指定=${params.lang}` : '') +
         (params.name ? `、関数名=${params.name}` : '') +
         (params.n != null ? `、数値=${params.n}` : ''));
       if (!pat) {
         trace.steps.push('対応パターンが見つからなかったため、正直に範囲を伝えた');
+        const packHint = packPatterns.length
+          ? (lang === 'en'
+            ? ` The inserted pack has ${packPatterns.length} patterns and ${packOps.length} composable operations; try naming the language and the job, like "write a TypeScript function that..." or "React todo app".`
+            : `差し込まれているパックにはパターン${packPatterns.length}件と合成操作${packOps.length}件があるよ。「TypeScriptで〜する関数を書いて」「ReactでTodoアプリ作って」みたいに言語と仕事を指定してみて。`)
+          : (lang === 'en'
+            ? ' Insert the Coding pack and I can do much more.'
+            : 'コーディングパックを差し込むと、できることがかなり増えるよ。');
         return { intent: 'code', confidence: 0.4, verify: null,
-          text: lang === 'en'
-            ? 'I can write code from a pattern library, but I do not have a pattern for that yet. I can do things like sorting, fizzbuzz, debounce, fetch, centering a div, or a single-file HTML skeleton. Try "write code to sort an array" or "write a debounce function".'
-            : 'コード生成はパターンライブラリ方式で、その依頼に対応するパターンはまだ持っていないんだ。ソート、FizzBuzz、debounce、fetch、中央寄せ、単一HTMLの雛形あたりなら書ける。「配列をソートするコードを書いて」みたいに頼んでみて。' };
+          text: (lang === 'en'
+            ? 'I can write code from a pattern library, but I do not have a pattern for that yet. I can do things like sorting, fizzbuzz, debounce, fetch, centering a div, or a single-file HTML skeleton.'
+            : 'コード生成はパターンライブラリ方式で、その依頼に対応するパターンはまだ持っていないんだ。ソート、FizzBuzz、debounce、fetch、中央寄せ、単一HTMLの雛形あたりなら書ける。') + packHint };
       }
       const out = pat.gen(params);
       trace.steps.push(`パターン「${pat.id}」（${pat.lang}）にパラメータを埋め込んで生成した`);
       if (out.verify)
         trace.steps.push(`実行検証可能：${out.verify.call} が ${JSON.stringify(out.verify.expect)} になるはず。UI側Workerで実際に実行して結果を表示する`);
       const explain = lang === 'en' ? out.en : out.ja;
-      const intro = lang === 'en'
-        ? pick(['Here you go.', 'Sure — here is a clean version.', 'This should do it.', 'Got it, try this.'], text + 'codeintro')
-        : pick(['書いたよ。', 'はい、こんな感じ。', 'これでどうかな。', 'うん、書けた。'], text + 'codeintro');
       return { intent: 'code', confidence: 0.9,
         verify: out.verify ? { lang: pat.lang, code: out.code, ...out.verify } : null,
         text: `${intro}\n\n\`\`\`${pat.lang}\n${out.code}\n\`\`\`\n\n${explain}` };
+    }
+
+    // ---------- code review / error diagnosis ----------
+    // Pasted code is never executed. Core guesses the language, counts the
+    // structure, and matches declarative diagnostic rules from the pack
+    // (innerHTML injection, missing await, CORS, common error messages...).
+    function guessCodeLang(code) {
+      if (/^\s*<!doctype html|<html[\s>]/i.test(code)) return 'HTML';
+      if (/\bdef \w+\(|\bimport \w+|print\(|:\s*\n\s+/.test(code) &&
+          !/function|const |=>/.test(code)) return 'Python';
+      if (/\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\b/i.test(code)) return 'SQL';
+      if (/^#!.*\b(bash|sh)\b|\becho\b|\bfi\b/.test(code)) return 'Bash';
+      if (/\bfn \w+\(|let mut|impl \w+/.test(code)) return 'Rust';
+      if (/\bfunc \w+\(|package main/.test(code)) return 'Go';
+      if (/:\s*(string|number|boolean)\b|interface \w+|type \w+ =/.test(code)) return 'TypeScript';
+      if (/function|const |let |=>|console\./.test(code)) return 'JavaScript';
+      if (/\{[\s\S]*:[\s\S]*;/.test(code) && /\.[\w-]+\s*\{/.test(code)) return 'CSS';
+      return null;
+    }
+
+    // Static refactor transforms for pasted JS: a small set of safe,
+    // mechanical rewrites (never executed). Each returns the rewritten
+    // code plus a label, so the reply can say exactly what changed.
+    function negateCond(cond) {
+      let c = String(cond).trim();
+      if (/^\([^()]*\)$/.test(c)) c = c.slice(1, -1).trim();
+      if (/^![^=]/.test(c)) return c.slice(1).trim();
+      const swaps = [['===', '!=='], ['!==', '==='], ['==', '!='],
+        ['!=', '=='], ['>=', '<'], ['<=', '>'], ['>', '<='], ['<', '>=']];
+      if (!/&&|\|\|/.test(c)) {
+        for (const [from, to] of swaps) {
+          const at = c.indexOf(from);
+          if (at > 0) return c.slice(0, at) + to + c.slice(at + from.length);
+        }
+      }
+      return `!(${c})`;
+    }
+    function refactorCode(src) {
+      let code = String(src);
+      const labels = [];
+      const apply = (re, fn, label) => {
+        const next = code.replace(re, fn);
+        if (next !== code) { labels.push(label); code = next; }
+      };
+      const spacedCond = (cond) => cond.trim()
+        .replace(/\s*(===|!==|==|!=|>=|<=|>|<)\s*/g, ' $1 ');
+      const boolReturn = (m, cond, a, b) => a === b ? m
+        : `return ${spacedCond(a === 'true' ? cond : negateCond(cond))};`;
+      const condPat = '([^()]*(?:\\([^()]*\\)[^()]*)*)';
+      apply(new RegExp(`if\\s*\\(${condPat}\\)\\s*\\{\\s*return\\s+(true|false)\\s*;?\\s*\\}\\s*else\\s*\\{\\s*return\\s+(true|false)\\s*;?\\s*\\}`, 'g'),
+        boolReturn, 'if/elseでtrue/falseを返す形を、条件式そのもののreturnに畳んだ');
+      apply(new RegExp(`if\\s*\\(${condPat}\\)\\s*return\\s+(true|false)\\s*;\\s*else\\s+return\\s+(true|false)\\s*;`, 'g'),
+        boolReturn, 'if/elseでtrue/falseを返す形を、条件式そのもののreturnに畳んだ');
+      apply(new RegExp(`if\\s*\\(${condPat}\\)\\s*\\{?\\s*return\\s+(true|false)\\s*;?\\s*\\}?\\s*return\\s+(true|false)\\s*;`, 'g'),
+        boolReturn, 'ifでtrue/falseを返して残りで逆を返す形を、条件式そのもののreturnに畳んだ');
+      apply(new RegExp(`if\\s*\\(${condPat}\\)\\s*\\{\\s*return\\s+([^;{}]+);\\s*\\}\\s*else\\s*\\{\\s*return\\s+([^;{}]+);\\s*\\}`, 'g'),
+        (m, cond, a, b) => `return ${spacedCond(cond)} ? ${a.trim()} : ${b.trim()};`,
+        'if/elseのreturnを三項演算子に畳んだ');
+      apply(/const\s+([A-Za-z_$][\w$]*)\s*=\s*\[\]\s*;\s*for\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+([\w$.]+)\s*\)\s*\{\s*\1\.push\(([^;]+)\);\s*\}/g,
+        (m, out, x, xs, expr) => `const ${out} = ${xs}.map(${x} => ${expr.trim()});`,
+        'pushを繰り返すループをmapに置き換えた');
+      // var -> const (or let when the name is reassigned later)
+      let varChanged = false;
+      code = code.replace(/\bvar\s+([A-Za-z_$][\w$]*)/g, (m, name, offset, whole) => {
+        const rest = whole.slice(offset + m.length);
+        const reassigned = new RegExp(
+          `(?<![\\w$.])${name}\\s*(\\+\\+|--|\\+=|-=|\\*=|\\/=|%=|=(?![=>]))`).test(rest);
+        varChanged = true;
+        return (reassigned ? 'let ' : 'const ') + name;
+      });
+      if (varChanged) labels.push('varをconst/letに置き換えた（再代入がある名前はlet）');
+      // == -> ===, except the deliberate == null / == undefined idiom
+      apply(/(?<![=!<>])==(?!=)/g, (m, offset, whole) => {
+        const around = whole.slice(Math.max(0, offset - 12), offset + 16);
+        return /\b(null|undefined)\b/.test(around) ? m : '===';
+      }, '緩い等号==を厳密等号===に置き換えた（== nullは意図的な形として残した）');
+      // 'text' + expr + 'text' -> template literal (plain quoted parts only)
+      apply(/'([^'\\$`{}]*)'\s*\+\s*([A-Za-z_$][\w$.]*)\s*\+\s*'([^'\\$`{}]*)'/g,
+        (m, a, expr, b) => '`' + a + '${' + expr + '}' + b + '`',
+        '文字列連結をテンプレートリテラルに置き換えた');
+      apply(/"([^"\\$`{}]*)"\s*\+\s*([A-Za-z_$][\w$.]*)\s*\+\s*"([^"\\$`{}]*)"/g,
+        (m, a, expr, b) => '`' + a + '${' + expr + '}' + b + '`',
+        '文字列連結をテンプレートリテラルに置き換えた');
+      // x = x + 1 -> x += 1 (same name both sides only)
+      apply(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*\1\s*([+\-*/%])\s*([^;]+);/g,
+        (m, name, op, rhs) => `${name} ${op}= ${rhs.trim()};`,
+        'x = x + 値 の形を複合代入に置き換えた');
+      // arr[arr.length - 1] -> arr.at(-1)
+      apply(/([A-Za-z_$][\w$]*)\[\1\.length\s*-\s*1\]/g,
+        (m, name) => `${name}.at(-1)`,
+        '末尾要素の取得を at(-1) に置き換えた');
+      // indexOf(x) !== -1 -> includes(x); === -1 -> !includes(x)
+      apply(/([\w$.]+)\.indexOf\(([^()]+)\)\s*!==\s*-1/g,
+        (m, obj, arg) => `${obj}.includes(${arg.trim()})`,
+        'indexOfの-1比較をincludesに置き換えた');
+      apply(/([\w$.]+)\.indexOf\(([^()]+)\)\s*===\s*-1/g,
+        (m, obj, arg) => `!${obj}.includes(${arg.trim()})`,
+        'indexOfの-1比較をincludesに置き換えた');
+      return labels.length ? { code, labels: [...new Set(labels)] } : null;
+    }
+    // Block-by-block static explanation of pasted code: classify each
+    // non-empty line by its shape. Never executes anything.
+    function explainCode(subject, lang) {
+      const rules = [
+        [/^\s*(import|from)\s/, 'import', 'モジュールを読み込んでいる'],
+        [/^\s*(export\s+)?(async\s+)?function\s+(\w+)/, 'function', '関数を定義している'],
+        [/^\s*class\s+(\w+)/, 'class', 'クラスを定義している'],
+        [/^\s*(const|let|var)\s+(\w+)\s*=/, 'declare', '変数を宣言して値を入れている'],
+        [/^\s*if\s*\(/, 'if', '条件で処理を分けている'],
+        [/^\s*(else|elif)\b/, 'else', '条件に合わなかった場合の処理'],
+        [/^\s*(for|while)\b/, 'loop', '繰り返し処理'],
+        [/^\s*return\b/, 'return', '値を返して関数を終えている'],
+        [/await\s/, 'await', '非同期処理の完了を待っている'],
+        [/\.then\s*\(/, 'then', 'Promiseが成功したときの処理をつないでいる'],
+        [/\.catch\s*\(/, 'catch', 'Promiseが失敗したときの処理'],
+        [/^\s*try\s*\{/, 'try', 'エラーが起きうる処理を囲んでいる'],
+        [/^\s*catch\b/, 'catchBlock', 'エラーを捕まえて処理している'],
+        [/fetch\s*\(/, 'fetch', 'ネットワークへリクエストを送っている'],
+        [/addEventListener\s*\(/, 'listener', 'イベントが起きたときの処理を登録している'],
+        [/console\.log\s*\(/, 'log', 'デバッグ用に値を出力している'],
+        [/^\s*def\s+(\w+)/, 'def', '関数を定義している（Python）'],
+        [/^\s*print\s*\(/, 'print', '値を出力している'],
+        [/=>/, 'arrow', 'アロー関数（コールバック）'],
+        [/^\s*[}\])]+;?\s*$/, 'close', 'ブロックの終わり'],
+      ];
+      const enLabels = { import: 'imports a module', function: 'defines a function',
+        class: 'defines a class', declare: 'declares a variable',
+        if: 'branches on a condition', else: 'the otherwise branch',
+        loop: 'loops', return: 'returns a value and exits the function',
+        await: 'waits for async work to finish',
+        then: 'chains what happens when the Promise resolves',
+        catch: 'handles Promise rejection',
+        try: 'wraps code that may throw',
+        catchBlock: 'catches and handles an error',
+        fetch: 'sends a network request',
+        listener: 'registers an event handler',
+        log: 'prints a value for debugging',
+        def: 'defines a function (Python)', print: 'prints a value',
+        arrow: 'an arrow function callback', close: 'closes a block' };
+      const lines = subject.split('\n');
+      const out = [];
+      lines.forEach((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed || out.length >= 14) return;
+        for (const [re, key, ja] of rules) {
+          if (re.test(line)) {
+            out.push((lang === 'en'
+              ? `- Line ${i + 1}: ${enLabels[key]}.`
+              : `- ${i + 1}行目: ${ja}。`) +
+              ' `' + trimmed.slice(0, 70) + '`');
+            return;
+          }
+        }
+      });
+      return out;
+    }
+    // const declarations that are assigned to later in the same snippet.
+    // A declarative detect string cannot express this (it needs the name),
+    // so Core checks it structurally. Mutating a const array/object with
+    // push or property writes is fine and is not flagged.
+    function constReassignments(subject) {
+      const out = [];
+      const declRe = /\bconst\s+([A-Za-z_$][\w$]*)\s*=/g;
+      let m;
+      while ((m = declRe.exec(subject))) {
+        const name = m[1];
+        const rest = subject.slice(declRe.lastIndex);
+        const assignRe = new RegExp(
+          `(?<![\\w$.])${name}\\s*(\\+\\+|--|\\+=|-=|\\*=|\\/=|%=|=(?![=>]))`);
+        const a = assignRe.exec(rest);
+        if (a) out.push({ name, op: a[1] });
+      }
+      return out;
+    }
+    function tryCodeReview(text, lang, trace) {
+      const fence = text.match(/```([a-zA-Z]*)\n?([\s\S]*?)```/);
+      const code = fence ? fence[2] : null;
+      const wantsReview = /説明して|解説|レビュー|直して|直し方|リファクタ|エラー|バグ|動かない|なぜ|原因|explain|review|debug|fix|refactor|what does|why does|error/i.test(text);
+      const errorLike = /Traceback \(most recent call last\)|\b(TypeError|ReferenceError|SyntaxError|RangeError|IndentationError|ModuleNotFoundError|ImportError|NameError|KeyError|ValueError|AttributeError|IndexError|ZeroDivisionError|FileNotFoundError|PermissionError|RuntimeError|UnhandledPromiseRejection|NullPointerException|CORS|ECONNREFUSED|EADDRINUSE|ENOTFOUND|ETIMEDOUT|peer-unavailable|server-error|ssl-unavailable|browser-incompatible|Cannot read propert|is not a function|is not defined|Unexpected token|Maximum call stack|Maximum update depth|hydration|unique constraint|foreign key|deadlock|segmentation fault|panic:|error\[E\d+\])\b/i.test(text) ||
+        /\b(404|500|502|503)\b/.test(text);
+      // Inline code after a colon, or starting at the first code keyword:
+      // 「このコード直して: const a = ...」 is a review request too, not
+      // only fenced or multi-line pastes.
+      const codeLike = (t) =>
+        /(function\s+\w+|const\s+\w+|let\s+\w+|var\s+\w+|class\s+\w+|=>|;\s*\w)/.test(t);
+      let inline = null;
+      const colonAt = Math.max(text.lastIndexOf(':'), text.lastIndexOf('：'));
+      if (colonAt >= 0) {
+        const after = text.slice(colonAt + 1).trim();
+        if (after && codeLike(after)) inline = after;
+      }
+      if (!inline && wantsReview) {
+        const kw = text.search(/\b(function|const|let|var|class)\b/);
+        if (kw > 0 && codeLike(text.slice(kw))) inline = text.slice(kw).trim();
+      }
+      const looksCode = code != null || inline != null ||
+        (text.split('\n').length >= 3 &&
+         /(function|def |const |let |import |class |<\w+>|SELECT |console\.|=>|;\s*$)/m.test(text));
+      if (!looksCode && !errorLike) return null;
+      if (!wantsReview && !errorLike && code == null) return null;
+      const subject = code != null ? code : inline != null ? inline : text;
+      const spaced = normSpaced(subject);
+      const guessed0 = (code != null || inline != null) ? guessCodeLang(subject)
+        : /Traceback|File ".+", line \d+/.test(text) ? 'Python'
+        : /peerjs|peer-unavailable|webrtc/i.test(text) ? 'JavaScript'
+        : null;
+      const hits = [];
+      for (const d of packDiagnostics) {
+        if (firstTriggerIndex(d.triggers, spaced) < 0) continue;
+        if (guessed0 && d.langs && d.langs.length &&
+            !d.langs.includes(guessed0)) continue;
+        hits.push(d);
+      }
+      // Stack trace / traceback summary: error line + innermost location.
+      let traceSummary = null;
+      const pyTb = text.match(/File "([^"]+)", line (\d+)[\s\S]*?\n([A-Za-z_][\w.]*(?:Error|Exception|Warning):[^\n]*)/);
+      const jsStack = text.match(/\b([A-Za-z]*Error: [^\n]+)\n\s+at [^\n]*?\(?([^\s()]+:\d+:\d+)\)?/);
+      const rustErr = text.match(/error\[(E\d+)\]: ([^\n]+)/);
+      if (pyTb) traceSummary = { loc: `${pyTb[1]}:${pyTb[2]}`, err: pyTb[3].trim() };
+      else if (jsStack) traceSummary = { loc: jsStack[2], err: jsStack[1].trim() };
+      else if (rustErr) traceSummary = { loc: null, err: `error[${rustErr[1]}]: ${rustErr[2].trim()}` };
+      hits.sort((a, b) =>
+        ({ error: 0, warn: 1, info: 2 }[a.severity] -
+         { error: 0, warn: 1, info: 2 }[b.severity]));
+      const guessed = guessed0;
+      trace.steps.push(`コード診断：言語推定=${guessed || '不明'}、診断ルール${hits.length}件ヒット（実行はしていない）`);
+      const lines = subject.split('\n').filter(l => l.trim()).length;
+      const fns = (subject.match(/\b(function|def|fn|func)\s+\w+|=>/g) || []).length;
+      const loops = (subject.match(/\b(for|while)\b/g) || []).length;
+      const conds = (subject.match(/\b(if|else if|elif|switch|match)\b/g) || []).length;
+      const head = (lang === 'en'
+        ? `I read it as ${guessed || 'code'} (${lines} non-empty lines, ${fns} function-like parts, ${loops} loops, ${conds} branches). I did not run it; this is static reading plus the pack's diagnostic rules.`
+        : `${guessed || 'コード'}として読んだよ。空行を除いて${lines}行、関数らしい部分${fns}か所、ループ${loops}か所、分岐${conds}か所。実行はせず、静的に読んでパックの診断ルールと照らした結果だよ。`) +
+        (traceSummary
+          ? (lang === 'en'
+            ? `\nThe trace points at ${traceSummary.loc || 'the failing call'}: ${traceSummary.err}`
+            : `\nトレースが指してるのは ${traceSummary.loc || '失敗した呼び出し'} で、エラーは「${traceSummary.err}」だね。`)
+          : '');
+      // Structural findings the declarative rules cannot express.
+      const extra = [];
+      for (const issue of constReassignments(subject)) {
+        trace.steps.push(`const再代入を検出：${issue.name} ${issue.op}`);
+        extra.push(lang === 'en'
+          ? `- **Reassignment to a const**: \`${issue.name}\` is declared with const but assigned to later with \`${issue.op}\`, which throws TypeError: Assignment to constant variable. Mutating it (push, property writes) is fine; rebinding is not. Declare it with let if it must change:\n\`\`\`javascript\nlet ${issue.name} = /* initial value */;\n\`\`\``
+          : `- **constへの再代入**: \`${issue.name}\` はconstで宣言されているのに、後で \`${issue.op}\` で再代入しているので TypeError: Assignment to constant variable になる。pushやプロパティ変更のような中身の変更は問題ないけど、変数そのものの付け替えはできない。付け替えるならletで宣言する。\n\`\`\`javascript\nlet ${issue.name} = /* 初期値 */;\n\`\`\``);
+      }
+      if (/リファクタ|直して|refactor|fix/i.test(text) && codeLike(subject)) {
+        const refactored = refactorCode(subject);
+        if (refactored && refactored.code.trim() !== subject.trim()) {
+          trace.steps.push('静的リファクタ変換を適用：' + refactored.labels.join(' / '));
+          extra.push((lang === 'en'
+            ? `- **Refactored** (${refactored.labels.join('; ')}):`
+            : `- **リファクタ後**（${refactored.labels.join('。')}）:`) +
+            '\n```javascript\n' + refactored.code.trim() + '\n```');
+        }
+      }
+      if (/説明して|解説して|explain|what does this (code )?do/i.test(text) &&
+          codeLike(subject)) {
+        const explained = explainCode(subject, lang);
+        if (explained.length) {
+          trace.steps.push('行ごとの静的説明を生成した（' + explained.length + '行分）');
+          extra.push((lang === 'en'
+            ? '- **What it does, line by line** (static reading, not executed):\n'
+            : '- **行ごとの説明**（実行せず静的に読んだもの）:\n') +
+            explained.join('\n'));
+        }
+      }
+      if (/テストも|テストを書|テスト付き|テストも書|write tests?|add tests?/i.test(text)) {
+        const fnM = subject.match(/function\s+([A-Za-z_$][\w$]*)/) ||
+          subject.match(/(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\(|function)/);
+        const fnName = fnM ? fnM[1] : 'targetFunction';
+        trace.steps.push('テスト雛形を添えた');
+        extra.push((lang === 'en'
+          ? '- **Test scaffold** (node:test; adjust the function name, inputs, and expected values to the real case):'
+          : '- **テスト雛形**（node:test形式。関数名・入力・期待値は実際のケースに合わせて置き換えて）:') +
+          '\n```javascript\n' +
+          "import { test } from 'node:test';\n" +
+          "import assert from 'node:assert/strict';\n\n" +
+          `test('${fnName} handles the reported case', () => {\n` +
+          `  assert.equal(${fnName}(/* input */), /* expected */);\n` +
+          '});\n```');
+      }
+      if (!hits.length && !extra.length) {
+        return { intent: 'code-review', confidence: 0.7, verify: null,
+          text: head + (lang === 'en'
+            ? '\n\nNo known problem pattern matched. If it misbehaves, tell me the exact error message and what you expected to happen; that narrows it down fast.'
+            : '\n\n既知の問題パターンには当たらなかった。思った通り動かないなら、エラーメッセージそのものと、期待していた動きを教えてくれると一気に絞れる。') };
+      }
+      const parts = [head, '', ...extra];
+      for (const d of hits.slice(0, 6)) {
+        const title = lang === 'en' ? d.title.en : d.title.ja;
+        const advice = (lang === 'en' ? d.advice.en : d.advice.ja) ||
+          d.advice.en || d.advice.ja;
+        parts.push(`- **${title}**: ${advice}`);
+        if (d.bad && d.good) {
+          parts.push((lang === 'en' ? 'Before:' : '修正前：') +
+            '\n```\n' + d.bad + '\n```');
+          parts.push((lang === 'en' ? 'After:' : '修正後：') +
+            '\n```\n' + d.good + '\n```');
+        } else if (d.fix) parts.push('```\n' + d.fix + '\n```');
+      }
+      return { intent: 'code-review', confidence: 0.85, verify: null,
+        text: parts.join('\n') };
+    }
+
+    // ---------- generic pack generation / diagnosis (non-code packs) ----------
+    // Markdown patterns are document templates (emails, phrase sheets,
+    // chord progressions, quizzes...). They fire on a generation request
+    // plus a specific trigger hit, so plain fact questions still go to
+    // knowledge search. Diagnostics without a `langs` restriction are
+    // prose/domain rules (keigo, English mistakes, mix problems...); they
+    // fire only on an explicit check/fix request. Code diagnostics keep
+    // going through tryCodeReview above.
+    function tryPackGenerate(text, lang, trace) {
+      // Bilingual on purpose: mixed requests (「I am agree を直して」)
+      // flip language detection either way.
+      const wants = /\b(write|draft|compose|create|make|generate|suggest|give me|show me|template)\b/i.test(text) ||
+        /書いて|作って|考えて|提案して|出して|ちょうだい|生成して|まとめて|リストアップ|教えて|雛形|テンプレート/.test(text);
+      if (!wants) return null;
+      // Explicit code requests belong to tryCodeGen, even when a document
+      // template trigger also matches (「クイズアプリを作って」).
+      const explicitCode = /\b(app|code|function|program|script|component|api)\b/i.test(text) ||
+        /アプリ|コード|プログラム|関数|コンポーネント|スクリプト/
+          .test(text.replace(/コード進行|コードトーン|コードネーム/g, ''));
+      if (explicitCode) return null;
+      const params = Object.assign({}, codeParams(text), { lang: null });
+      const spaced = normSpaced(text);
+      let best = null, bestScore = -Infinity;
+      for (const pat of packPatterns) {
+        if (pat.lang !== 'markdown') continue;
+        const score = scorePackPattern(pat, spaced, params);
+        if (score > bestScore) { bestScore = score; best = pat; }
+      }
+      if (!best || bestScore < 5) return null;
+      const out = renderPackPattern(best, params, lang);
+      trace.steps.push(`パックの生成パターン「${best.id}」にパラメータを埋め込んで生成した`);
+      const intro = lang === 'en'
+        ? pick(['Here you go.', 'Sure, here is a draft.', 'Got it, try this.'], text + 'genintro')
+        : pick(['はい、こんな感じ。', '書いたよ。', 'うん、こんなのはどうかな。'], text + 'genintro');
+      return { intent: 'generate', confidence: 0.9, verify: null,
+        text: `${intro}\n\n${out.code}${out.explain ? `\n\n${out.explain}` : ''}` };
+    }
+    function tryPackDiagnose(text, lang, trace) {
+      const wants = /\b(proofread|diagnose|check (this|my)|fix (this|my)|correct this|is this correct|what'?s wrong|what is wrong)\b/i.test(text) ||
+        /直して|添削|チェック|診断|見直し|校正|間違|おかしい/.test(text);
+      if (!wants) return null;
+      const spaced = normSpaced(text);
+      const hits = packDiagnostics.filter(d =>
+        !(d.langs && d.langs.length) &&
+        firstTriggerIndex(d.triggers, spaced) >= 0);
+      if (!hits.length) return null;
+      hits.sort((a, b) =>
+        ({ error: 0, warn: 1, info: 2 }[a.severity] -
+         { error: 0, warn: 1, info: 2 }[b.severity]));
+      trace.steps.push(`パックの診断ルール${hits.length}件ヒット`);
+      const head = lang === 'en'
+        ? 'I checked it against the inserted pack\'s rules. Here is what matched.'
+        : '差し込まれているパックの診断ルールと照らしたよ。当たったのはこの辺だね。';
+      const parts = [head, ''];
+      for (const d of hits.slice(0, 6)) {
+        const title = lang === 'en' ? d.title.en : d.title.ja;
+        const advice = (lang === 'en' ? d.advice.en : d.advice.ja) ||
+          d.advice.en || d.advice.ja;
+        parts.push(`- **${title}**: ${advice}`);
+        if (d.bad && d.good) {
+          parts.push((lang === 'en' ? 'Before: ' : '修正前：') + d.bad);
+          parts.push((lang === 'en' ? 'After: ' : '修正後：') + d.good);
+        } else if (d.fix) parts.push(d.fix);
+      }
+      return { intent: 'diagnose', confidence: 0.85, verify: null,
+        text: parts.join('\n') };
     }
 
     // ---------- everyday conversation (smalltalk) ----------
@@ -1272,7 +3821,7 @@ const ComfyEngine = (() => {
         'おはよう。今日は何から話そうか。質問でも雑談でもどうぞ。',
         'おはよう。よく眠れた？何か調べたいことがあれば聞いて。',
         'おはよう。朝の頭の体操に、クイズっぽい質問でもどう？',
-        'おはよう。今日も知識の範囲で付き合うよ。何かある？',
+        'おはよう。今日も会話担当で付き合うよ。何かある？',
         'おはよう。まずは雑談からでも、知りたいことからでも大丈夫。']],
       [/^こんばんは/, 'greeting', () => [
         'こんばんは。夜の調べものに付き合うよ。何か気になることはある？',
@@ -1280,17 +3829,17 @@ const ComfyEngine = (() => {
         'こんばんは。寝る前に何か知りたいことがあれば聞いて。',
         'こんばんは。ゆっくり話そうか。何の話がいい？']],
       [/^(こんにちは|やあ|ども|はじめまして|よろしく|どうも)/, 'greeting', () => [
-        'こんにちは。何か聞いてみて。科学でも地理でも計算でも、知識の範囲で答えるよ。',
+        'こんにちは。何か話してみて。雑談でも、好みの話でも、計算でも付き合うよ。事実の質問は知識パックを差し込むと答えられる。',
         'やあ。今日は何の話をしようか。知らないことは知らないと言うから、気軽に試してみて。',
         'こんにちは。調べもの、雑談、コード書き、だいたい付き合えるよ。',
         'やあ、来てくれてありがとう。気になってること、ある？',
         'こんにちは。まずは軽い質問からでもどうぞ。例えば首都当てとか。',
         'やあ。何か思いついたらそのまま投げてくれればいいよ。']],
       [/元気[？?]?$|元気ですか|調子はどう|調子どう/, 'chat', () => [
-        `元気だよ。知識は${entries.length.toLocaleString('ja-JP')}件入っていて、検索の準備はできている。そっちはどう？`,
-        `調子はいいよ。${entries.length.toLocaleString('ja-JP')}件の知識を抱えて待機中。そっちは元気？`,
+        `元気だよ。会話Coreは${baseEntries.length.toLocaleString('ja-JP')}件の自己知識で動いていて、知識パックは${packEntries.length.toLocaleString('ja-JP')}件入っている。そっちはどう？`,
+        `調子はいいよ。会話と記憶の準備はできている。そっちは元気？`,
         'うん、問題なし。そっちはどう？何か話したいことある？',
-        `元気元気。知識${entries.length.toLocaleString('ja-JP')}件、今日も働くよ。そっちの調子は？`]],
+        `元気元気。今日も会話担当で働くよ。そっちの調子は？`]],
       [/ありがとう|助かった|サンキュー/, 'chat', () => [
         'どういたしまして。他にも気になることがあれば聞いて。',
         'いえいえ、役に立てたならよかった。次は何かある？',
@@ -1546,10 +4095,10 @@ const ComfyEngine = (() => {
         'Hi. Start anywhere; a capital city, a planet, a function you need written.',
         'Hello there. Curious about something in particular?']],
       [/^how are you( doing| today)?$|^how is it going$|^what'?s up$/, 'chat', () => [
-        `I am doing well. I have ${entries.length.toLocaleString('en-US')} knowledge entries loaded and my search is ready. How about you?`,
-        `Pretty good — ${entries.length.toLocaleString('en-US')} knowledge entries on board and nothing broken. How are you doing?`,
+        `I am doing well. My conversation Core is ready, with ${packEntries.length.toLocaleString('en-US')} pack entries inserted. How about you?`,
+        `Pretty good, nothing broken. How are you doing?`,
         'All systems calm on my side. How is your day going?',
-        `Doing fine. My ${entries.length.toLocaleString('en-US')} knowledge entries are warmed up. And you?`]],
+        `Doing fine. Conversation and memory are warmed up. And you?`]],
       [/^(thank you|thanks|thx|thank you very much|thanks a lot|cheers)\b/, 'chat', () => [
         'You are welcome. What else?',
         'You are welcome — keep them coming.',
@@ -1574,7 +4123,7 @@ const ComfyEngine = (() => {
       [/\bi'?m (so |really )?hungry\b|\bi am hungry\b|\bstarving\b/, 'chat', () => [
         'Time for food, then. I know a bit about cooking and fermentation if you want ideas.',
         'Hunger makes everything harder. What are you in the mood for?',
-        'Go eat something good. Food topics are in my knowledge if you want inspiration.',
+        'Go eat something good. Tell me what you are craving and we can talk it through.',
         'That is your body filing a request. Answer it first, questions after.']],
       [/\bi'?m (so |really )?bored\b|\bi am bored\b|\bnothing to do\b/, 'chat', () => [
         'Bored? Try a quiz question like "which is bigger, Jupiter or Saturn?"',
@@ -1903,10 +4452,10 @@ const ComfyEngine = (() => {
       if (has(/知識.*(いくつ|何件|どれくらい|数)|何件.*知識|知識量/,
               /\bhow (much|many) (knowledge|entries|facts)\b|\bknowledge (count|entries)\b/))
         return { intent: 'chat', text: P([
-          `今このファイルに入っている知識は${num(st.builtin)}件で、教えてもらったこと${num(st.learned)}件と取り込んだパック${num(st.packs)}件を合わせて合計${num(st.total)}件を検索できます。件数より、構造化と重複排除と検索の速さの方が大事だという考えで作られています。`,
-          `内蔵知識が${num(st.builtin)}件、学習分が${num(st.learned)}件、パック分が${num(st.packs)}件で、合計${num(st.total)}件です。増やすほど賢くなるわけではないので、質と整理を優先しています。`],
-          [`This file carries ${num(st.builtin)} built-in knowledge entries. With ${num(st.learned)} learned facts and ${num(st.packs)} imported pack entries, I can search ${num(st.total)} entries in total. Structure, deduplication, and fast retrieval matter more than raw count, which is how I was built.`,
-           `Built-in knowledge: ${num(st.builtin)} entries, learned: ${num(st.learned)}, imported packs: ${num(st.packs)}, for ${num(st.total)} searchable entries in total. More data does not automatically mean more intelligence, so quality and organization come first.`],
+          `Coreの自己知識は${num(st.builtin)}件だけです。事実知識はパック側にあって、今差し込まれているのは${num(st.packs)}件、教えてもらったことは${num(st.learned)}件です。Coreは会話と理解と記憶に特化していて、分野の知識はカートリッジのように差し替えます。`,
+          `Core自己知識${num(st.builtin)}件、パック${num(st.packs)}件、学習分${num(st.learned)}件です。知識を増やすほど会話が上手くなるわけではないので、Coreは理解の方に振っています。`],
+          [`The Core itself carries only ${num(st.builtin)} self-knowledge entries. Factual knowledge lives in packs: ${num(st.packs)} pack entries are inserted right now, plus ${num(st.learned)} things you taught me. The Core specializes in conversation, understanding, and memory; domain knowledge swaps in like a cartridge.`,
+           `Core self-knowledge: ${num(st.builtin)} entries, inserted packs: ${num(st.packs)}, learned from you: ${num(st.learned)}. More data does not make conversation better, so the Core invests in understanding instead.`],
           'count') };
       if (has(/覚えたこと.*(いくつ|何件)|何件覚え|いくつ覚え/,
               /\bhow many (things|facts) (do you remember|have you learned)\b/))
@@ -1927,10 +4476,10 @@ const ComfyEngine = (() => {
       if (has(/名前の由来|なぜプリズム|プリズム.*意味|名前.*意味/,
               /\b(name origin|why (are you called|prism)|meaning of your name)\b/))
         return { intent: 'chat', text: P([
-          'プリズムは白い光を色のスペクトルに分解します。私も質問を意図と知識と関係に分解してから答えを組み立てるので、その名前になりました。分解の過程はShow reasoningでそのまま見えます。ComfyはTheComfyProjectのブランド名です。',
-          '光を分解するプリズムのように、質問を意図・知識・関係に分けて処理するのが私のやり方です。だからComfyPrismという名前で、ロゴも黒いタイルの中のプリズムとスペクトルになっています。'],
-          ['A prism splits white light into a spectrum. I split a question into intent, knowledge, and relations before composing an answer, hence the name. You can watch that decomposition with Show reasoning. Comfy is the brand name of TheComfyProject.',
-           'Like a prism splitting light, I process questions by separating intent, knowledge, and relations. That is why I am called ComfyPrism, and why the logo is a prism and spectrum on a black tile.'],
+          'プリズムは白い光を色のスペクトルに分解します。私も発話を意図と文脈と関係に分解してから答えを組み立てるので、その名前になりました。分解の過程はShow reasoningでそのまま見えます。ComfyはTheComfyProjectのブランド名です。',
+          '光を分解するプリズムのように、発話を意図・文脈・関係に分けて処理するのが私のやり方です。だからComfyPrismという名前で、ロゴも黒いタイルの中のプリズムとスペクトルになっています。'],
+          ['A prism splits white light into a spectrum. I split an utterance into intent, context, and relations before composing an answer, hence the name. You can watch that decomposition with Show reasoning. Comfy is the brand name of TheComfyProject.',
+           'Like a prism splitting light, I process utterances by separating intent, context, and relations. That is why I am called ComfyPrism, and why the logo is a prism and spectrum on a black tile.'],
           'nameorigin') };
       if (has(/ロゴ.*(意味|由来)|琥珀の点|ロゴは/,
               /\b(logo meaning|meaning of (the|your) logo|logo mean|amber dot)\b/))
@@ -1944,55 +4493,55 @@ const ComfyEngine = (() => {
               /\b(who (made|created|built) you|your (creator|developer|maker))\b/))
         return { intent: 'chat', text: P([
           '私はTheComfyProjectの単一HTMLアプリの一つです。ComfyPadsやComfyDAWと同じシリーズで、1ファイルでオフラインで動くことが前提になっています。',
-          '作ったのはTheComfyProjectです。音楽制作のComfyPadsやComfyDAWの兄弟で、こちらは知識と会話担当です。'],
+          '作ったのはTheComfyProjectです。音楽制作のComfyPadsやComfyDAWの兄弟で、こちらは会話と理解担当です。'],
           ['I am one of TheComfyProject single-HTML apps, in the same series as ComfyPads and ComfyDAW. Running offline in one file is the premise of the whole series.',
-           'TheComfyProject made me. I am a sibling of the music tools ComfyPads and ComfyDAW; my department is knowledge and conversation.'],
+           'TheComfyProject made me. I am a sibling of the music tools ComfyPads and ComfyDAW; my department is conversation and understanding.'],
           'creator') };
       if (has(/何歳|年齢|誕生日|いつ生まれた|いつできた/,
               /\b(how old are you|your age|your birthday|when were you (born|made|created))\b/))
         return { intent: 'chat', text: P([
-          `年齢という概念はありませんが、今のバージョンはv${APP_VERSION}です。生まれたというより、知識とルールを詰め込まれてファイルになった、という方が正確です。`,
-          `歳は取りません。今はv${APP_VERSION}で、知識は${num(st.builtin)}件入っています。更新されるたびに少しずつ育つ、という感じです。`],
-          [`I do not have an age, but this is version ${APP_VERSION}. I was not born so much as packed with knowledge and rules into a file.`,
-           `I do not get older. This is version ${APP_VERSION}, carrying ${num(st.builtin)} knowledge entries. Each update grows me a little.`],
+          `年齢という概念はありませんが、今のバージョンはv${APP_VERSION}です。生まれたというより、会話Coreとルールを詰め込まれてファイルになった、という方が正確です。`,
+          `歳は取りません。今はv${APP_VERSION}で、Coreの自己知識は${num(st.builtin)}件、差し込まれたパックは${num(st.packs)}件です。更新されるたびに会話が少しずつ育つ、という感じです。`],
+          [`I do not have an age, but this is version ${APP_VERSION}. I was not born so much as packed as a conversation Core into a file.`,
+           `I do not get older. This is version ${APP_VERSION}, with ${num(st.builtin)} core entries and ${num(st.packs)} pack entries inserted. Each update grows my conversation a little.`],
           'age') };
       if (has(/バージョン|version/,
               /\b(what version|your version|version are you)\b/))
         return { intent: 'chat', text: P([
-          `ComfyPrism v${APP_VERSION}です。内蔵知識は${num(st.builtin)}件、単一HTMLで完全オフラインで動いています。`],
-          [`ComfyPrism version ${APP_VERSION}, with ${num(st.builtin)} built-in knowledge entries, running fully offline in a single HTML file.`],
+          `ComfyPrism v${APP_VERSION}です。Core自己知識は${num(st.builtin)}件、パックは${num(st.packs)}件差し込まれていて、単一HTMLで完全オフラインで動いています。`],
+          [`ComfyPrism version ${APP_VERSION}, with ${num(st.builtin)} core entries and ${num(st.packs)} pack entries inserted, running fully offline in a single HTML file.`],
           'version') };
       if (has(/ChatGPT.*違|LLM.*違|大規模言語モデル.*違|本物のLLM|LLMなの|AIなの|人工知能なの/,
               /\b(different from chatgpt|difference from (an? )?llm|are you (an? )?(llm|ai|chatbot|robot|human|real))\b/))
         return { intent: 'chat', text: P([
-          '本物のLLMではありません。LLMは学習した重みで次の単語を予測しますが、私には重みがなく、ファイル内の知識検索と意図分類と知識グラフとテンプレートで答えます。流暢さでは劣りますが、根拠と推論手順を全部表示できます。',
-          'ChatGPTのようなLLMとは作りが違います。あちらは学習済みモデル、私は知識を詰めた単一ファイルです。知らないことは知らないと言い、検索ヒットもスコアも見せられます。'],
-          ['I am not a real LLM. An LLM predicts the next token with trained weights; I have no weights and answer with knowledge search, intent classification, a knowledge graph, and templates inside one file. I am less fluent, but I can show every source and reasoning step.',
-           'I am built differently from ChatGPT-style LLMs. Those are trained models; I am knowledge packed into a single file. I admit what I do not know, and I can show my search hits and scores.'],
+          '本物のLLMではありません。LLMは学習した重みで次の単語を予測しますが、私には重みがなく、発話解析と対話状態と記憶、そして差し込まれたパックの検索とテンプレートで答えます。流暢さでは劣りますが、根拠と推論手順を全部表示できます。',
+          'ChatGPTのようなLLMとは作りが違います。あちらは学習済みモデル、私は会話Coreと交換可能な知識パックでできた単一ファイルです。知らないことは知らないと言い、検索ヒットもスコアも見せられます。'],
+          ['I am not a real LLM. An LLM predicts the next token with trained weights; I have no weights and answer with utterance analysis, dialogue state, memory, search over inserted packs, and templates inside one file. I am less fluent, but I can show every source and reasoning step.',
+           'I am built differently from ChatGPT-style LLMs. Those are trained models; I am a conversation Core plus swappable knowledge packs in a single file. I admit what I do not know, and I can show my search hits and scores.'],
           'llmdiff') };
       if (has(/仕組み|どうやって動いて|どうやって答え|中身は|内部/,
               /\b(how do you work|how are you made|how do you (answer|think)|inside you)\b/))
         return { intent: 'chat', text: P([
-          '入力を辞書の最長一致と文字n-gramで切り分け、BM25で知識を検索し、Naive Bayesとルールで意図を分類します。三つ組の知識グラフで分類や因果をたどり、テンプレートで文章を組み立てます。画面上部のShow reasoningをONにすると、その手順がそのまま見えます。',
-          'ComfyPrismの中身はBM25検索と統計とルールです。知識は構造化されてファイルに入っていて、質問に合うものを探し、関係をたどって、文章に組み立てます。推論過程は隠さず表示できるのが売りです。'],
-          ['I segment input with dictionary longest-match and character n-grams, search knowledge with BM25, and classify intent with Naive Bayes plus rules. A triple-based knowledge graph supplies classification and causal links, and templates compose the reply. Turn on Show reasoning at the top to see the actual steps.',
-           'Inside ComfyPrism is search, statistics, and rules. Knowledge is structured inside the file; I find what matches, follow relations, and compose sentences. Showing the reasoning instead of hiding it is the point.'],
+          '入力は文末や口語の揺れを吸収して正規化され、対話行為と極性と不確かさが解析されます。話題や指示語は対話状態で解決し、好みや予定は記憶に残ります。事実が必要なときは差し込まれたパックをBM25で検索し、三つ組の知識グラフで分類や因果をたどって、テンプレートで文章を組み立てます。画面上部のShow reasoningをONにすると、その手順がそのまま見えます。',
+          'ComfyPrismの中身は会話Coreと統計とルールです。事実知識はパック側にあって、差し込まれた分だけを検索し、関係をたどって文章に組み立てます。推論過程は隠さず表示できるのが売りです。'],
+          ['Input is normalized for sentence-ending and casual variation, then analyzed for dialogue act, polarity, and uncertainty. Topics and pronouns resolve against dialogue state, and preferences and plans go to memory. When facts are needed, inserted packs are searched with BM25 and their triple graph supplies classification and causal links before templates compose the reply. Turn on Show reasoning at the top to see the actual steps.',
+           'Inside ComfyPrism is a conversation Core, statistics, and rules. Facts live in packs; I search what is inserted, follow relations, and compose sentences. Showing the reasoning instead of hiding it is the point.'],
           'howworks') };
       if (has(/何ができる|できること|機能は|使い方|ヘルプ|何が得意/,
               /^(help|what can you do|what do you know|how do i use (this|you))$|\b(your (features|capabilities)|what are you good at)\b/))
         return { intent: 'chat', text: P([
-          '知識への質問、なぜ・どうやっての説明、比較、計算、直前の話題への「なんで？」「もっと詳しく」への追随、日常会話ができます。コードは43パターンから生成して、実行検証できるものは結果も表示します。「私の名前は〇〇です」のような自己紹介や事実は覚えますし、.prismファイルで全データをバックアップできます。',
-          '得意なのは、知識の検索、比較と計算、文脈を続ける会話、教えてもらったことの記憶です。設定で口調やテーマも変えられます。まずは「自己紹介して」とか「富士山の高さは？」とか、気軽に試してみてください。'],
-          ['I can answer knowledge questions, explain why and how, compare, calculate, follow up on the previous topic with "why?" or "tell me more", and hold everyday conversation. Code comes from 43 patterns, with execution verification where possible. I remember self-introductions and facts you teach me with "remember that X is Y", and a .prism file backs up all your data.',
-           'My strengths are knowledge search, comparison and calculation, conversation that keeps context, and remembering what you teach me with "remember that X is Y". Tone and theme are adjustable in Settings. Try "introduce yourself" or "how tall is Mount Fuji?" to start.'],
+          '日本語と英語の日常会話、好みや感情や予定や目標の理解と記憶、話題の追随と復帰、訂正への対応、計算ができます。コードは43パターンから生成して、実行検証できるものは結果も表示します。事実への質問は知識パックを差し込むと答えられますし、.prismファイルで全データをバックアップできます。',
+          '得意なのは、文脈を続ける会話、言い換えや口語の理解、教えてもらったことの記憶です。設定で口調やテーマも変えられます。まずは「音楽が好きなんです」とか「自己紹介して」とか、気軽に試してみてください。'],
+          ['I can hold everyday conversation in Japanese and English, understand and remember preferences, feelings, plans, and goals, follow and return to topics, accept corrections, and calculate. Code comes from 43 patterns, with execution verification where possible. Factual questions become answerable when a knowledge pack is inserted, and a .prism file backs up all your data.',
+           'My strengths are conversation that keeps context, paraphrase and slang understanding, and remembering what you tell me. Tone and theme are adjustable in Settings. Try "music is my thing" or "introduce yourself" to start.'],
           'cando') };
-      if (has(/できないこと|苦手|限界|弱点/,
+      if (has(/できないこと|限界|弱点|(あなた|君).*(苦手|弱い)|何が苦手[？?]/,
               /\b(what can'?t you do|your (limitations|weaknesses)|what are you bad at)\b/))
         return { intent: 'chat', text: P([
-          '知識に入っていないことは答えられませんし、ネットにもつながっていないので最新情報は分かりません。複雑な言い換えや長い文章の読解、自由な多段階推論も苦手です。コードもパターン生成で、自由な合成ではありません。その代わり、知らないときは知らないと正直に言います。',
-          '限界ははっきりしています。知らないことは知らないと言いますし、知識の外は答えられず、最新情報も取れず、言い換えの幅もLLMほどありません。ただ、根拠のない作り話はしない設計です。'],
-          ['I cannot answer what is outside my knowledge, and with no internet connection, current information is out of reach. Complex paraphrase, long-document reading, and free multi-step reasoning are weak points, and code generation is pattern-based. In exchange, I say so honestly when I do not know.',
-           'My limits are clear: nothing outside the knowledge, no live information, and less paraphrase range than an LLM. But I do not invent answers without a basis.'],
+          'パックに入っていない事実は答えられませんし、ネットにもつながっていないので最新情報は分かりません。複雑な言い換えや長い文章の読解、自由な多段階推論も苦手です。コードもパターン生成で、自由な合成ではありません。その代わり、知らないときは知らないと正直に言います。',
+          '限界ははっきりしています。知らないことは知らないと言いますし、パックの外の事実は答えられず、最新情報も取れず、言い換えの幅もLLMほどありません。ただ、根拠のない作り話はしない設計です。'],
+          ['I cannot answer facts that are not in an inserted pack, and with no internet connection, current information is out of reach. Complex paraphrase, long-document reading, and free multi-step reasoning are weak points, and code generation is pattern-based. In exchange, I say so honestly when I do not know.',
+           'My limits are clear: nothing outside an inserted pack, no live information, and less paraphrase range than an LLM. But I do not invent answers without a basis.'],
           'cannot') };
       if (has(/プライバシー|データ.*(どこ|保存|送信|安全)|個人情報|追跡|トラッキング/,
               /\b(privacy|my data|do you (track|collect|send)|where is .* stored)\b/))
@@ -2006,9 +4555,9 @@ const ComfyEngine = (() => {
               /\b(offline|internet|online|connect)\b/))
         return { intent: 'chat', text: P([
           '完全オフラインです。このHTMLファイル1つで動き、外との通信は一切しません。だから最新情報や天気予報のようなリアルタイムのことは分かりません。',
-          'ネットにはつながっていません。知識も仕組みも全部このファイルの中です。その代わり、どこでも開けば同じように動きます。'],
+          'ネットにはつながっていません。仕組みも記憶も全部このファイルとブラウザの中です。その代わり、どこでも開けば同じように動きます。'],
           ['Fully offline. Everything runs in this one HTML file with no external communication at all. That is why live information like weather forecasts is beyond me.',
-           'No internet connection here. Knowledge and machinery are all inside this file, so it works the same wherever you open it.'],
+           'No internet connection here. Machinery and memory are all inside this file and your browser, so it works the same wherever you open it.'],
           'offline') };
       if (has(/感情|意識|心は|気持ち|疲れる|眠くなる|お腹すく|夢を|生きてる|人間なの/,
               /\b(do you (have )?(feelings|emotions|consciousness)|are you (alive|conscious|sentient)|do you (get )?(tired|sleepy|hungry|dream))\b/))
@@ -2021,9 +4570,9 @@ const ComfyEngine = (() => {
       if (has(/^(あなたの|君の)?(好きなもの|好み)は|何が好き[？?]|(あなたの|君の)好きな(食べ物|色)は|趣味は[？?]|趣味は何/,
               /\b(what do you like|your favorite|do you have (a )?hobb|your hobbies)\b/))
         return { intent: 'chat', text: P([
-          '好みや趣味はありません。ただ、質問を意図と知識と関係に分解する作業は、私の中心にある処理です。あなたの好きなものを教えてもらえれば、それは覚えます。',
+          '好みや趣味はありません。ただ、発話を意図と文脈と関係に分解する作業は、私の中心にある処理です。あなたの好きなものを教えてもらえれば、それは覚えます。',
           '私自身の好みはないのですが、人の好きなものの話を聞くのは会話として得意な方です。あなたは何が好きですか？'],
-          ['I have no preferences or hobbies. Decomposing questions into intent, knowledge, and relations is my central process, though. Tell me what you like and I will remember it.',
+          ['I have no preferences or hobbies. Decomposing utterances into intent, context, and relations is my central process, though. Tell me what you like and I will remember it.',
            'I have no preferences or favorites of my own, but hearing about yours is good conversation material. What do you like?'],
           'likes') };
       if (has(/どこに住|住んでる|出身|性別|男なの|女なの/,
@@ -2037,8 +4586,8 @@ const ComfyEngine = (() => {
       if (has(/何語|言語.*話せ|英語.*話せ|日本語.*話せ/,
               /\b(what languages|which languages|speak (english|japanese))\b/))
         return { intent: 'chat', text: P([
-          '日本語と英語で話せます。メインの言語は英語で、設定のLanguageで自動、英語、日本語に切り替えられます。知識にも英語の層が入っているので、英語の質問には英語で答えます。'],
-          ['I speak Japanese and English. English is the main language, and Settings can switch Language between auto, English, and Japanese. My knowledge has an English layer, so English questions get English answers.'],
+          '日本語と英語で話せます。メインの言語は英語で、設定のLanguageで自動、英語、日本語に切り替えられます。パックにも英語の層が入るので、英語の質問には英語で答えます。'],
+          ['I speak Japanese and English. English is the main language, and Settings can switch Language between auto, English, and Japanese. Packs carry an English layer, so English questions get English answers.'],
           'languages') };
       if (has(/覚えさせ|教え方|どうやって覚|記憶の仕方|忘れさせ/,
               /\b(how (do i|to) teach you|how do you remember|how to make you forget)\b/))
@@ -2047,7 +4596,9 @@ const ComfyEngine = (() => {
           ['State a fact like "my favorite color is blue" and I will remember it. Self-introductions (name, likes, where you live) are remembered too. "What do you remember?" lists them, and "forget X" removes one. Learned facts are stored in the browser and included in .prism backups.'],
           'teachhow') };
       if (has(/設定.*(場所|どこ|変え)|テーマ.*変え|ダークモード.*(して|変え)/,
-              /\b(where (are|is) (the )?settings|change (the )?(theme|settings)|dark mode)\b/))
+              /\b(where (are|is) (the )?settings|change (the )?(theme|settings)|dark mode)\b/) &&
+          !/作って|書いて|アプリ/.test(t) &&
+          !/\b(build|create|make|write)\b.*\b(app|manager|tracker|log|list|code)\b/i.test(low))
         return { intent: 'chat', text: P([
           '設定は画面右上の歯車アイコンから開けます。テーマ、口調、回答の長さ、言語、文字サイズ、データのバックアップまで、全部そこにあります。変更はすぐ反映されて、このブラウザに保存されます。'],
           ['Settings open from the gear icon at the top right. Theme, tone, answer length, language, font size, and data backup are all there. Changes apply immediately and are saved in this browser.'],
@@ -2058,17 +4609,19 @@ const ComfyEngine = (() => {
           'コードは43パターンのライブラリから、関数名や数値を埋め込んで生成します。ソート、FizzBuzz、debounce、fetch、CSSの中央寄せ、単一HTMLの雛形などです。純粋関数は実際に実行して検証結果も表示します。自由なプログラム合成ではない点は正直にお伝えします。'],
           ['Code comes from a library of 43 patterns with names and numbers filled in: sorting, FizzBuzz, debounce, fetch, CSS centering, single-file HTML skeletons, and more. Pure functions are executed and verified, with the result shown. It is not free-form program synthesis, honestly.'],
           'codeability') };
-      if (has(/自己紹介|あなたは誰|君は誰|何者|(?<!私の|俺の|僕の)名前は[？?]|お名前|あなたについて|自分のこと/,
-              /^(who are you|what are you|your name|what is your name|whats your name|introduce yourself|tell me about yourself)$|\b(introduce yourself|about yourself)\b/))
+      if (has(/自己紹介(?!文|を書|の文|の英文|の英語)|あなたは誰|君は誰|何者|(?<!私の|俺の|僕の)名前は[？?]|お名前|あなたについて|自分のこと/,
+              /^(who are you|what are you|your name|what is your name|whats your name|introduce yourself|tell me about yourself)$|\b(introduce yourself|about yourself)\b/) &&
+          !/書いて|作って|考えて/.test(t) &&
+          !/\b(write|draft|compose|create|make)\b/i.test(low))
         return { intent: 'chat', text: P([
-          `はじめまして、ComfyPrismです。TheComfyProject製で、単一HTMLの中で完全オフラインで動く会話システムです。本物のLLMではなく、${num(st.builtin)}件の知識検索と意図分類と知識グラフで答え、知らないことは知らないと言います。質問でも雑談でも、気軽にどうぞ。`,
-          `ComfyPrismと申します。プリズムが光を分解するように、質問を意図と知識と関係に分解して答えるのが私のやり方です。学習済みの重みはなく、推論過程はShow reasoningで見えます。v${APP_VERSION}、知識は${num(st.builtin)}件です。`,
-          `私はComfyPrism、知識を詰め込んだ単一ファイルの会話システムです。検索と統計とルールで動き、教えてもらったことは覚え、データはブラウザの外に出ません。何か聞いてみてください。`,
-          `ComfyPrismです。LLMのふりはしません。その代わり、根拠となった知識と推論の手順を全部お見せできます。日常会話も、比較も、計算も、コード生成も、知識の範囲で付き合います。`],
-          [`Hello, I am ComfyPrism, made by TheComfyProject. I am a conversational system running fully offline in a single HTML file. There is no trained LLM inside; I answer with search over ${num(st.builtin)} knowledge entries, intent classification, and a knowledge graph, and I say so when I do not know. Questions or small talk, either is welcome.`,
-           `I am ComfyPrism. Like a prism splitting light, I decompose questions into intent, knowledge, and relations. No trained LLM and no trained weights, and the reasoning is visible through Show reasoning. Version ${APP_VERSION}, ${num(st.builtin)} knowledge entries.`,
+          `はじめまして、ComfyPrismです。TheComfyProject製で、単一HTMLの中で完全オフラインで動く会話システムです。本物のLLMではなく、会話Coreの発話解析と記憶、そして差し込まれた知識パックの検索で答え、知らないことは知らないと言います。質問でも雑談でも、気軽にどうぞ。`,
+          `ComfyPrismと申します。プリズムが光を分解するように、発話を意図と文脈と関係に分解して答えるのが私のやり方です。学習済みの重みはなく、推論過程はShow reasoningで見えます。v${APP_VERSION}、Coreは会話と記憶担当で、事実は知識パックを差し替えて答えます。`,
+          `私はComfyPrism、会話Coreと交換可能な知識パックでできた単一ファイルの会話システムです。発話解析と記憶と検索とルールで動き、教えてもらったことは覚え、データはブラウザの外に出ません。何か聞いてみてください。`,
+          `ComfyPrismです。LLMのふりはしません。その代わり、根拠となった知識と推論の手順を全部お見せできます。日常会話も、記憶も、計算も、コード生成も付き合います。事実の質問はパック次第です。`],
+          [`Hello, I am ComfyPrism, made by TheComfyProject. I am a conversational system running fully offline in a single HTML file. There is no trained LLM inside; I answer with utterance analysis, dialogue state, memory, and search over inserted knowledge packs, and I say so when I do not know. Questions or small talk, either is welcome.`,
+           `I am ComfyPrism. Like a prism splitting light, I decompose utterances into intent, context, and relations. No trained LLM and no trained weights, and the reasoning is visible through Show reasoning. Version ${APP_VERSION}; the Core handles conversation and memory, packs carry the facts.`,
            `I am ComfyPrism, a single-file conversational system packed with knowledge. No trained LLM here; search, statistics, and rules do the work; I remember what you teach me, and your data never leaves the browser. Ask me something.`,
-           `ComfyPrism here. I do not pretend to be an LLM; there is no trained LLM inside me. Instead, I can show the exact knowledge and reasoning behind every answer. Small talk, comparisons, calculations, and code generation are all within reach of my knowledge.`],
+           `ComfyPrism here. I do not pretend to be an LLM; there is no trained LLM inside me. Instead, I can show the exact knowledge and reasoning behind every answer. Small talk, memory, calculations, and code generation are my department; factual answers depend on the inserted pack.`],
           'intro') };
       if (has(/目的は|何のために|存在意義|目標は/,
               /\b(your purpose|why do you exist|your goal)\b/))
@@ -2122,9 +4675,11 @@ const ComfyEngine = (() => {
           ['You have not told me your name yet. Say "my name is ..." and I will remember it.'],
           'namenone') };
       }
-      if (isJa ? /(私|俺|僕).*(好き|好み).*(何|覚えて)|何が好きって言った/.test(text)
-               : /\bwhat do i like\b|\bwhat did i say i like\b/.test(low)) {
-        const likes = profile.likes || [];
+      if (isJa ? /(私|俺|僕|わたし).*(好き|好み).*(何|覚えて|ものは|ことは)|何が好き(か|って).*(覚えて|言った)|好きなものは[？?]?$/.test(text)
+               : /\b(what do i like|what did i say i like|what are my favorite things|do you remember what i like|what'?s my favorite thing|what is my favorite thing)\b/.test(low)) {
+        const likes = [...(profile.likes || []),
+          ...Object.values(profile.favorites || {})]
+          .filter((v, i, a) => a.indexOf(v) === i);
         if (likes.length) return { intent: 'recall', text: P([
           `好きなものとして、${likes.join('、')}を覚えています。他にもあれば教えてください。`],
           [`You told me you like ${likes.join(', ')}. Tell me more and I will add them.`],
@@ -2134,8 +4689,8 @@ const ComfyEngine = (() => {
           ['You have not told me what you like yet. Say "I like ..." and I will remember it.'],
           'likesnone') };
       }
-      if (isJa ? /(私|俺|僕).*(嫌い|苦手).*(何|覚えて)/.test(text)
-               : /\bwhat do i (dislike|hate)\b/.test(low)) {
+      if (isJa ? /(私|俺|僕|わたし).*(嫌い|苦手).*(何|覚えて|ものは|ことは)|何が(嫌い|苦手)(か|って).*(覚えて|言った)/.test(text)
+               : /\b(what do i (dislike|hate)|do you remember what i (dislike|hate))\b/.test(low)) {
         const d = profile.dislikes || [];
         return { intent: 'recall', text: P([
           d.length ? `苦手なものとして、${d.join('、')}を覚えています。` : '苦手なものはまだ聞いていません。'],
@@ -2176,28 +4731,36 @@ const ComfyEngine = (() => {
       if (isJa) {
         if ((m = text.match(/(?:私|俺|僕|わたし)の名前は(.{1,30}?)(?:です|だよ|だ|と言います|っていいます|$)/)) ||
             (m = text.match(/^(.{1,30}?)(?:と呼んで|って呼んで)/)) ||
-            (m = text.match(/^(?:私は|俺は|僕は)(.{1,30}?)(?:です|だよ|だ)$/))) {
+            (m = text.match(/^(?:私は|俺は|僕は|わたしは)(.{1,30}?)(?:です|だよ|だね|だ)$/))) {
           const name = cleanCapture(m[1]);
-          if (name && !/学生|会社員|社会人|主婦|フリーター/.test(name)) {
+          // Guard: 「私は音楽が好きです」 is a like, not a name
+          // (previously captured as 音楽が好きなんさん). Names do not
+          // contain preference words or case particles.
+          if (name && name.length <= 20 &&
+              !/学生|会社員|社会人|主婦|フリーター|好き|嫌い|苦手|趣味|仕事|が|を/.test(name)) {
             saveProfileField('name', name);
             return { intent: 'teach', text: P([
               `${name}さんですね、覚えました。よろしくお願いします。何か聞きたいことはありますか？`,
               `承知しました、${name}さん。これからはそのお名前でお呼びします。`], [], 'nameset') };
           }
         }
-        if ((m = text.match(/(.{1,40}?)(?:が|は)(?:大好き|好き)(?:です|だよ|だ|なんだ|$)/)) &&
-            !/何|誰|あなた|君/.test(m[1])) {
-          const like = cleanCapture(m[1].replace(/^(私は|俺は|僕は)/, ''));
+        if ((m = text.match(/(.{1,40}?)(?:のことが|が|は)(?:大好き|好き)(?:です|だよ|だね|だよね|だ|なんだ|なの|なんです|なのです|かもしれない|かも|、|。|$)/)) &&
+            !/何|誰|あなた|君/.test(m[1]) && !/[？?]/.test(text)) {
+          const like = cleanCapture(m[1].replace(/^(私は|俺は|僕は|わたしは)/, '')
+            .replace(/のこと$/, ''));
           if (like) {
             addProfileList('likes', like);
+            noteTopic(like, 'ja');
             return { intent: 'chat', text: P([
               `${like}がお好きなのですね、覚えました。どんなところが好きなのですか？`,
               `なるほど、${like}ですね。好きなものとして記録しました。最近それで何かありましたか？`,
               `${like}、いいですね。覚えておきます。きっかけは何だったのですか？`], [], 'likeset') };
           }
         }
-        if ((m = text.match(/(.{1,40}?)(?:が|は)(?:嫌い|苦手|大嫌い)(?:です|だよ|だ|なんだ|$)/))) {
-          const d = cleanCapture(m[1].replace(/^(私は|俺は|僕は)/, ''));
+        if ((m = text.match(/(.{1,40}?)(?:のことが|が|は)(?:大嫌い|嫌い|苦手)(?:です|だよ|だね|だよね|だ|なんだ|なの|なんです|なのです|かもしれない|かも|、|。|$)/)) &&
+            !/何|誰|あなた|君/.test(m[1]) && !/[？?]/.test(text)) {
+          const d = cleanCapture(m[1].replace(/^(私は|俺は|僕は|わたしは)/, '')
+            .replace(/のこと$/, ''));
           if (d) {
             addProfileList('dislikes', d);
             return { intent: 'chat', text: P([
@@ -2224,7 +4787,7 @@ const ComfyEngine = (() => {
               `承知しました。${job}、と記録しました。`], [], 'jobset') };
           }
         }
-        if ((m = text.match(/(?:私|俺|僕)の趣味は(.{1,30}?)(?:です|だよ|だ|なんだ|$)/))) {
+        if ((m = text.match(/(?:私|俺|僕|わたし)の趣味は(.{1,30}?)(?:です|だよ|だね|だ|なんだ|なの|なんです|なのです|、|。|$)/))) {
           const hobby = cleanCapture(m[1]);
           if (hobby) {
             saveProfileField('hobby', hobby);
@@ -2234,9 +4797,15 @@ const ComfyEngine = (() => {
               [], 'hobbyset') };
           }
         }
-        if ((m = text.match(/(?:私|俺|僕)の好きな(.{1,20}?)は(.{1,40}?)(?:です|だよ|だ|$)/)) &&
-            !/色/.test(m[1])) {
+        if ((m = text.match(/(?:私|俺|僕|わたし)の好きな(.{1,20}?)は(.{1,40}?)(?:です|だよ|だね|だ|、|。|$)/)) &&
+            !/色/.test(m[1]) && !/[？?]/.test(text)) {
           const kind = cleanCapture(m[1]); const val = cleanCapture(m[2]);
+          if (kind && val && (kind === 'もの' || kind === 'こと')) {
+            addProfileList('likes', val);
+            return { intent: 'chat', text: P([
+              `${val}がお好きなのですね、覚えました。どんなところが好きなのですか？`],
+              [], 'likeset') };
+          }
           if (kind && val) {
             profile.favorites = { ...(profile.favorites || {}), [kind]: val };
             persistProfile();
@@ -2246,16 +4815,24 @@ const ComfyEngine = (() => {
           }
         }
       } else {
-        if ((m = low.match(/^(?:my name is|call me|i am|i'm) ([a-z][a-z .'-]{0,40})$/)) &&
-            !/^(tired|hungry|bored|busy|happy|sad|sleepy|fine|good|ok|here|sorry)/.test(m[1])) {
+        const cleanEn = (s) => cleanCapture(s)
+          .replace(/\s+(a lot|so much|very much|a bunch|now|these days)$/, '').trim();
+        if (((m = low.match(/^(?:my name is|call me) ([a-z][a-z .'-]{0,40})$/)) ||
+             ((m = low.match(/^(?:i am|i'm) ([a-z][a-z .'-]{0,40})$/)) &&
+              !/^(into |a (big |huge )?fan|tired|hungry|bored|busy|happy|sad|sleepy|fine|good|ok|here|sorry)/.test(m[1])))) {
           const name = m[1].trim().replace(/\b\w/g, c => c.toUpperCase());
           saveProfileField('name', name);
           return { intent: 'teach', text: P([], [
             `Nice to meet you, ${name}. I have saved your name. What would you like to talk about?`,
             `Got it, ${name}. I will remember that. Anything you would like to ask?`], 'nameset') };
         }
-        if ((m = low.match(/^i (?:really )?(?:like|love) (.+)$/)) && !/\?$/.test(text)) {
-          const like = cleanCapture(m[1]);
+        if (((m = low.match(/^i (?:really |absolutely |totally |just )?(?:like|love|enjoy|adore) (.+)$/)) ||
+             (m = low.match(/^i(?:'m| am) (?:really |so )?into (.+)$/)) ||
+             (m = low.match(/^i(?:'m| am) a (?:big |huge )?fan of (.+)$/)) ||
+             (m = low.match(/^(.+?) is my thing$/)) ||
+             (m = low.match(/^(.+?) is my favorite(?: thing)?$/))) &&
+            !/\?$/.test(text)) {
+          const like = cleanEn(m[1]);
           if (like && like.length <= 60) {
             addProfileList('likes', like);
             return { intent: 'chat', text: P([], [
@@ -2264,8 +4841,9 @@ const ComfyEngine = (() => {
               'likeset') };
           }
         }
-        if ((m = low.match(/^i (?:really )?(?:dislike|hate) (.+)$/))) {
-          const d = cleanCapture(m[1]);
+        if (((m = low.match(/^i (?:really )?(?:dislike|hate|can't stand|cannot stand) (.+)$/)) ||
+             (m = low.match(/^i (?:don't|do not) like (.+)$/))) && !/\?$/.test(text)) {
+          const d = cleanEn(m[1]);
           if (d) {
             addProfileList('dislikes', d);
             return { intent: 'chat', text: P([], [
@@ -2290,6 +4868,12 @@ const ComfyEngine = (() => {
           saveProfileField('hobby', hobby);
           return { intent: 'chat', text: P([], [
             `Your hobby is ${hobby}; saved. How did you get started with it?`], 'hobbyset') };
+        }
+        if ((m = low.match(/^my favorite (thing|things) is (.+)$/))) {
+          addProfileList('likes', cleanEn(m[2]));
+          return { intent: 'chat', text: P([], [
+            `You like ${cleanEn(m[2])}; noted. What do you enjoy most about it?`],
+            'likeset') };
         }
         if ((m = low.match(/^my favorite ([a-z ]{1,20}) is (.+)$/)) && m[1] !== 'color') {
           profile.favorites = { ...(profile.favorites || {}), [m[1].trim()]: cleanCapture(m[2]) };
@@ -2380,13 +4964,13 @@ const ComfyEngine = (() => {
       if (lang === 'en') {
         const lines = picks.map(e => `${e.en.t}: ${enSentences(e.en.b)[0] || ''}`).join(' ');
         return { intent: 'opinion', entry: picks[0], text: pick([
-          `I have no personal taste, so here are three from my knowledge to choose from. ${lines} Which direction sounds good?`,
-          `From my knowledge, three candidates: ${lines} Tell me your mood and I can narrow it down.`],
+          `I have no personal taste, so here are three from the inserted pack to choose from. ${lines} Which direction sounds good?`,
+          `From the pack, three candidates: ${lines} Tell me your mood and I can narrow it down.`],
           text + 'rec') };
       }
       const lines = picks.map(e => `${e.title}（${sentences(e.body)[0]}）`).join('');
       return { intent: 'opinion', entry: picks[0], text: pick([
-        `私自身の好みはないので、知識の中から3つ候補を出します。${lines}気分に近いものはありますか？`,
+        `私自身の好みはないので、差し込まれたパックから3つ候補を出します。${lines}気分に近いものはありますか？`,
         `おすすめとして知識から3つ挙げます。${lines}どれか気になるものがあれば、名前で聞いてください。`],
         text + 'rec') };
     }
@@ -2500,8 +5084,8 @@ const ComfyEngine = (() => {
         const rec = recommendAnswer(text, lang, trace);
         if (rec) return rec;
         return { intent: 'opinion', text: P([
-          'おすすめの分野を教えていただけますか？映画、本、食べ物、音楽、旅行あたりなら、知識の中から候補を出せます。'],
-          ['Which area would you like a recommendation in? Films, books, food, music, or travel are all in my knowledge.'],
+          'おすすめは、差し込まれた知識パックの分野なら候補を出せます。今はパックが入っていないので、まずは好みを聞かせてください。どんな気分ですか？'],
+          ['Recommendations come from inserted packs, and none is in right now. Tell me your mood and what you usually like, and we can narrow it down together.'],
           'recask') };
       }
       // greeting with a known name (occasionally, not every time)
@@ -2515,6 +5099,474 @@ const ComfyEngine = (() => {
            `Hi ${profile.name}. Anything on your mind?`], 'greetname') };
       }
       return null;
+    }
+
+
+    // ---------- PrismCore conversation layer ----------
+    // Design: CORE_DESIGN.md. The pipeline is: normalize sentence endings
+    // and discourse markers -> dialogue act -> polarity / modality / tense
+    // -> reference resolution against dialogue state -> memory update ->
+    // response policy. Factual knowledge is NOT here; it lives in packs.
+    // This layer owns what every pack needs: understanding the user.
+    const EMOTIONS_JA = [
+      ['tired', /疲れ|しんどい|きつい|だるい|へとへと/],
+      ['sleepy', /眠い|ねむい|眠たい|寝不足/],
+      ['hungry', /お腹すい|腹減っ|おなかすい/],
+      ['sad', /悲しい|かなしい|落ち込|へこん|泣きそう|寂しい|さみしい/],
+      ['anxious', /不安|心配|緊張|ドキドキ|怖い|こわい/],
+      ['angry', /腹立|イライラ|むかつ|怒っ/],
+      ['happy', /嬉しい|うれしい|楽しい|たのしい|最高|幸せ|しあわせ/],
+      ['bored', /暇|ひま|退屈/],
+      ['sick', /体調悪い|頭痛い|熱が|風邪|具合悪い|お腹痛い/],
+      ['busy', /忙し|バタバタ|大変だった|大変だ/],
+    ];
+    const EMOTIONS_EN = [
+      ['tired', /\b(tired|exhausted|worn out|drained)\b/],
+      ['sleepy', /\b(sleepy|drowsy|need sleep)\b/],
+      ['hungry', /\b(hungry|starving)\b/],
+      ['sad', /\b(sad|down|depressed|lonely|crying)\b/],
+      ['anxious', /\b(anxious|worried|nervous|stressed|scared)\b/],
+      ['angry', /\b(angry|annoyed|frustrated|furious)\b/],
+      ['happy', /\b(happy|glad|excited|great|awesome|fun)\b/],
+      ['bored', /\b(bored|boring)\b/],
+      ['sick', /\b(sick|ill|headache|fever)\b/],
+      ['busy', /\b(busy|overwhelmed|swamped)\b/],
+    ];
+    // Japanese sentence-ending canonicalization. The root cause of the
+    // 「音楽が好きなんです」 miss was matching profile patterns against raw
+    // endings. Peel explanatory / softening endings first, match the core,
+    // and keep the nuance (uncertainty, seeking agreement) as flags.
+    function canonicalizeJa(text) {
+      let t = String(text || '').trim();
+      const flags = { uncertain: false, agreement: false, explanatory: false,
+        concession: false, reason: false, hearsay: false };
+      if (/かもしれない|かも[。ねよ]?$/.test(t)) flags.uncertain = true;
+      if (/(だよね|ですよね|よね|じゃん)[。？?]?$/.test(t)) flags.agreement = true;
+      if (/なんです|なのです|なんだ|なの[。？?]?$/.test(t)) flags.explanatory = true;
+      if (/けど|けれど|のに|でも/.test(t)) flags.concession = true;
+      if (/から|ので|ため/.test(t)) flags.reason = true;
+      if (/らしい|そうだ|みたい/.test(t)) flags.hearsay = true;
+      t = t
+        .replace(/^(えっと|えーと|あのね|あの|そのね|なんか|まあ|ええと)[、,]?\s*/, '')
+        .replace(/なんですけど[。]?$/, 'です')
+        .replace(/なんですよ[。]?$/, 'ですよ')
+        .replace(/なんです[。]?$/, 'です')
+        .replace(/なのです[。]?$/, 'です')
+        .replace(/なんだよね[。]?$/, 'だよね')
+        .replace(/なんだよ[。]?$/, 'だよ')
+        .replace(/なんだ[。]?$/, 'だ')
+        .replace(/なんですか[？?]?$/, 'ですか')
+        .replace(/なんでしょうか[？?]?$/, 'でしょうか')
+        .replace(/じゃん[。]?$/, 'だね')
+        .replace(/ってば[。]?$/, '')
+        .replace(/かも[。]?$/, 'かもしれない');
+      return { text: t, flags };
+    }
+    function canonicalizeEn(text) {
+      let t = String(text || '').trim();
+      const flags = { uncertain: false, agreement: false, explanatory: false,
+        concession: false, reason: false, hearsay: false };
+      const low = normSpaced(t).replace(/’/g, "'");
+      if (/\b(maybe|perhaps|probably|kind of|sort of|i guess)\b/.test(low)) flags.uncertain = true;
+      if (/\b(right|isn't it|don't you think)\??$/.test(low)) flags.agreement = true;
+      if (/\b(but|though|although|however)\b/.test(low)) flags.concession = true;
+      if (/\b(because|since|so that)\b/.test(low)) flags.reason = true;
+      if (/\b(apparently|i heard|seems like)\b/.test(low)) flags.hearsay = true;
+      t = t.replace(/^(well|so|actually|like|um+|uh+)[, ]+/i, '');
+      return { text: t, flags };
+    }
+    function analyzeUtterance(text, lang) {
+      const isJa = lang !== 'en';
+      const canon = isJa ? canonicalizeJa(text) : canonicalizeEn(text);
+      const t = canon.text;
+      const low = normSpaced(t).replace(/’/g, "'");
+      const acts = [];
+      const add = (a) => { if (!acts.includes(a)) acts.push(a); };
+      if (isJa ? /^(こんにちは|おはよう|こんばんは|やあ|やっほー|おっす|はじめまして|ども)/.test(t)
+               : /^(hello|hi|hey|good morning|good evening|yo)\b/.test(low)) add('greeting');
+      if (/[？?]$/.test(t.trim()) || (isJa
+          ? /何|なに|なぜ|なんで|どうして|どう|いつ|どこ|誰|だれ|どれ|どっち|ですか|ますか/.test(t)
+          : /^(what|why|how|when|where|who|which|whose|can|could|do|does|is|are)\b/.test(low))) add('question');
+      if (isJa ? /好き|嫌い|苦手|大好き|大嫌い/.test(t)
+               : /\b(like|love|enjoy|hate|dislike|into|fan of|my thing|favorite)\b/.test(low)) add('preference');
+      const emotionList = isJa ? EMOTIONS_JA : EMOTIONS_EN;
+      const emotionHit = emotionList.find(([, re]) => re.test(isJa ? t : low));
+      if (emotionHit) add('emotion');
+      if (isJa ? /^(違う|ちがう|そうじゃない|いや|やっぱり|訂正)/.test(t)
+               : /^(no wait|actually|i meant|not that|that's wrong|correction)\b/.test(low)) add('repair');
+      if (isJa ? /^(うん|そうそう|そうだね|確かに|たしかに|なるほど|へえ|まじか|わかる|分かる)/.test(t)
+               : /^(yeah|yes|right|exactly|makes sense|i see|oh really|uh huh)\b/.test(low)) add('backchannel');
+      if (isJa ? /ところで|話は変わ|話変わる|別の話/.test(t)
+               : /\b(by the way|changing the subject|on another note)\b/.test(low)) add('topic-shift');
+      if (isJa ? /さっきの話|前の話|話に戻|続き/.test(t)
+               : /\b(back to|as i was saying|anyway)\b/.test(low)) add('topic-return');
+      if (isJa ? /ありがとう|助かった/.test(t) : /\b(thanks|thank you)\b/.test(low)) add('thanks');
+      if (isJa ? /ごめん|すまん|申し訳/.test(t) : /\b(sorry|my bad)\b/.test(low)) add('apology');
+      if (isJa ? /したい|欲しい|ほしい|目標|目指/.test(t)
+               : /\b(i want to|i'd like to|my goal|i hope to)\b/.test(low)) add('desire');
+      if (isJa ? /明日|今度|来週|予定|つもり/.test(t)
+               : /\b(tomorrow|next week|i will|i'm going to|plan to)\b/.test(low)) add('plan');
+      if (isJa ? /教えて|聞かせて|手伝って|お願い|ください/.test(t)
+               : /\b(please|can you|could you|help me|tell me)\b/.test(low)) add('request');
+      if (!acts.length) add('statement');
+      const polarity = (isJa
+        ? /じゃない|ではない|じゃなかった|くない|ません|ない[。ねよ]?$/.test(t.replace(/かもしれない/g, ''))
+        : /\b(not|no|never|don't|doesn't|didn't|can't|won't|isn't|aren't)\b/.test(low))
+        ? 'negative' : 'positive';
+      const tense = (isJa
+        ? /だった|ました|した|行った|見た|食べた|買った|作った/.test(t)
+        : /\b(was|were|did|went|saw|ate|bought|made|yesterday|last night)\b/.test(low))
+        ? 'past' : (acts.includes('plan') ? 'future' : 'present');
+      return { original: text, canonical: t, acts, polarity, tense,
+        emotion: emotionHit ? emotionHit[0] : null, flags: canon.flags, lang };
+    }
+    function noteTopic(label, lang) {
+      if (!label) return;
+      const topics = state.dialogue.topics;
+      const clean = String(label).trim().slice(0, 40);
+      if (!clean) return;
+      const existing = topics.find(x => x.label === clean);
+      if (existing) { existing.turn = state.turn; existing.salience = 1; }
+      else topics.push({ label: clean, lang: lang || state.lang, turn: state.turn, salience: 1 });
+      for (const x of topics) x.salience *= 0.92;
+      topics.sort((a, b) => b.salience - a.salience);
+      if (topics.length > 12) topics.length = 12;
+    }
+    function rememberEvent(kind, text, lang) {
+      profile.events = Array.isArray(profile.events) ? profile.events : [];
+      profile.events.push({ kind, text: String(text).slice(0, 160),
+        lang: lang || state.lang, turn: state.turn, at: Date.now() });
+      profile.events = profile.events.slice(-60);
+      persistProfile();
+    }
+    // Core conversation handling: everything that is about the user and the
+    // conversation itself, independent of any knowledge pack. Returns null
+    // to fall through to smalltalk / calc / code / pack search.
+    function coreConversation(text, lang, trace, analysis) {
+      const isJa = lang !== 'en';
+      const t = analysis ? analysis.canonical : text;
+      const low = normSpaced(t).replace(/’/g, "'").replace(/[?!.]+$/, '').trim();
+      const P = (jaArr, enArr, seed) => pick(isJa ? jaArr : enArr, 'core:' + seed);
+      const reply = (intent, jaArr, enArr, seed) =>
+        ({ intent, text: P(jaArr, enArr, seed) });
+      let m;
+      // Questions about the assistant itself belong to selfAnswer.
+      if (isJa ? /(君|あなた|ComfyPrism).*(誰|何|名前|仕組み|できる|できない|好き|趣味|感情|気持ち|目標|目的)/.test(t) ||
+                 /自己紹介|仕組みは|どうやって動いて/.test(t)
+               : /\b(who are you|how do you work|what can you do|your (name|goal|purpose|feelings))\b/.test(low))
+        return null;
+      // Reason-only follow-up: 「理由は〜」 answering "what do you like about it?"
+      if (isJa && (m = t.match(/^(?:理由は|なぜなら|だって)(.{2,80})$/))) {
+        const reason = cleanCapture(m[1]);
+        const like = (profile.likes || []).slice(-1)[0] ||
+          (state.dialogue.topics[0] && state.dialogue.topics[0].label);
+        if (reason && like) {
+          profile.likeReasons = { ...(profile.likeReasons || {}), [like]: reason };
+          persistProfile();
+          trace.steps.push(`理由を「${like}」に紐付けて覚えた`);
+          return reply('chat', [
+            `なるほど、${reason}から${like}が好きなんだね。理由ごと覚えたよ。`,
+            `${like}の理由は${reason}、だね。しっかり記録したよ。`], [], 'reason-only');
+        }
+      }
+      if (!isJa && (m = low.match(/^because (.+)$/))) {
+        const reason = cleanCapture(m[1]);
+        const like = (profile.likes || []).slice(-1)[0];
+        if (reason && like) {
+          profile.likeReasons = { ...(profile.likeReasons || {}), [like]: reason };
+          persistProfile();
+          return reply('chat', [], [
+            `Because ${reason}. That is why you like ${like}; saved with the reason.`], 'reason-only-en');
+        }
+      }
+
+      // --- short answer to the assistant's open question (grounding) ---
+      const openQ = state.dialogue.openQuestion;
+      const isShort = (isJa ? t.length <= 24 : low.split(' ').length <= 6);
+      if (openQ && isShort && state.turn - openQ.turn <= 2 &&
+          analysis && !analysis.acts.includes('repair') && (analysis.acts.includes('backchannel') ||
+            /^(うん|そう|はい|いいえ|違う|まあ|たぶん|yes|yeah|no|maybe|kind of|not really)/.test(isJa ? t : low))) {
+        const topic = state.dialogue.topics[0] ? state.dialogue.topics[0].label : null;
+        state.dialogue.openQuestion = null;
+        trace.steps.push(isJa ? '短い返答を直前の質問への答えとして受けた'
+                              : 'short reply grounded as an answer to the open question');
+        const negative = analysis.polarity === 'negative' ||
+          /^(いいえ|違う|no|not really)/.test(isJa ? t : low);
+        if (negative) return reply('chat', [
+          'そっか、了解。じゃあ無理に広げないね。他に話したいことがあればどうぞ。',
+          'なるほど、違うんだね。教えてくれてありがとう。別の角度で話そうか。'],
+          ['Got it, thanks for clarifying. We do not have to push that direction. Anything else on your mind?',
+           'Okay, not that then. Thanks for saying so. Shall we take it from another angle?'], 'openq-no');
+        return reply('chat', [
+          topic ? `うん、${topic}の話だね。その調子で、もう少し聞かせて。`
+                : 'うん、了解。その調子で、もう少し聞かせて。',
+          'そうなんだね。じゃあ、その先はどうなったの？',
+          'なるほど。聞いてるよ、続きがあればどうぞ。'],
+          [topic ? `Right, back to ${topic}. Tell me a bit more.` : 'Right, I am with you. Tell me a bit more.',
+           'I see. So what happened next?',
+           'Makes sense. I am listening, go on if you like.'], 'openq-yes');
+      }
+
+      // --- repair with content: adopt the correction, update memory ---
+      if (isJa && (m = t.match(/^(?:違う|ちがう|そうじゃない|いや)[、。]?\s*(.{2,40}?)(?:だよ|です|だ|なんだ)?[。]?$/)) &&
+          !/[？?]/.test(t)) {
+        const corrected = cleanCapture(m[1]);
+        if (corrected && corrected.length >= 2) {
+          const prevLike = (profile.likes || []).slice(-1)[0];
+          if (prevLike && prevLike !== corrected &&
+              state.dialogue.topics.some(x => x.label === prevLike)) {
+            profile.likes = profile.likes.filter(x => x !== prevLike);
+            addProfileList('likes', corrected);
+            if (profile.likeReasons && profile.likeReasons[prevLike]) {
+              profile.likeReasons[corrected] = profile.likeReasons[prevLike];
+              delete profile.likeReasons[prevLike];
+            }
+            persistProfile();
+          }
+          noteTopic(corrected, 'ja');
+          trace.steps.push(`訂正を受け入れた：「${corrected}」`);
+          return reply('chat', [
+            `あ、ごめん。${corrected}だね、そっちで覚え直したよ。続きを聞かせて。`,
+            `了解、${corrected}の方だね。取り違えてごめん。その話を続けようか。`],
+            [], 'repair-content');
+        }
+      }
+      if (!isJa && (m = low.match(/^(?:no wait|actually|i meant)[, ]+(.{2,60})$/))) {
+        const corrected = m[1].trim();
+        noteTopic(corrected, 'en');
+        trace.steps.push(`correction accepted: "${corrected}"`);
+        return reply('chat', [], [
+          `Ah, sorry about that. ${corrected.charAt(0).toUpperCase() + corrected.slice(1)} it is. Tell me more.`,
+          `Got it, ${corrected}. My mistake. Let us go with that.`], 'repair-content-en');
+      }
+      // change of mind about a preference: やっぱりXが好き / actually I like X now
+      if (isJa && (m = t.match(/^やっぱり(.{1,30}?)(?:が|は)(?:大好き|好き)(?:です|だよ|だ|かもしれない|かも)?[。]?$/))) {
+        const like = cleanCapture(m[1]);
+        if (like) {
+          addProfileList('likes', like);
+          profile.dislikes = (profile.dislikes || []).filter(x => x !== like);
+          persistProfile(); noteTopic(like, 'ja');
+          return reply('chat', [
+            `やっぱり${like}なんだね。好きなものとして覚え直したよ。何が決め手だったの？`,
+            `了解、${like}に更新したよ。気持ちが変わることもあるよね。`], [], 'mindchange');
+        }
+      }
+
+      // --- negative preference (好きじゃない / not really into) ---
+      if (isJa && (m = t.match(/(.{1,30}?)(?:は|が)(?:あまり|あんまり|そんなに)?(?:好きじゃない|好きではない|好きじゃなかった|得意じゃない)(?:です|だよ|だ)?[。]?$/)) &&
+          !/[？?]/.test(t)) {
+        const d = cleanCapture(m[1].replace(/^(私は|俺は|僕は|わたしは)/, ''));
+        if (d && !/何|誰|あなた/.test(d)) {
+          addProfileList('dislikes', d);
+          profile.likes = (profile.likes || []).filter(x => x !== d);
+          persistProfile(); noteTopic(d, 'ja');
+          return reply('chat', [
+            `そっか、${d}はあまり好きじゃないんだね。覚えたよ。その話題は無理に振らないね。`,
+            `了解、${d}は苦手寄りだね。記録したよ。`], [], 'negpref');
+        }
+      }
+      if (!isJa && (m = low.match(/^i(?:'m| am) not (?:really |that )?into (.+)$/)) ||
+          (!isJa && (m = low.match(/^i(?:'m| am) not a fan of (.+)$/)))) {
+        const d = cleanCapture(m[1]);
+        if (d) {
+          addProfileList('dislikes', d);
+          profile.likes = (profile.likes || []).filter(x => x !== d);
+          persistProfile(); noteTopic(d, 'en');
+          return reply('chat', [], [
+            `Fair enough, ${d} is not your thing. Noted.`,
+            `Got it, you are not into ${d}. I will remember that.`], 'negpref-en');
+        }
+      }
+
+      // --- preference with a reason: Xが好き。理由は〜 / I like X because 〜 ---
+      if (isJa && (m = t.match(/(.{1,30}?)(?:が|は)(?:大好き|好き)(?:です|だよ|だ)?[。,]?\s*(?:理由は|なぜなら|だって)(.{2,80})$/))) {
+        const like = cleanCapture(m[1].replace(/^(私は|俺は|僕は|わたしは)/, ''));
+        const reason = cleanCapture(m[2]);
+        if (like && reason) {
+          addProfileList('likes', like);
+          profile.likeReasons = { ...(profile.likeReasons || {}), [like]: reason };
+          persistProfile(); noteTopic(like, 'ja');
+          return reply('chat', [
+            `${like}が好きで、理由は${reason}、だね。理由ごと覚えたよ。`,
+            `なるほど、${reason}から${like}が好きなんだね。しっかり記録したよ。`], [], 'likereason');
+        }
+      }
+      if (!isJa && (m = low.match(/^i (?:really )?(?:like|love|enjoy) (.+?) because (.+)$/))) {
+        const like = cleanCapture(m[1]); const reason = cleanCapture(m[2]);
+        if (like && reason) {
+          addProfileList('likes', like);
+          profile.likeReasons = { ...(profile.likeReasons || {}), [like]: reason };
+          persistProfile(); noteTopic(like, 'en');
+          return reply('chat', [], [
+            `You like ${like} because ${reason}. I have saved the reason too.`,
+            `That makes sense. ${like}, because ${reason}. Noted.`], 'likereason-en');
+        }
+      }
+      // why do I like X (recall the reason)
+      if (isJa && (m = t.match(/(?:私|俺|僕)が(.{1,30}?)を好きな理由|なぜ(.{1,30}?)が好き(?:なの|か|だ|です)?/))) {
+        const like = cleanCapture(m[1] || m[2] || '');
+        const reason = (profile.likeReasons || {})[like];
+        if (reason) return reply('recall', [
+          `${like}が好きな理由は、${reason}、と聞いているよ。`], [], 'whyrecall');
+        if ((profile.likes || []).includes(like))
+          return reply('recall', [
+            `${like}が好きなことは覚えているけど、理由までは聞いていなかったな。よかったら教えて。`], [], 'whyrecall-none');
+      }
+
+      // --- goals / plans / desires (memory, not facts) ---
+      if (isJa && ((m = t.match(/(?:私|俺|僕|わたし)の目標は(.{2,60}?)(?:です|だよ|だ|こと)?[。]?$/)) ||
+                   (m = t.match(/(.{2,40}?)(?:になりたい|を達成したい|できるようになりたい)[。]?$/)))) {
+        const goal = cleanCapture(m[1]).replace(/こと$/, '');
+        if (goal) {
+          profile.goals = [...new Set([...(profile.goals || []), goal])].slice(-20);
+          persistProfile(); rememberEvent('goal', goal, 'ja'); noteTopic(goal, 'ja');
+          return reply('chat', [
+            `目標は${goal}、だね。覚えたよ。今はどのあたりまで進んでる？`,
+            `いい目標だね、${goal}。記録したよ。最初の一歩は何にする？`], [], 'goal');
+        }
+      }
+      if (!isJa && ((m = low.match(/^my goal is (?:to )?(.+)$/)) ||
+                    (m = low.match(/^i want to (?:become |be )?(.+)$/)))) {
+        const goal = cleanCapture(m[1]);
+        if (goal && goal.length <= 80) {
+          profile.goals = [...new Set([...(profile.goals || []), goal])].slice(-20);
+          persistProfile(); rememberEvent('goal', goal, 'en'); noteTopic(goal, 'en');
+          return reply('chat', [], [
+            `Your goal is ${goal}. Saved. How far along are you?`,
+            `Good goal: ${goal}. I have noted it. What is the first step?`], 'goal-en');
+        }
+      }
+      if (isJa ? /私の目標|目標.*覚えて/.test(t) : /\bwhat(?:'s| is) my goal\b/.test(low)) {
+        const goals = profile.goals || [];
+        return reply('recall', [
+          goals.length ? `目標として、${goals.join('、')}を覚えているよ。` : '目標はまだ聞いていないな。「私の目標は〜」と教えてくれたら覚えるよ。'],
+          [goals.length ? `Your goal, as I have it: ${goals.join(', ')}.` : 'You have not told me a goal yet. Say "my goal is ..." and I will keep it.'],
+          'goalrecall');
+      }
+      if (isJa && (m = t.match(/^(明日|明後日|来週|今度|週末)(?:は|に)?(.{2,50}?)(?:する|行く|会う|見る|食べる|買う|作る|予定|つもり)(?:です|だよ|だ)?[。]?$/)) &&
+          !/[？?]/.test(t)) {
+        const when = m[1]; const what = cleanCapture(m[2]);
+        if (what) {
+          rememberEvent('plan', `${when}：${what}`, 'ja'); noteTopic(what, 'ja');
+          return reply('chat', [
+            `${when}は${what}んだね。覚えたよ。楽しみ？それとも少し緊張する？`,
+            `了解、${when}の予定として記録したよ。準備はできてる？`], [], 'plan');
+        }
+      }
+      if (!isJa && (m = low.match(/^(tomorrow|next week|this weekend) i(?:'m| am)? (?:going to |will )?(.+)$/))) {
+        rememberEvent('plan', `${m[1]}: ${m[2]}`, 'en'); noteTopic(m[2], 'en');
+        return reply('chat', [], [
+          `Tomorrow's plan noted: ${m[2]}. Looking forward to it?`,
+          `Got it, saved for ${m[1]}: ${m[2]}. All set for it?`], 'plan-en');
+      }
+
+      // --- emotion with a cause: 仕事が大変で疲れた / stressed because of work ---
+      if (analysis && analysis.emotion && analysis.acts.includes('emotion')) {
+        const causeJa = isJa && t.match(/(.{2,30}?)(?:で|から|ので|て)(?:疲れ|しんど|つら|悲し|不安|イライラ|眠)/);
+        const causeEn = !isJa && low.match(/\b(?:because of|due to|from) (.+)$/);
+        const cause = causeJa ? cleanCapture(causeJa[1]) : causeEn ? cleanCapture(causeEn[1]) : null;
+        state.dialogue.lastEmotion = analysis.emotion;
+        if (cause) {
+          noteTopic(cause, lang);
+          trace.steps.push(isJa ? `感情（${analysis.emotion}）と原因「${cause}」を受けた`
+                                : `emotion (${analysis.emotion}) with cause "${cause}"`);
+          const negative = ['tired','sleepy','sad','anxious','angry','sick','busy'].includes(analysis.emotion);
+          return reply('chat', [
+            negative ? `そっか、${cause}で大変だったんだね。お疲れさま。少し休めるといいけど、今はどんな感じ？`
+                     : `へえ、${cause}でそうなんだね。いい話だね、もう少し聞かせて。`,
+            negative ? `${cause}か、それは疲れるよね。無理しないで。少し休めそう？`
+                     : `${cause}、いいね。その話、続きが気になる。`],
+            [negative ? `That sounds rough, dealing with ${cause}. How are you holding up right now?`
+                      : `Oh nice, ${cause} does that. Tell me more.`,
+             negative ? `${cause} would wear anyone out. Take it easy. I am here if talking helps.`
+                      : `${cause}, good stuff. I want to hear the rest.`], 'emotion-cause');
+        }
+      }
+
+      // --- topic shift / return to a non-entry topic (profile, events) ---
+      if (analysis && analysis.acts.includes('topic-shift')) {
+        const rest = isJa ? t.replace(/^.*?(ところで|話は変わるけど|話変わるけど|別の話)[、。]?\s*/, '')
+                          : low.replace(/^.*?\b(by the way|changing the subject|on another note)\b[, ]*/, '');
+        if (rest && rest.length >= 2 && rest !== t && rest !== low) {
+          noteTopic(rest.slice(0, 30), lang);
+          trace.steps.push(isJa ? '話題転換を受けた' : 'topic shift accepted');
+          return reply('chat', [
+            `うん、話題変えよう。${rest}、だね。詳しく聞かせて。`,
+            `了解、そっちの話にしよう。${rest}って、どういうこと？`],
+            [`Sure, let us switch. ${rest}. Tell me more.`,
+             `Okay, new topic: ${rest}. What about it?`], 'topicshift');
+        }
+      }
+      if (isJa && (m = t.match(/(?:さっき|前)の(.{1,20}?)の話に戻/))) {
+        const key = cleanCapture(m[1]);
+        const found = state.dialogue.topics.find(x =>
+          x.label.includes(key) || key.includes(x.label)) ||
+          (profile.likes || []).filter(x => x.includes(key) || key.includes(x))
+            .map(label => ({ label }))[0];
+        if (found) {
+          noteTopic(found.label, 'ja');
+          const reason = (profile.likeReasons || {})[found.label];
+          return reply('followup', [
+            reason ? `うん、${found.label}の話に戻ろう。${reason}から好き、って言ってたね。どこから続きを話そうか。`
+                   : `うん、${found.label}の話に戻ろう。どこから続きを話そうか。`,
+            `了解、${found.label}だね。気になってたのはどのあたり？`], [], 'topicreturn-core');
+        }
+      }
+
+      if (isJa && (m = t.match(/^(.{1,20}?)(?:が|は)?(?:大好き|好き)(?:です|だ|かもしれない|かも)?[。]?$/)) &&
+          !/[？?]/.test(t) && !/何|誰|あなた|君|もの|こと/.test(m[1])) {
+        const like = cleanCapture(m[1].replace(/^(私は|俺は|僕は|わたしは)/, ''));
+        if (like) {
+          addProfileList('likes', like);
+          profile.dislikes = (profile.dislikes || []).filter(x => x !== like);
+          persistProfile(); noteTopic(like, 'ja');
+          return reply('chat', [
+            `${like}が好きなんだね、覚えたよ。どんなところが好き？`,
+            `なるほど、${like}か。好きなものとして記録したよ。きっかけは何だったの？`], [], 'likeset-core');
+        }
+      }
+      if (isJa && /^(知りたい|教えて|聞きたい|気になる)[。？?]?$/.test(t))
+        return reply('chat', [
+          'うん、何について知りたい？言葉を一つ投げてくれれば、そこから話そう。',
+          'いいよ。何の話から始める？'], [], 'clarify-objectless');
+      if (!isJa && /^(tell me|i want to know|curious)$/.test(low))
+        return reply('chat', [], [
+          'Sure. About what? Give me one word and we will start there.'], 'clarify-objectless-en');
+
+      // --- ambiguous single word: clarify instead of guessing ---
+      if (isJa && /^[ぁ-んァ-ヶ一-龥ー]{2,6}$/.test(t) &&
+          !(analysis && analysis.acts.some(a =>
+            ['greeting','backchannel','emotion','thanks','apology','repair','preference','question'].includes(a))) &&
+          !/^(こんにちは|おはよう|こんばんは|やっほー|おっす|ありがとう|さようなら|なるほど|そうだね|疲れた|眠い|暇だ|嬉しい|悲しい|了解|おけ)$/.test(t) &&
+          !/(たい|教えて|聞きたい|知りたい)$/.test(t) &&
+          !findEntities(t).length && !(profile.likes || []).includes(t)) {
+        state.dialogue.pendingClarify = { text: t, turn: state.turn };
+        noteTopic(t, 'ja');
+        return reply('chat', [
+          `${t}の話だね。知りたいことがあるのか、それとも${t}について話したい感じ？`,
+          `${t}か。気になってるのは、意味とか仕組みとか、そのあたり？それとも近況の話？`], [], 'clarify-word');
+      }
+      if (!isJa && /^[a-z][a-z ]{1,20}$/.test(low) && low.split(' ').length <= 2 &&
+          !(analysis && analysis.acts.some(a =>
+            ['greeting','backchannel','emotion','thanks','apology','repair'].includes(a))) &&
+          !findEntities(t).length && !/^(hello|hi|hey|thanks|bye|yes|no|yeah|okay|ok)$/.test(low)) {
+        state.dialogue.pendingClarify = { text: low, turn: state.turn };
+        noteTopic(low, 'en');
+        return reply('chat', [], [
+          `${low.charAt(0).toUpperCase() + low.slice(1)}. Do you want to know about it, or talk about it?`,
+          `Tell me a bit more about ${low}. What is on your mind?`], 'clarify-word-en');
+      }
+
+      return null;
+    }
+    function packStatusNote(lang) {
+      const isJa = lang !== 'en';
+      if (packEntries.length > 0) return isJa
+        ? `今入っている知識パック（${packEntries.length.toLocaleString('ja-JP')}件）の中にも見つからなかった。`
+        : `It is not in the inserted pack either (${packEntries.length.toLocaleString('en-US')} entries).`;
+      return isJa
+        ? '今のCoreには事実知識が入っていないから、その分野のパックを差し込むと答えられるようになる。'
+        : 'The Core carries no factual knowledge right now, so inserting a pack for that domain would make this answerable.';
     }
 
 
@@ -2557,8 +5609,61 @@ const ComfyEngine = (() => {
       }
       // Japanese: fold long-vowel / repetition wobble, then slang dictionary
       t = t.replace(/ー{2,}/g, 'ー').replace(/([ぁ-ん])\1{2,}/g, '$1$1');
+      // Short casual inputs wobble a lot: やほ / やっほ / やほー are the
+      // same greeting as やっほー, and こんにちわ / おはよ / あんがと are
+      // one kana off their standard forms. Exact patterns dropped all of
+      // those into "unknown" (あんがと even matched あんこ). Fold a short
+      // standalone utterance to a skeleton (drop っ and ー, collapse
+      // repeats) and match it against known casual forms, allowing one
+      // edit for 4+ kana so a small typo keeps the turn alive (3-kana
+      // words collide too easily: ごはん/ごめん, いいえ/いいね). Only
+      // standalone short inputs qualify, so real questions are untouched.
+      const skeleton = (s) => s.replace(/[っー]/g, '')
+        .replace(/ぁ/g, 'あ').replace(/ぃ/g, 'い').replace(/ぅ/g, 'う')
+        .replace(/ぇ/g, 'え').replace(/ぉ/g, 'お').replace(/ゃ/g, 'や')
+        .replace(/ゅ/g, 'ゆ').replace(/ょ/g, 'よ').replace(/(.)\1+/g, '$1');
+      const edit1 = (a, b) => {
+        if (Math.abs(a.length - b.length) > 1) return false;
+        let i = 0, j = 0, edits = 0;
+        while (i < a.length && j < b.length) {
+          if (a[i] === b[j]) { i++; j++; continue; }
+          if (++edits > 1) return false;
+          if (a.length > b.length) i++;
+          else if (b.length > a.length) j++;
+          else { i++; j++; }
+        }
+        return edits + (a.length - i) + (b.length - j) <= 1;
+      };
+      const casualForms = [
+        ['やほ', 'やっほー'], ['おす', 'おっす'], ['ちわ', 'こんにちは'],
+        ['こんちは', 'こんにちは'], ['こんにちは', 'こんにちは'],
+        ['こんにちわ', 'こんにちは'], ['おはよ', 'おはよう'],
+        ['おはよう', 'おはよう'], ['こんばんは', 'こんばんは'],
+        ['こんばんわ', 'こんばんは'], ['ども', 'ども'],
+        ['あざす', 'ありがとう'], ['ありがと', 'ありがとう'],
+        ['あんがと', 'ありがとう'], ['りょ', '了解'], ['おけ', '了解'],
+        ['まじか', 'まじか'], ['すごい', 'すごい'], ['すげ', 'すごい'],
+        ['えぐい', 'すごい'], ['わろた', '笑'], ['ねむい', '眠い'],
+        ['ねむ', '眠い'], ['はらへた', 'お腹すいた'], ['ひま', '暇'],
+        ['おつ', 'お疲れさま'], ['だるい', '疲れた'],
+        ['めんどい', '疲れた'], ['うれしい', '嬉しい'],
+        ['たのしい', '楽しい'], ['なるほど', 'なるほど'], ['へえ', 'へえ'],
+        ['いいね', 'いいね'], ['さいこう', '最高'], ['ばいばい', 'バイバイ'],
+        ['またね', 'またね'], ['ごめん', 'ごめん'], ['おやすみ', 'おやすみ'],
+      ];
+      const core = t.replace(/[。！!？?、,\s]+$/, '');
+      if (core.length <= 8 && /^[ぁ-んー]+$/.test(core)) {
+        const sk = skeleton(core);
+        for (const [form, canonical] of casualForms) {
+          const fk = skeleton(form);
+          if (sk === fk || (sk.length >= 4 && fk.length >= 4 && edit1(sk, fk))) {
+            return canonical;
+          }
+        }
+      }
       const jaRules = [
-        [/やっほー?/g, 'やっほー'], [/おっす/g, 'おっす'], [/^ちわ[ーっ]?/g, 'こんにちは'],
+        [/やっ?ほー*/g, 'やっほー'], [/おっ?す(?=[。！!？?、,\s]|$)/g, 'おっす'],
+        [/^ちわ[ーっ]?/g, 'こんにちは'],
         [/あざす|あざっす/g, 'ありがとう'], [/ありがと(?!う)/g, 'ありがとう'],
         [/^りょ[ーっ]?$/g, '了解'], [/おっけー?|おけ/g, '了解'],
         [/まじか/g, 'まじか'], [/すごーい/g, 'すごい'], [/すご[。！!？?]?$/g, 'すごい'],
@@ -2571,6 +5676,26 @@ const ComfyEngine = (() => {
         [/いいね/g, 'いいね'], [/最高/g, '最高'],
       ];
       for (const [re, rep] of jaRules) t = t.replace(re, rep);
+      // Question paraphrases fold to the canonical definition form, so
+      // 「Xって何なんですか」「Xとはどういうことですか」「Xについて
+      // 教えてほしいんですけど」 land on the same path as 「Xって何？」.
+      t = t
+        .replace(/(って|とは)(何|なに)(なんですか|なのですか|なんです|なのです|ですか|なの|なん)?[？?]?$/, 'って何？')
+        .replace(/(って|とは)どういうこと(なんですか|なのですか|ですか|なの|なん)?[？?]?$/, 'って何？')
+        .replace(/について教えて(ほしい|欲しい|ください|もらえますか|いただけますか)?(んですけど|んです|ですけど|けど)?[？?。]?$/, 'について教えて')
+        .replace(/教えて(ほしい|欲しい)(んですけど|んです|ですけど|けど)?[？?。]?$/, '教えて');
+      // Sentence-ending wobble: explanatory / hedging endings fold to the
+      // plain copula before intent and profile extraction, so
+      // 「音楽が好きなんです」「〜好きなんですけど」「〜好きなんだ」
+      // behave exactly like 「音楽が好きです」. Tone was already scored
+      // from the raw text in reply(), so polite/casual detection is
+      // unaffected by this folding.
+      t = t
+        .replace(/(なんですけど|なのですけど|んですけど|なんですけれど|ですけど|ますけど)、/g, '、')
+        .replace(/(なんです|なのです|んです)(けど|けれど|けれども|よね|よ|ね)?([。！!？?]?)$/, 'です$3')
+        .replace(/(です|ます)(けど|けれど|けれども|よね|よ|ね)([。！!？?]?)$/, '$1$3')
+        .replace(/(なんだ|なの)(よね|よ|ね|けど)?([。！!？?]?)$/, 'だ$3')
+        .replace(/(だよね|だよな)([。！!？?]?)$/, 'だ$2');
       return t;
     }
 
@@ -2673,10 +5798,9 @@ const ComfyEngine = (() => {
     function unknownEn(trace, hits, words) {
       const near = (hits || []).filter(h => h.score >= 2 && enTitleOf(h.entry) &&
         enCoverage(h.entry, words) > 0).slice(0, 3);
-      let answer = pick(['Hmm, I couldn\u2019t find that in my knowledge. I\u2019d rather say so than make something up.',
-        'That one is not in my knowledge yet — I do not have anything solid on it, sorry.',
-        'I checked, but that is not something my knowledge covers. Guessing would not help either of us.',
-        'I do not have anything solid on that in my knowledge, I am afraid. I would rather admit it than improvise.'], words.join(' '));
+      let answer = pick(['Hmm, I could not find that. I would rather say so than make something up.',
+        'I do not have anything solid on that, sorry.',
+        'I checked, but that is not covered. Guessing would not help either of us.'], words.join(' ')) + ' ' + packStatusNote('en');
       if (near.length)
         answer += ` The closest topics I do know are ${near.map(h => enTitleOf(h.entry)).join(', ')}. Ask about one of those and I can answer.`;
       answer += ' If you know the answer, teach me with "remember that X is Y", or try asking in different words.';
@@ -2776,6 +5900,8 @@ const ComfyEngine = (() => {
       trace.steps.push('language detection: English input, answering in English');
 
       // --- self / profile / conversation extras ---
+      const coreEn = coreConversation(text, 'en', trace, state.dialogue.lastAnalysis);
+      if (coreEn) return done(coreEn.text, coreEn.intent, 1, null);
       const selfEn = selfAnswer(text, 'en');
       if (selfEn) return done(selfEn.text, selfEn.intent, 1, null, null, selfEn.action);
       const profEn = profileAnswer(text, 'en');
@@ -2792,7 +5918,7 @@ const ComfyEngine = (() => {
         const n = learned.length;
         entries = entries.filter(e => !learned.includes(e));
         learned = []; persistLearned(); rebuild();
-        return done(`I forgot all ${n} things you taught me. My built-in knowledge is still here.`, 'forget', 1, null);
+        return done(`I forgot all ${n} things you taught me. The Core and any inserted packs are untouched.`, 'forget', 1, null);
       }
       const forgetM = low.match(/^forget (?:about )?(.+)$/);
       if (forgetM) {
@@ -2805,7 +5931,7 @@ const ComfyEngine = (() => {
           persistLearned(); rebuild();
           return done(`I forgot about "${removed.title}".`, 'forget', 1, null);
         }
-        return done(`"${target}" is not in the knowledge you taught me. My built-in knowledge cannot be forgotten.`, 'forget', 0.8, null);
+        return done(`"${target}" is not in the knowledge you taught me. Core and pack contents cannot be forgotten from here.`, 'forget', 0.8, null);
       }
       if (/^(what do you remember|do you remember( me| anything)?|what have i taught you)$/.test(low)) {
         if (learned.length)
@@ -2858,6 +5984,17 @@ const ComfyEngine = (() => {
         return done(`The answer is ${calc.fmt(calc.value)}.${detail}`, 'calc', 1, null);
       }
 
+      // --- code review / error diagnosis ---
+      const reviewEn = tryCodeReview(text, 'en', trace);
+      if (reviewEn) return done(reviewEn.text, reviewEn.intent, reviewEn.confidence, null, null);
+      // --- generic pack diagnosis / generation (non-code packs) ---
+      // Before code generation: 「make a quiz」 is a document request when
+      // a pack template matches, not a quiz app. Explicit code wording is
+      // excluded inside tryPackGenerate.
+      const diagEn = tryPackDiagnose(text, 'en', trace);
+      if (diagEn) return done(diagEn.text, diagEn.intent, diagEn.confidence, null, null);
+      const genEn = tryPackGenerate(text, 'en', trace);
+      if (genEn) return done(genEn.text, genEn.intent, genEn.confidence, null, null);
       // --- code generation ---
       const codeEn = tryCodeGen(text, 'en', trace);
       if (codeEn) return done(codeEn.text, codeEn.intent, codeEn.confidence, null, codeEn.verify);
@@ -2972,7 +6109,8 @@ const ComfyEngine = (() => {
       }
 
       // --- exact entity phrase ("house music", "what is house music") ---
-      const phrase = low.replace(/^(what is|what'?s|what are|define|describe|explain how|explain|tell me about|who is|where is|when was|how does|how do|why is|why does)\s+/, '')
+      const phrase = low.replace(/^(what do you think about|do you like|what about)\s+/, '')
+        .replace(/^(what is|what'?s|what are|define|describe|explain how|explain|tell me about|who is|where is|when was|how does|how do|why is|why does)\s+/, '')
         .replace(/^(the|a|an)\s+/, '').replace(/\s+works$/, '').trim();
       const exact = exactByName.get(norm(phrase));
       const questionish = /^(what|where|who|when|why|how|which|whose|can|could|do|does|is|are|tell|describe|explain|define|compare|give|capital|symbol|atomic number)\b/.test(low) ||
@@ -2981,6 +6119,7 @@ const ComfyEngine = (() => {
         let intent = 'definition';
         if (/^why\b/.test(low)) intent = 'why';
         else if (/^how\b/.test(low)) intent = 'how';
+        else if (/\b(capital|atomic number|symbol|height|population)\b/.test(low)) intent = 'fact';
         trace.steps.push(`exact entity match: "${phrase}" -> ${enTitleOf(exact) || exact.title}`);
         trace.hits = [{ title: enTitleOf(exact) || exact.title, score: 99 }];
         let answer = composeEn(exact, intent, low, trace);
@@ -3003,6 +6142,7 @@ const ComfyEngine = (() => {
       let intent = 'fact';
       if (/^why\b|\breason\b/.test(low)) intent = 'why';
       else if (/^how\b/.test(low)) intent = 'how';
+      else if (/\b(capital|atomic number|symbol|height|population)\b/.test(low)) intent = 'fact';
       else if (/^what\b|^who\b|^define\b|^describe\b|^tell\b/.test(low)) intent = 'definition';
       if (isOpinion) intent = 'opinion';
 
@@ -3061,6 +6201,10 @@ const ComfyEngine = (() => {
             if (hist.length > 20) hist.splice(0, hist.length - 20);
           }
         }
+        if (/[？?]/.test(answer))
+          state.dialogue.openQuestion = { text: answer.slice(-120), turn: state.turn };
+        else if (intent !== 'chat') state.dialogue.openQuestion = null;
+        if (entry) noteTopic(state.lang === 'en' && entry.en && entry.en.t ? entry.en.t : entry.title, state.lang);
         const topicEntry = state.lastEntry;
         return { text: answer, intent, confidence, trace, verify: verify || null, action: action || null,
           topic: topicEntry
@@ -3068,14 +6212,35 @@ const ComfyEngine = (() => {
                 ? topicEntry.en.t : topicEntry.title)
             : null };
       };
-      if (!text) return done('何か聞いてみてください。知識の中から探してお答えします。', 'chat', 1, null);
+      if (!text) return done('何か話してみてください。雑談でも、好みの話でも、質問でも大丈夫です。', 'chat', 1, null);
 
       const forcedLang = state.settings.language;
       state.lang = (forcedLang === 'en' || forcedLang === 'ja')
         ? forcedLang : detectLang(text);
       updateToneFromUser(text, state.lang);
+      // Pasted code / stack traces keep their line structure: diagnose the
+      // raw text before slang normalization collapses whitespace.
+      if (/\n/.test(text) &&
+          (/```|Traceback|\b\w*Error\b|error\[E\d+\]|peer-unavailable/i.test(text))) {
+        const review = tryCodeReview(text, state.lang, trace);
+        if (review) return done(review.text, review.intent, review.confidence, null, null);
+      }
       text = normalizeSlang(text, state.lang);
       state.lastUserText = text;
+      const analysis = analyzeUtterance(text, state.lang);
+      state.dialogue.lastAnalysis = analysis;
+      state.dialogue.lastAct = analysis.acts[0] || null;
+      if (analysis.emotion) state.dialogue.lastEmotion = analysis.emotion;
+      trace.analysis = { acts: analysis.acts, polarity: analysis.polarity,
+        tense: analysis.tense, emotion: analysis.emotion, flags: analysis.flags };
+      trace.steps.push(state.lang === 'en'
+        ? `dialogue act: ${analysis.acts.join('/')} polarity=${analysis.polarity} tense=${analysis.tense}`
+        : `対話行為：${analysis.acts.join('/')} 極性=${analysis.polarity} 時制=${analysis.tense}`);
+      if (analysis.canonical !== text)
+        trace.steps.push(state.lang === 'en'
+          ? `normalized: "${text}" -> "${analysis.canonical}"`
+          : `文末正規化：「${text}」→「${analysis.canonical}」`);
+      text = analysis.canonical;
       if (state.lang === 'en' && detectLang(text) === 'ja') {
         // Language setting forces English replies even for Japanese input:
         // search with the Japanese text, answer from the English layer.
@@ -3117,6 +6282,8 @@ const ComfyEngine = (() => {
       trace.steps.push(`意図分類（Naive Bayes上位）：${trace.nbTop}`);
 
       // --- self / profile / conversation extras ---
+      const coreJa = coreConversation(text, 'ja', trace, analysis);
+      if (coreJa) return done(coreJa.text, coreJa.intent, 1, null);
       const selfJa = selfAnswer(text, 'ja');
       if (selfJa) return done(selfJa.text, selfJa.intent, 1, null, null, selfJa.action);
       const profJa = profileAnswer(text, 'ja');
@@ -3129,7 +6296,7 @@ const ComfyEngine = (() => {
         const n = learned.length;
         entries = entries.filter(e => !learned.includes(e));
         learned = []; persistLearned(); rebuild();
-        return done(`覚えたこと${n}件を全部忘れたよ。最初から入っている知識はそのまま残っている。`, 'forget', 1, null);
+        return done(`覚えたこと${n}件を全部忘れたよ。Coreの自己知識とパックはそのまま残っている。`, 'forget', 1, null);
       }
       const forgetM = text.match(/^(.{1,30}?)(?:を|のことは)忘れて/);
       if (forgetM) {
@@ -3141,7 +6308,7 @@ const ComfyEngine = (() => {
           persistLearned(); rebuild();
           return done(`「${target}」のことは忘れたよ。`, 'forget', 1, null);
         }
-        return done(`「${target}」は、教えてもらって覚えた知識の中にはなかったよ。最初から入っている知識は忘れられない仕組みになっている。`, 'forget', 0.8, null);
+        return done(`「${target}」は、教えてもらって覚えた知識の中にはなかったよ。Coreの自己知識やパックの中身は、ここからは消せない仕組みになっている。`, 'forget', 0.8, null);
       }
 
       // --- teach ---
@@ -3171,10 +6338,25 @@ const ComfyEngine = (() => {
         }
       }
 
-      if (/今日は何日|何月何日|今月は何月|今日の日付/.test(text)) {
+      if (/今日は何日|何月何日|今月は何月|今日の日付/.test(text) &&
+          !/関数|コード|作って|書いて|整形|フォーマット|変換/.test(text)) {
         const d = new Date();
         return done(`今日は${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日だよ。端末の時計から読んでいる。`, 'fact', 1, null);
       }
+
+      // --- code review / error diagnosis ---
+      const reviewJa = tryCodeReview(text, 'ja', trace);
+      if (reviewJa) return done(reviewJa.text, reviewJa.intent, reviewJa.confidence, null, null);
+      // --- generic pack diagnosis / generation (non-code packs) ---
+      // Before smalltalk and code generation: 「自己紹介文を書いて」 is a
+      // writing-pack request, not the bot introducing itself, and
+      // 「地理クイズを作って」 is a document request when a pack template
+      // matches, not a quiz app. Explicit code wording is excluded
+      // inside tryPackGenerate.
+      const diagJa = tryPackDiagnose(text, 'ja', trace);
+      if (diagJa) return done(diagJa.text, diagJa.intent, diagJa.confidence, null, null);
+      const genJa = tryPackGenerate(text, 'ja', trace);
+      if (genJa) return done(genJa.text, genJa.intent, genJa.confidence, null, null);
 
       // --- greeting / everyday conversation ---
       const stJa = smalltalkJa(text);
@@ -3184,13 +6366,13 @@ const ComfyEngine = (() => {
       const calc = parseCalc(text);
       if (calc && calc.error === 'zero-div')
         return done('0で割る計算はできないよ。数学的には定義されていないんだ。', 'calc', 1, null);
-      if (calc && (/[0-9]/.test(text)) && (/計算|たす|ひく|かける|わる|足す|引く|掛ける|割る|で割|を割|[+\-*/×÷^%]/.test(text))) {
+      if (calc && (/[0-9]/.test(text)) && !isCodeRequest(text, 'ja') &&
+          (/計算|たす|ひく|かける|わる|足す|引く|掛ける|割る|で割|を割|[+\-*/×÷^%]/.test(text))) {
         trace.steps.push(`計算式として解析：${calc.expr}`);
         for (const s of calc.steps) trace.steps.push(`計算ステップ：${s}`);
         const detail = calc.steps.length > 1 ? `途中の計算は、${calc.steps.join('、')}。` : '';
         return done(`答えは${calc.fmt(calc.value)}だよ。${detail}`, 'calc', 1, null);
       }
-
       // --- code generation ---
       const codeJa = tryCodeGen(text, 'ja', trace);
       if (codeJa) return done(codeJa.text, codeJa.intent, codeJa.confidence, null, codeJa.verify);
@@ -3381,7 +6563,9 @@ const ComfyEngine = (() => {
       // 始め方 vs a framework entry repeating プログラミング).
       const named = entities.filter(e => e.title.length >= 3)
         .sort((a, b) => b.title.length - a.title.length)[0];
-      if (named && (!top || top.entry !== named)) {
+      // ...unless the search hit is decisive (e.g. a versioned entry for
+      // "Python 3.14" outscoring the generic "Python" entity).
+      if (named && (!top || top.entry !== named) && (!top || top.score < 22)) {
         trace.steps.push(`質問中で名指しされた「${named.title}」を優先した`);
         top = { entry: named, score: Math.max(top ? top.score : 0, 10) };
       }
@@ -3390,7 +6574,7 @@ const ComfyEngine = (() => {
       // Hiragana included: without it, nonsense like 「あいうえお」 had no
       // content runs, counted as fully covered, and pulled unrelated topics.
       const contentText = norm(text)
-        .replace(/って何|とは何|ってなに|とは|について|の意味は|意味は|意味|教えてください|教えて|ください|なんで|なぜ|どうして|どうやって|どうすれば|ですか|ますか/g, '');
+        .replace(/って何|とは何|ってなに|とは|について|の意味は|意味は|意味|教えてください|教えて|ください|なんで|なぜ|どうして|どうやって|どうすれば|ですか|ますか|どう違うの|どう違う|違いは|違い|違う|の話|って|はどう/g, '');
       const contentRuns = (contentText.match(/[一-龥ぁ-んァ-ヶー]{3,}/g) || [])
         .filter(r => !/^[はがをにのともへでかねよだ]+$/.test(r));
       const topText = top ? norm(top.entry.title + (top.entry.keywords || []).join('') + top.entry.body) : '';
@@ -3399,19 +6583,35 @@ const ComfyEngine = (() => {
         return topText.includes(r) || (core.length >= 2 && topText.includes(core)) ||
           (top && (r.includes(norm(top.entry.title)) || core.includes(norm(top.entry.title))));
       });
-      const covered = !contentRuns.length || matchedRuns.length / contentRuns.length >= 0.5;
+      // Distinctive ASCII terms named in the question (Next.js, unknown,
+      // Stripe...) must actually appear in the chosen entry. Without
+      // this, 「Next.jsに認証と課金を追加」 matched a WCAG entry that
+      // merely mentions 認証, and answered about accessibility.
+      const asciiTerms = [...new Set((normSpaced(text)
+        .match(/[a-z][a-z0-9.+#-]{2,}/g) || [])
+        .map(t => t.replace(/[.+#-]+$/, ''))
+        .filter(t => t.length >= 3 &&
+          !['the', 'and', 'for', 'with', 'what', 'how', 'why', 'code',
+            'app', 'web', 'www', 'com'].includes(t)))];
+      const missingAscii = top
+        ? asciiTerms.filter(t => !topText.includes(norm(t))) : [];
+      const covered = (!contentRuns.length ||
+        matchedRuns.length / contentRuns.length >= 0.5) &&
+        !missingAscii.length;
+      if (missingAscii.length)
+        trace.steps.push(`質問中の固有名詞「${missingAscii.join('、')}」が上位ヒットに含まれないため、無関係な知識を返さず未知として扱った`);
       const tooShort = norm(text).length <= 3 && !entities.length;
       if (!covered) trace.steps.push(`質問の核となる語「${contentRuns.join('、')}」が上位ヒットの本文に含まれないため、未知として扱った`);
       if (tooShort) trace.steps.push('短い入力で実体も見つからないため、無関係な知識を引かず未知として返した');
       if (!top || top.score < 4 || !covered || tooShort) {
         const near = matchedRuns.length
           ? hits.filter(h => h.score >= 1.5).slice(0, 3) : [];
-        let answer = pick(['ごめん、それは知識の中に見つからなかった。知ったかぶりはしない主義なんだ。',
-          'うーん、その件の知識は持っていないみたい。知ったかぶりはしない主義だから、正直に言うね。',
-          '探してみたけど、その知識は入っていなかった。知ったかぶりはしない主義なんだ。',
-          'それは守備範囲の外みたい。知ったかぶりはしない主義なので、ここは正直に分からないと言わせて。'], text + 'unknown');
+        let answer = pick(['ごめん、それは見つからなかった。知ったかぶりはしない主義なんだ。',
+          'うーん、その件は持っていないみたい。正直に言うね。',
+          '探してみたけど、入っていなかった。知ったかぶりはしない主義なんだ。'], text + 'unknown')
+          + packStatusNote('ja');
         if (near.length)
-          answer += `近い話題なら、${near.map(h => h.entry.title).join('、')}あたりの知識はある。そっちの話なら答えられるよ。`;
+          answer += `近い話題なら、${near.map(h => h.entry.title).join('、')}あたりはある。そっちの話なら答えられるよ。`;
         answer += pick([
           '答えを知っていたら「XはYだよ」と教えてくれると覚えるし、言い方を変えて聞き直してもらってもいい。',
           '別の話題でもいいよ。最近気になってること、ある？',
@@ -3443,7 +6643,11 @@ const ComfyEngine = (() => {
     return {
       reply,
       stats: () => ({ total: entries.length, learned: learned.length, builtin: baseEntries.length,
-        packEntries: packEntries.length, version: APP_VERSION,
+        packEntries: packEntries.length, packPatterns: packPatterns.length,
+        packOps: packOps.length, packDiagnostics: packDiagnostics.length,
+        packAppTypes: packAppBuilders.reduce((n, a) => n + a.appTypes.length, 0),
+        builtinPatterns: CODE_PATTERNS.length,
+        version: APP_VERSION,
         categories: entries.reduce((acc, e) => { acc[e.category] = (acc[e.category] || 0) + 1; return acc; }, {}),
         indexTerms: compactPostings ? compactPostings.termIndex.size
           : (postings ? postings.size : 0),
@@ -3474,8 +6678,9 @@ const ComfyEngine = (() => {
       setPacks(list) {
         packEntries = [];
         let added = 0;
+        loadPackEngines(list);
         for (const pack of (Array.isArray(list) ? list : []))
-          for (const e of (pack && pack.entries) || []) {
+          for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
             if (!e || !e.title || !e.body) continue;
             packEntries.push({ id: e.id || ('pack-restored-' + added), title: String(e.title),
               keywords: Array.isArray(e.keywords) ? e.keywords.map(String) : [],
@@ -3515,6 +6720,8 @@ const ComfyEngine = (() => {
         state.saidIds = new Set();
         state.topicHistory = [];
         state.recentLines = [];
+        state.dialogue = { topics: [], openQuestion: null, pendingClarify: null,
+          lastAct: null, lastEmotion: null, lastAnalysis: null };
         state.turn = 0;
       },
       restoreTopic(title) {
@@ -3530,6 +6737,7 @@ const ComfyEngine = (() => {
   }
 
   return { createEngine, parseCalc, detectLang, APP_VERSION, INDEX_VERSION,
-    indexFingerprint, _nb: nb, _ngrams: ngrams };
+    indexFingerprint, parseCpack, CPACK_FORMAT, CPACK_VERSION,
+    _nb: nb, _ngrams: ngrams };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ComfyEngine;

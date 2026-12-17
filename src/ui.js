@@ -283,6 +283,24 @@
   }
   let importedPackCount = importedPacks.length;
 
+  // ---- pack cartridge selection: one active pack, Core only, or (legacy
+  // default before any selection) every imported pack at once ----
+  const packKey = (pack) => [pack.name || '', pack.importedAt || '',
+    (pack.entries || []).length].join('|');
+  let activePackKey = storage.get('comfyprism.activePack');
+  function activePacks() {
+    if (activePackKey === '__none__') return [];
+    if (activePackKey && activePackKey !== '__all__') {
+      const found = importedPacks.find((pack) => packKey(pack) === activePackKey);
+      if (found) return [found];
+    }
+    return importedPacks;
+  }
+  let favoritePacks = new Set();
+  try {
+    favoritePacks = new Set(JSON.parse(storage.get('comfyprism.favoritePacks') || '[]'));
+  } catch (e) { favoritePacks = new Set(); }
+
   // Index cache: fingerprint covers the embedded knowledge, the learned
   // facts (raw storage string), and every imported pack entry. Any change
   // misses the cache and rebuilds; the rebuilt index is then cached during
@@ -290,13 +308,13 @@
   const builtinFp = BUILTIN_FINGERPRINT.startsWith('__')
     ? ComfyEngine.indexFingerprint([entries]) : BUILTIN_FINGERPRINT;
   const fingerprint = builtinFp + '|' + ComfyEngine.indexFingerprint(
-    importedPacks.map(pack => pack.entries || []),
+    activePacks().map(pack => pack.entries || []),
     [storage.get('comfyprism.learned') || '']);
   const cachedIndex = idb.db ? await idb.get('cache', 'index-v1') : null;
   const prebuiltIndex = cachedIndex && cachedIndex.fingerprint === fingerprint
     ? cachedIndex.index : null;
   const engine = ComfyEngine.createEngine({ entries, storage,
-    settings: comfySettings.get(), packs: importedPacks, prebuiltIndex });
+    settings: comfySettings.get(), packs: activePacks(), prebuiltIndex });
   let importedEntryCount = engine.stats().packEntries;
   let indexCacheStatus;
   if (!idb.db) {
@@ -324,6 +342,180 @@
     $('stat-entries').textContent = engine.stats().total.toLocaleString('en-US');
   }
   refreshStats();
+
+  // ---------- pack selector (model-selector style) ----------
+  const packBtn = $('pack-btn'), packPanel = $('pack-panel'),
+    packList = $('pack-list'), packSearch = $('pack-search');
+  let packFilter = 'all';
+  function packDisplayName(pack) {
+    const m = pack.manifest;
+    if (m && m.name && (m.name.en || m.name.ja))
+      return m.name.en || m.name.ja;
+    return String(pack.name || 'Untitled pack').replace(/\.(jsonl|cpack)$/i, '');
+  }
+  // Generation rules a pack carries: declarative patterns + pipeline ops.
+  function packGeneratorCount(pack) {
+    const eng = pack.engine || {};
+    const patterns = Array.isArray(eng.patterns) ? eng.patterns.length : 0;
+    const ops = (Array.isArray(eng.pipelines) ? eng.pipelines : [])
+      .reduce((n, p) => n + ((p && p.ops) || []).length, 0);
+    return patterns + ops;
+  }
+  function activePackLabel() {
+    if (activePackKey === '__none__') return 'Core only';
+    if (activePackKey && activePackKey !== '__all__') {
+      const found = importedPacks.find((pack) => packKey(pack) === activePackKey);
+      if (found) return packDisplayName(found);
+    }
+    if (!importedPacks.length) return 'Select pack';
+    return importedPacks.length === 1
+      ? packDisplayName(importedPacks[0]) : 'All packs';
+  }
+  function renderPackButton() {
+    $('pack-btn-label').textContent = activePackLabel();
+  }
+  function selectPack(key) {
+    activePackKey = key;
+    storage.set('comfyprism.activePack', key);
+    if (typeof engine.setPacks === 'function')
+      importedEntryCount = engine.setPacks(activePacks());
+    refreshStats();
+    renderPackButton();
+    renderPackList();
+  }
+  function packRow({ key, name, meta, active, favKey }) {
+    const row = document.createElement('div');
+    row.className = 'pack-row' + (active ? ' active' : '');
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', active ? 'true' : 'false');
+    row.tabIndex = 0;
+    const main = document.createElement('div');
+    main.className = 'pack-row-main';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'pack-row-name';
+    nameEl.textContent = name;
+    const metaEl = document.createElement('div');
+    metaEl.className = 'pack-row-meta';
+    metaEl.textContent = meta;
+    main.append(nameEl, metaEl);
+    row.appendChild(main);
+    const idx = packList.children.length + 1;
+    if (idx <= 9) {
+      const chip = document.createElement('span');
+      chip.className = 'pack-chip';
+      chip.textContent = 'Ctrl+' + idx;
+      row.appendChild(chip);
+    }
+    if (favKey) {
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'pack-star' + (favoritePacks.has(favKey) ? ' fav' : '');
+      star.setAttribute('aria-label', 'Favorite ' + name);
+      star.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5Z"/></svg>';
+      star.onclick = (ev) => {
+        ev.stopPropagation();
+        if (favoritePacks.has(favKey)) favoritePacks.delete(favKey);
+        else favoritePacks.add(favKey);
+        storage.set('comfyprism.favoritePacks', JSON.stringify([...favoritePacks]));
+        renderPackList();
+      };
+      row.appendChild(star);
+    }
+    const choose = () => { selectPack(key); closePackPanel(); input.focus(); };
+    row.onclick = choose;
+    row.onkeydown = (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(); }
+    };
+    row.dataset.packKey = key;
+    packList.appendChild(row);
+  }
+  function renderPackList() {
+    const q = packSearch.value.trim().toLowerCase();
+    packList.textContent = '';
+    $('pack-rail-fav').classList.toggle('active', packFilter === 'fav');
+    $('pack-rail-all').classList.toggle('active', packFilter === 'all');
+    const rows = [{
+      key: '__none__', name: 'Core only',
+      meta: 'PrismCore · conversation and memory',
+      active: activePackKey === '__none__' ||
+        (!importedPacks.length && !activePackKey),
+    }];
+    if (importedPacks.length > 1) rows.push({
+      key: '__all__', name: 'All packs',
+      meta: importedPacks.length + ' packs · ' +
+        importedPacks.reduce((n, p) => n + (p.entries || []).length, 0)
+          .toLocaleString('en-US') + ' entries' +
+        (importedPacks.reduce((n, p) => n + packGeneratorCount(p), 0)
+          ? ' · ' + importedPacks.reduce((n, p) => n + packGeneratorCount(p), 0) +
+            ' generators' : ''),
+      active: !activePackKey || activePackKey === '__all__',
+    });
+    for (const pack of importedPacks) {
+      const key = packKey(pack);
+      const gens = packGeneratorCount(pack);
+      rows.push({
+        key, name: packDisplayName(pack),
+        meta: (pack.entries || []).length.toLocaleString('en-US') +
+          ' entries' + (gens ? ' · ' + gens + ' generators' : '') +
+          ' · ' + (pack.fileName || pack.name || 'imported pack'),
+        active: activePackKey === key ||
+          (!activePackKey && importedPacks.length === 1),
+        favKey: key,
+      });
+    }
+    let shown = 0;
+    for (const row of rows) {
+      if (packFilter === 'fav' && !(row.favKey && favoritePacks.has(row.favKey)))
+        continue;
+      if (q && !(row.name + ' ' + row.meta).toLowerCase().includes(q)) continue;
+      packRow(row);
+      shown++;
+    }
+    if (!shown) {
+      const empty = document.createElement('div');
+      empty.className = 'pack-empty';
+      empty.textContent = importedPacks.length
+        ? 'No packs match. Clear the search or import a pack below.'
+        : 'No packs imported yet. Import a .cpack or JSONL pack below, then it appears here as a cartridge.';
+      packList.appendChild(empty);
+    }
+  }
+  function openPackPanel() {
+    renderPackList();
+    packPanel.classList.add('open');
+    packBtn.setAttribute('aria-expanded', 'true');
+    packSearch.focus();
+  }
+  function closePackPanel() {
+    packPanel.classList.remove('open');
+    packBtn.setAttribute('aria-expanded', 'false');
+  }
+  packBtn.onclick = () =>
+    packPanel.classList.contains('open') ? closePackPanel() : openPackPanel();
+  $('pack-panel-close').onclick = closePackPanel;
+  $('pack-rail-fav').onclick = () => { packFilter = 'fav'; renderPackList(); };
+  $('pack-rail-all').onclick = () => { packFilter = 'all'; renderPackList(); };
+  packSearch.addEventListener('input', renderPackList);
+  $('pack-import-btn').onclick = () => $('dev-import-file').click();
+  document.addEventListener('click', (ev) => {
+    if (packPanel.classList.contains('open') &&
+        !packPanel.contains(ev.target) && !packBtn.contains(ev.target))
+      closePackPanel();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (!packPanel.classList.contains('open')) return;
+    if (ev.key === 'Escape') { closePackPanel(); input.focus(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && /^[1-9]$/.test(ev.key)) {
+      const row = packList.children[Number(ev.key) - 1];
+      if (row && row.dataset && row.dataset.packKey) {
+        ev.preventDefault();
+        selectPack(row.dataset.packKey);
+        closePackPanel();
+        input.focus();
+      }
+    }
+  });
+  renderPackButton();
 
   // ---------- chat history (localStorage, multiple chats) ----------
   const CHATS_KEY = 'comfyprism.chats.v1';
@@ -627,11 +819,14 @@
         row._reasoningEl = el;
       }
     };
+    const cases = (r.verify.cases && r.verify.cases.length)
+      ? r.verify.cases : [r.verify];
     let worker;
     try {
+      const calls = cases.map(c => '(' + c.call + ')').join(',');
       const src = r.verify.code +
-        '\n;postMessage((function(){try{return{ok:true,value:(' + r.verify.call +
-        ')};}catch(e){return{ok:false,error:String(e)};}})());';
+        '\n;postMessage((function(){try{return{ok:true,values:[' + calls +
+        ']};}catch(e){return{ok:false,error:String(e)};}})());';
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     } catch (e) {
       finish('code verification (Worker): could not start a Worker, so this is unverified');
@@ -649,9 +844,13 @@
         finish(`code verification (Worker): ${r.verify.call} threw an error (${res.error})`);
         return;
       }
-      const match = JSON.stringify(res.value) === JSON.stringify(r.verify.expect);
-      finish(`code verification (Worker): ${r.verify.call} = ${JSON.stringify(res.value)} ` +
-        `(expected ${JSON.stringify(r.verify.expect)}) — ${match ? 'match' : 'mismatch'}`);
+      const values = res.values || [res.value];
+      const passed = cases.filter((c, i) =>
+        JSON.stringify(values[i]) === JSON.stringify(c.expect)).length;
+      const detail = cases.map((c, i) =>
+        `${c.call} = ${JSON.stringify(values[i])} (expected ${JSON.stringify(c.expect)})`
+      ).join('; ');
+      finish(`code verification (Worker): ${passed}/${cases.length} cases match — ${detail}`);
     };
     worker.onerror = () => {
       clearTimeout(timeout);
@@ -757,29 +956,6 @@
   });
   sendBtn.onclick = () => send();
 
-  // ---------- suggestion cards (English-first; one Japanese example) ----------
-  const cards = [
-    { cat: 'About ComfyPrism', q: 'Who are you, and how do you work?' },
-    { cat: 'Code', q: 'Write a function that reverses a string' },
-    { cat: 'Geography', q: 'What is the capital of Australia?' },
-    { cat: 'Japanese OK', q: '富士山の高さはどれくらい？' },
-  ];
-  const cardsEl = $('cards');
-  for (const c of cards) {
-    const b = document.createElement('button');
-    b.className = 'card';
-    const cat = document.createElement('span');
-    cat.className = 'cat';
-    cat.textContent = c.cat;
-    const q = document.createElement('span');
-    q.className = 'q';
-    q.textContent = c.q;
-    b.appendChild(cat);
-    b.appendChild(q);
-    b.onclick = () => send(c.q);
-    cardsEl.appendChild(b);
-  }
-
   // ---------- chrome: drawer, new chat, reasoning toggle ----------
   function closeDrawer() {
     sidebar.classList.remove('open');
@@ -883,8 +1059,12 @@
     if (typeof engine.setProfile === 'function') engine.setProfile(data.profile || {});
     importedPacks = Array.isArray(data.packs) ? data.packs : [];
     importedPackCount = importedPacks.length;
+    activePackKey = '__all__';
+    storage.set('comfyprism.activePack', activePackKey);
     if (typeof engine.setPacks === 'function')
-      importedEntryCount = engine.setPacks(importedPacks);
+      importedEntryCount = engine.setPacks(activePacks());
+    renderPackButton();
+    renderPackList();
     await idb.clear('packs');
     for (const pack of importedPacks) await idb.put('packs', pack);
     // any other comfyprism.* keys verbatim
@@ -1063,8 +1243,38 @@
     const status = $('dev-pack-status');
     try {
       const text = await file.text();
-      let list;
       const trimmed = text.trim();
+      // .cpack: single JSON object with manifest / lexicon / knowledge /
+      // declarative engine. Validated by the Core; the whole pack (engine
+      // included) is stored in IndexedDB so it survives restarts.
+      if (/\.cpack$/i.test(file.name) ||
+          (trimmed.startsWith('{') && trimmed.includes('comfyprism.cpack'))) {
+        const parsed = ComfyEngine.parseCpack(text);
+        if (!parsed.ok) {
+          status.textContent = 'Import failed: ' + parsed.error;
+          return;
+        }
+        const newPack = { ...parsed.pack, importedAt: Date.now(),
+          fileName: file.name };
+        importedPacks.push(newPack);
+        importedPackCount++;
+        await idb.put('packs', newPack);
+        selectPack(packKey(newPack));
+        renderPackList();
+        renderDeveloper();
+        status.textContent = 'Imported ' + packDisplayName(newPack) + ' from ' +
+          file.name + ': ' + parsed.summary.entries + ' entries, ' +
+          (parsed.summary.patterns + parsed.summary.ops) + ' generators' +
+          (parsed.summary.diagnostics
+            ? ', ' + parsed.summary.diagnostics + ' diagnostic rules' : '') +
+          (parsed.summary.appTypes
+            ? ', ' + parsed.summary.appTypes + ' app types from ' +
+              (parsed.summary.appFields + parsed.summary.appFeatures) +
+              ' assembly parts' : '') +
+          '. Kept in this browser only.';
+        return;
+      }
+      let list;
       if (trimmed.startsWith('[')) list = JSON.parse(trimmed);
       else list = trimmed.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l));
       if (!Array.isArray(list)) throw new Error('not a list');
@@ -1073,17 +1283,18 @@
         status.textContent = 'No valid entries found. Each line needs at least a title and a body.';
         return;
       }
-      const added = engine.addEntries(valid);
-      importedPacks.push({ entries: valid, importedAt: Date.now(), name: file.name });
+      const newPack = { entries: valid, importedAt: Date.now(), name: file.name };
+      importedPacks.push(newPack);
       importedPackCount++;
-      importedEntryCount += added;
-      await idb.put('packs', { entries: valid, importedAt: Date.now(), name: file.name });
-      refreshStats();
+      const added = valid.length;
+      await idb.put('packs', newPack);
+      selectPack(packKey(newPack));
+      renderPackList();
       renderDeveloper();
       status.textContent = 'Imported ' + added + ' entries from ' + file.name +
         ' (' + (list.length - valid.length) + ' skipped). Kept in this browser only.';
     } catch (e) {
-      status.textContent = 'Import failed: the file is not valid JSONL (' + e.message + ').';
+      status.textContent = 'Import failed: the file is not a valid .cpack or JSONL pack (' + e.message + ').';
     }
   });
 

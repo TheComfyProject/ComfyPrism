@@ -1,4 +1,5 @@
-// ComfyPrism self-knowledge + conversation topics (v1.1.1-alpha).
+// ComfyPrism Core self-knowledge + conversation topics.
+// Factual knowledge lives in swappable packs, not in the Core.
 // Self entries let retrieval answer questions about the app itself; the
 // engine also has dynamic self-answers (live counts, settings) on top.
 // Conversation topics give small talk somewhere to go: films, travel,
@@ -12,14 +13,14 @@ module.exports = ({ add, H }) => {
       { t: enT, b: enB, a: enA || [] });
 
   S('ComfyPrismとは', ['ComfyPrism', 'コンフィプリズム', 'このアプリ'],
-    'ComfyPrismは、単一のHTMLファイルの中で完全にオフラインで動く会話システムである。本物のLLMや学習済みの重みは入っておらず、ファイルに詰め込まれた構造化知識を検索し、意図分類と知識グラフの推論とテンプレート生成を組み合わせて答える。知らないことは知らないと正直に言うのが設計方針である。',
+    'ComfyPrismは、単一のHTMLファイルの中で完全にオフラインで動く会話システムである。本物のLLMや学習済みの重みは入っておらず、会話と理解と記憶を担当するCoreが、差し込まれた知識パックを検索し、意図分類と知識グラフの推論とテンプレート生成を組み合わせて答える。事実知識はCoreには入っておらず、用途ごとにパックを差し替えるカートリッジ方式である。知らないことは知らないと正直に言うのが設計方針である。',
     'What ComfyPrism is',
-    'ComfyPrism is a conversational system that runs fully offline inside a single HTML file. It contains no real LLM and no trained weights; it searches structured knowledge packed into the file and combines intent classification, knowledge-graph reasoning, and template composition. Saying so when it does not know something is a design rule.',
+    'ComfyPrism is a conversational system that runs fully offline inside a single HTML file. It contains no real LLM and no trained weights; a conversation-and-understanding Core searches whichever knowledge pack is inserted and combines intent classification, knowledge-graph reasoning, and template composition. Factual knowledge is not built into the Core; packs are swapped per purpose, like cartridges. Saying so when it does not know something is a design rule.',
     ['comfyprism', 'this app', 'Offline Cognitive System']);
   S('ComfyPrismの名前の由来', ['名前の由来', 'プリズム', 'なぜプリズム'],
-    'プリズムは白い光を色のスペクトルに分解する。ComfyPrismも同じように、質問を意図と知識と関係に分解してから答えを組み立てる。その分解の過程がShow reasoningで見えることが名前の由来である。ComfyはTheComfyProjectのブランド名である。',
+    'プリズムは白い光を色のスペクトルに分解する。ComfyPrismも同じように、発話を意図と文脈と関係に分解してから答えを組み立てる。その分解の過程がShow reasoningで見えることが名前の由来である。ComfyはTheComfyProjectのブランド名である。',
     'Why it is called ComfyPrism',
-    'A prism splits white light into a spectrum. ComfyPrism does the same to a question, splitting it into intent, knowledge, and relations before composing an answer, and that decomposition is visible through Show reasoning. Comfy is the brand name of TheComfyProject.',
+    'A prism splits white light into a spectrum. ComfyPrism does the same to a question, splitting it into intent, context, and relations before composing an answer, and that decomposition is visible through Show reasoning. Comfy is the brand name of TheComfyProject.',
     ['name origin', 'prism', 'why prism']);
   S('ComfyPrismのロゴ', ['ロゴの意味', 'ロゴ', '琥珀の点', 'スペクトル'],
     'ロゴは黒いタイルの中に細いクリーム色のプリズムを描いたものである。左から白い入射光が入り、右へ虹色のスペクトルが出ていく。プリズムの頂点にある琥珀色の点は、TheComfyProjectのブランドマークと共通の目印である。',
@@ -27,24 +28,24 @@ module.exports = ({ add, H }) => {
     'The logo is a thin cream prism on a black tile. White light enters from the left and a rainbow spectrum leaves to the right. The amber dot at the prism apex is a marker shared with TheComfyProject brand mark.',
     ['logo meaning', 'amber dot', 'spectrum']);
   S('ComfyPrismの仕組み', ['仕組み', 'BM25', '意図分類', '知識グラフ'],
-    '入力文は辞書の最長一致と文字n-gramで切り分けられ、BM25という検索手法で知識が探される。意図はNaive Bayesとルールで分類され、三つ組で表された知識グラフから分類や因果のつながりがたどられる。最後にテンプレートと知識の文を組み合わせて返信が作られる。',
+    '入力文はまず文末や口語の揺れを吸収して正規化され、対話行為（質問、好みの表明、感情、訂正など）と極性や不確かさが解析される。意図はNaive Bayesとルールで分類され、話題や指示語は対話状態で解決される。事実が必要なときは、差し込まれた知識パックをBM25で検索し、三つ組の知識グラフから分類や因果のつながりをたどる。最後にテンプレートと根拠の文を組み合わせて返信が作られる。',
     'How ComfyPrism works',
-    'Input is segmented with dictionary longest-match and character n-grams, then knowledge is searched with BM25. Intent is classified by Naive Bayes plus rules, and a knowledge graph of triples is traversed for classification and causal links. Finally, templates and knowledge sentences are composed into a reply.',
+    'Input is first normalized to absorb sentence-ending and casual-form variation, then analyzed for dialogue act (question, preference, emotion, correction, and so on), polarity, and uncertainty. Intent is classified by Naive Bayes plus rules, and topics and pronouns are resolved against dialogue state. When facts are needed, the inserted knowledge pack is searched with BM25 and its triple graph is traversed for classification and causal links. Finally, templates and grounded sentences are composed into a reply.',
     ['how it works', 'bm25', 'intent classification', 'knowledge graph']);
   S('LLMとの違い', ['LLMとの違い', 'ChatGPTとの違い', '大規模言語モデル'],
-    'LLMは大量の文章から学習した重みで次の単語を予測する。ComfyPrismには学習済みの重みがなく、答えはファイル内の知識と明示的なルールから作られる。そのため流暢さや言い換えへの強さではLLMに劣るが、根拠となった知識と推論の手順をそのまま表示できる。',
+    'LLMは大量の文章から学習した重みで次の単語を予測する。ComfyPrismには学習済みの重みがなく、答えは明示的なルールと、差し込まれたパックの知識から作られる。そのため流暢さではLLMに劣るが、根拠となった知識と推論の手順をそのまま表示できる。',
     'How it differs from an LLM',
-    'An LLM predicts the next token with weights learned from huge amounts of text. ComfyPrism has no trained weights; answers are built from knowledge in the file and explicit rules. It is weaker at fluency and paraphrase, but it can show the exact knowledge and reasoning steps behind an answer.',
+    'An LLM predicts the next token with weights learned from huge amounts of text. ComfyPrism has no trained weights; answers are built from explicit rules and whatever pack is inserted. It is weaker at fluency, but it can show the exact knowledge and reasoning steps behind an answer.',
     ['llm difference', 'chatgpt difference', 'large language model']);
   S('ComfyPrismにできること', ['できること', '機能', '使い方'],
-    '知識への質問、なぜ・どうやっての説明、比較、計算、直前の話題への追随、日常会話、パターン方式のコード生成、教えてもらったことの記憶ができる。設定でテーマや口調や回答の長さを変えられ、.prismファイルで全データを書き出して復元できる。',
+    '日本語と英語の日常会話、好みや感情や予定の理解と記憶、話題の追随と復帰、訂正への対応、計算、パターン方式のコード生成ができる。事実への質問は、知識パックを差し込むと答えられるようになる。設定でテーマや口調や回答の長さを変えられ、.prismファイルで全データを書き出して復元できる。',
     'What ComfyPrism can do',
-    'It can answer knowledge questions, explain why and how, compare things, calculate, follow up on the previous topic, hold everyday conversation, generate code from patterns, and remember what it is taught. Settings change theme, tone, and answer length, and a .prism file exports and restores all data.',
+    'It can hold everyday conversation in Japanese and English, understand and remember preferences, feelings, and plans, follow and return to topics, accept corrections, calculate, and generate code from patterns. Factual questions become answerable when a knowledge pack is inserted. Settings change theme, tone, and answer length, and a .prism file exports and restores all data.',
     ['capabilities', 'features', 'how to use']);
   S('ComfyPrismにできないこと', ['できないこと', '限界', '苦手'],
-    '知識に入っていないことは答えられず、インターネットにも接続しないので最新情報は分からない。複雑な言い換え、長い文章の読解、多段階の自由な推論は苦手である。コード生成もパターン方式で、自由なプログラム合成ではない。',
+    'パックに入っていない事実は答えられず、インターネットにも接続しないので最新情報は分からない。複雑な言い換え、長い文章の読解、多段階の自由な推論は苦手である。コード生成もパターン方式で、自由なプログラム合成ではない。',
     'What ComfyPrism cannot do',
-    'It cannot answer what is not in its knowledge, and it never connects to the internet, so current information is out of reach. Complex paraphrase, long-document reading, and free multi-step reasoning are weak points. Code generation is pattern-based, not free program synthesis.',
+    'It cannot answer facts that are not in an inserted pack, and it never connects to the internet, so current information is out of reach. Complex paraphrase, long-document reading, and free multi-step reasoning are weak points. Code generation is pattern-based, not free program synthesis.',
     ['limitations', 'cannot do', 'weaknesses']);
   S('ComfyPrismのプライバシー', ['プライバシー', 'データの保存', '外部送信'],
     '会話履歴、設定、覚えたこと、プロフィールはすべてブラウザの中だけに保存され、外部へ送信されることはない。裏を返せばブラウザのデータを消すと一緒に消えるため、設定のData and backupから.prismファイルを書き出しておくと復元できる。',
@@ -77,14 +78,14 @@ module.exports = ({ add, H }) => {
     'ComfyPrism starts in a polite tone. If the other side keeps speaking casually, it gradually softens to match. The Tone setting can also fix it to polite, friendly, or casual.',
     ['tone', 'polite', 'casual']);
   S('知識パック', ['知識パック', 'JSONL', '取り込み'],
-    '知識パックは1行に1件のJSONを書いたJSONL形式で、設定のDeveloperから取り込むと知識が増える。取り込んだパックはブラウザ内に保存され、.prismバックアップにも含まれる。ファイル本体の知識は書き換わらない。',
+    '正式なパック形式は.cpackで、知識に加えて宣言型の生成規則や診断ルールも載せられる。旧JSONL形式も取り込める。Coreは会話と理解と記憶に特化し、事実と分野の語彙はパック側に置くカートリッジ方式である。取り込んだパックはブラウザ内に保存され、.prismバックアップにも含まれる。パックを差し替えても、覚えたプロフィールや会話の記憶は消えない。',
     'Knowledge packs',
-    'A knowledge pack is JSONL, one JSON object per line, imported from Developer in Settings to extend the knowledge. Imported packs are stored in the browser and included in .prism backups. The built-in knowledge in the file is never modified.',
+    'The official pack format is .cpack, which carries knowledge plus declarative generation and diagnostic rules; legacy JSONL packs still import. The Core specializes in conversation, understanding, and memory; facts and domain vocabulary live in packs, swapped like cartridges. Imported packs are stored in the browser and included in .prism backups. Swapping packs never erases the remembered profile or conversation memory.',
     ['knowledge pack', 'jsonl', 'import']);
   S('コード生成の仕組み', ['コード生成', 'パターン', '実行検証'],
-    'コード生成は43のパターンライブラリに、関数名や数値などのパラメータを埋め込む方式である。純粋関数のJavaScriptパターンはWorkerで実際に実行して、期待値と一致するか検証結果を表示する。自由なプログラムを一から合成するわけではない。',
+    'コード生成は、Core内蔵43パターンと、差し込まれたパックの宣言型パターンに、関数名や数値などのパラメータを埋め込む方式である。パックがあれば操作を依頼文の順に組み立てる合成生成や、貼られたコードとエラーの診断もできる。純粋関数のJavaScriptはWorkerで実際に実行して検証結果を表示する。自由なプログラムを一から合成するわけではない。',
     'How code generation works',
-    'Code generation fills parameters such as function names and numbers into a library of 43 patterns. Pure-function JavaScript patterns are actually executed in a Worker, and whether the result matches the expected value is shown. It does not synthesize arbitrary programs from scratch.',
+    'Code generation fills parameters such as function names and numbers into 43 built-in patterns plus declarative patterns from the inserted pack. With a pack inserted it can also compose operations in request order and diagnose pasted code and errors. Pure-function JavaScript is actually executed in a Worker and the verification result is shown. It does not synthesize arbitrary programs from scratch.',
     ['code generation', 'patterns', 'verification']);
   S('TheComfyProject', ['TheComfyProject', '作った人', '開発者'],
     'ComfyPrismはTheComfyProjectの単一HTMLアプリの一つである。同じシリーズに音楽制作のComfyPadsやComfyDAWなどがあり、どれも1ファイルでオフラインで動くことを前提に作られている。',
