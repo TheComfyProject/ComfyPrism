@@ -26,7 +26,7 @@
 
 - **単一ファイルのCore**: アプリ全体が自己完結したHTMLファイル1枚（約581KB）で、CDN依存なし。ローカルファイルから完全オフラインで動く
 - **カートリッジパック**: 事実知識と分野エンジンは本体に焼き込まれていない。**Select pack** から `.cpack` ファイルをインポートし、1枚選ぶか、**Core only** で使う。パックを差し替えれば、知っていることと生成できることが差し替わる
-- **無料の5パック**: coding、writing、english、music、study の5枚で、知識は合計26,137件（下の表を参照）
+- **無料の5パック**: Workbench、Inkwell、Passport、Groovebox、Atlas の5枚で、知識は合計26,137件（下の表を参照）
 - **会話と記憶はCore側**: 日英の理解、日常会話、教えた事実の記憶に加え、自己知識40件で自分自身のこと、仕組み、できないことを語れる
 - **正直な設計**: Core only では事実質問に答えず、読み込んだパックに知識がなければ、推測せずにそう言う
 - **Show reasoning**: 有効にすると、各返信に意図分類、スコア付きの検索ヒット、推論過程が表示される。演出ではなく実際のトレースをそのまま出す
@@ -41,13 +41,13 @@
 
 | パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
 | --- | --- | --- | --- |
-| **coding** v1.0.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,972 · 323 · 195 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
-| **writing** v1.0.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,134 · 43 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
-| **english** v1.0.0 | 英単語、慣用表現、文法、英会話と、よくあるミスの診断 | 3,494 · 34 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
-| **music** v1.0.0 | DTMとDJの実践知識、コード進行、セットプラン、BPMとCamelotの表 | 1,628 · 33 · 38 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
-| **study** v1.0.0 | 教養知識、クイズ、暗記シート、学習計画 | 15,909 · 30 · 33 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
+| **Workbench**（コーディング） v1.0.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,972 · 323 · 195 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Workbench.cpack) |
+| **Inkwell**（文章・メール） v1.0.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,134 · 43 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Inkwell.cpack) |
+| **Passport**（英語学習） v1.0.0 | 英単語、慣用表現、文法、英会話と、よくあるミスの診断 | 3,494 · 34 · 62 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Passport.cpack) |
+| **Groovebox**（DTM・DJ） v1.0.0 | DTMとDJの実践知識、コード進行、セットプラン、BPMとCamelotの表 | 1,628 · 33 · 38 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Groovebox.cpack) |
+| **Atlas**（学習・教養） v1.0.0 | 教養知識、クイズ、暗記シート、学習計画 | 15,909 · 30 · 33 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Atlas.cpack) |
 
-codingパックには、コードとアプリの組み立てに使う合成操作59件も含まれる。
+Workbenchには、コードとアプリの組み立てに使う合成操作59件も含まれる。
 
 ## What is new in v1.0
 
@@ -55,8 +55,8 @@ v1.0は根本的な作り直しで、旧プレリリース版は削除した。
 
 - **知識をCoreから外へ**: 全知識を大きな1ファイルに内蔵する旧方式は廃止した。Coreは約581KBになり、会話、日英の理解、記憶、自己知識40件に特化した
 - **カートリッジ方式の `.cpack`**: 事実知識と分野エンジンは任意のパックで供給し、**Select pack** からインポートして差し替える。有効なパックは1枚、またはCore onlyで0枚。パックは宣言型JSONで、パック内JSは実行しない。インポートしたパックはIndexedDBに残り、再読み込み後も復元され、`.prism` バックアップにも含まれる
-- **公開時点で5パック、全て無料**: coding、writing、english、music、studyの5枚で、各v1.0.0。知識は合計26,137件
-- **codingパックのアプリ組み立て**: 固定テンプレートへの当てはめだけでなく、項目28種、機能部品30種、アプリ種別18種から依頼仕様に合わせて単一HTMLへ組み立てる。未知のアプリ名は項目推定で汎用CRUDになる。PeerJS、クイズ、ゲームは雛形方式の特殊系として残る
+- **公開時点で5パック、全て無料**: Workbench、Inkwell、Passport、Groovebox、Atlasの5枚で、各v1.0.0。知識は合計26,137件
+- **Workbenchのアプリ組み立て**: 固定テンプレートへの当てはめだけでなく、項目28種、機能部品30種、アプリ種別18種から依頼仕様に合わせて単一HTMLへ組み立てる。未知のアプリ名は項目推定で汎用CRUDになる。PeerJS、クイズ、ゲームは雛形方式の特殊系として残る
 - **正直なCore only**: パックなしでは会話と記憶のみで、事実を知っているふりはしない
 
 ## Getting Started
@@ -82,10 +82,10 @@ v1.0は根本的な作り直しで、旧プレリリース版は削除した。
 対応するパックを読み込んだ状態で、例えばこう聞ける。
 
 - 「あなたは誰で、どういう仕組み？」（Core onlyで可）
-- 「文字列を逆順にする関数を書いて」（coding）
-- 「月別グラフ付きの家計簿アプリを作って」（coding）
-- 「富士山の高さはどれくらい？」（study）
-- 「ビジネスメールの書き出しを教えて」（writing）
+- 「文字列を逆順にする関数を書いて」（Workbench）
+- 「月別グラフ付きの家計簿アプリを作って」（Workbench）
+- 「富士山の高さはどれくらい？」（Atlas）
+- 「ビジネスメールの書き出しを教えて」（Inkwell）
 
 ## How It Works and Privacy
 
@@ -95,7 +95,7 @@ v1.0は根本的な作り直しで、旧プレリリース版は削除した。
 1. **意図分類。** Naive Bayesとルールで、挨拶、事実質問、理由や方法の質問、雑談、教える行為、コード依頼などを判定する。
 2. **検索。** 読み込んだパックに対してBM25検索を行い、カバレッジを確認する。弱いヒットや無関係なヒットでは、自信のある誤答ではなく正直に分からないと答える。
 3. **関係性の推論。** 知識エントリの関係をたどり、知識グラフの分類チェーンや因果チェーンから説明と比較を組み立てる。
-4. **生成。** パックが生成パターン、診断、合成操作を持つ場合、Coreが依頼をそこへ振り分ける。codingパックは宣言された項目と機能部品からアプリを組み立て、生成した純粋関数JavaScriptを実行検証する。
+4. **生成。** パックが生成パターン、診断、合成操作を持つ場合、Coreが依頼をそこへ振り分ける。Workbenchは宣言された項目と機能部品からアプリを組み立て、生成した純粋関数JavaScriptを実行検証する。
 5. **組み立て。** テンプレートと知識文から、聞かれた言語で返信を組み立てる。
 
 Core本体に事実知識ベースはなく、あるのは自己知識40件だけ。その時点で

@@ -36,13 +36,13 @@ five packs together.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics |
 | --- | --- | --- |
-| **coding** v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 |
-| **writing** v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 |
-| **english** v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 |
-| **music** v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 |
-| **study** v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 |
+| **Workbench** (Coding) v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 |
+| **Inkwell** (Writing) v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 |
+| **Passport** (English) v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 |
+| **Groovebox** (Music) v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 |
+| **Atlas** (Study) v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 |
 
-The coding pack additionally carries 59 composition operations.
+Workbench additionally carries 59 composition operations.
 
 Total knowledge across the five packs: 26,137 entries.
 
@@ -56,8 +56,8 @@ Total knowledge across the five packs: 26,137 entries.
    only.
 
 Release assets: `ComfyPrism.zip` (Core plus all five packs),
-`ComfyPrism_v1.0.html`, `coding.cpack`, `writing.cpack`,
-`english.cpack`, `music.cpack`, `study.cpack`.
+`ComfyPrism_v1.0.html`, `Workbench.cpack`, `Inkwell.cpack`,
+`Passport.cpack`, `Groovebox.cpack`, `Atlas.cpack`.
 
 ## How it works, briefly
 

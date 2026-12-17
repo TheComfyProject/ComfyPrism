@@ -27,7 +27,7 @@ and it answers in Japanese.
 
 - **Single-file Core**: the whole app is one self-contained HTML file (about 581 KB) with no CDN dependencies; it runs fully offline from a local file
 - **Cartridge packs**: factual knowledge and domain engines are not baked in. Import a `.cpack` file from **Select pack**, pick one pack, or run **Core only**. Swap packs to swap what it knows and what it can generate
-- **Five free packs** with 26,137 knowledge entries in total: coding, writing, english, music, and study (see the table below)
+- **Five free packs** with 26,137 knowledge entries in total: Workbench, Inkwell, Passport, Groovebox, and Atlas (see the table below)
 - **Conversation and memory in the Core**: English and Japanese understanding, everyday conversation, and memory of facts you teach it, plus 40 self-knowledge entries so it can talk about itself, how it works, and what it cannot do
 - **Honest by design**: in Core only mode it does not answer factual questions, and when the loaded pack does not contain the knowledge, it says so instead of guessing
 - **Show reasoning**: turn it on and each reply shows its intent classification, search hits with scores, and reasoning steps. Nothing is faked: the panel prints the actual trace
@@ -43,13 +43,13 @@ together, or browse `packs/` in this repository.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics | Download |
 | --- | --- | --- | --- |
-| **coding** v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/coding.cpack) |
-| **writing** v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/writing.cpack) |
-| **english** v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/english.cpack) |
-| **music** v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/music.cpack) |
-| **study** v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/study.cpack) |
+| **Workbench** (Coding) v1.0.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,972 · 323 · 195 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Workbench.cpack) |
+| **Inkwell** (Writing) v1.0.0 | Writing templates such as business email, plus keigo correction | 2,134 · 43 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Inkwell.cpack) |
+| **Passport** (English) v1.0.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,494 · 34 · 62 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Passport.cpack) |
+| **Groovebox** (Music) v1.0.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,628 · 33 · 38 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Groovebox.cpack) |
+| **Atlas** (Study) v1.0.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,909 · 30 · 33 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.0/Atlas.cpack) |
 
-The coding pack additionally carries 59 composition operations used when
+Workbench additionally carries 59 composition operations used when
 assembling generated code and apps.
 
 ## What is new in v1.0
@@ -59,8 +59,8 @@ removed.
 
 - **Knowledge moved out of the Core**: the old design embedded all knowledge in one large file. That design is gone. The Core is now about 581 KB and specializes in conversation, English and Japanese understanding, memory, and 40 self-knowledge entries
 - **Cartridge `.cpack` packs**: factual knowledge and domain engines are supplied by optional packs that you import from **Select pack** and swap as needed. One pack is active at a time, or none in Core only mode. Packs are declarative JSON; pack JavaScript is never executed. Imported packs persist in IndexedDB across reloads and are included in `.prism` backups
-- **Five packs at launch, all free**: coding, writing, english, music, and study, each at v1.0.0, with 26,137 knowledge entries in total
-- **Coding pack app assembly**: apps are assembled to your specification from 28 field types, 30 feature parts, and 18 app types into a single HTML file, instead of only filling fixed templates. Unknown app names are estimated into a generic CRUD app. PeerJS, quiz, and game apps remain template-based special cases
+- **Five packs at launch, all free**: Workbench, Inkwell, Passport, Groovebox, and Atlas, each at v1.0.0, with 26,137 knowledge entries in total
+- **Workbench app assembly**: apps are assembled to your specification from 28 field types, 30 feature parts, and 18 app types into a single HTML file, instead of only filling fixed templates. Unknown app names are estimated into a generic CRUD app. PeerJS, quiz, and game apps remain template-based special cases
 - **Honest Core only mode**: with no pack loaded, ComfyPrism converses and remembers, but does not pretend to know facts
 
 ## Getting Started
@@ -86,10 +86,10 @@ your data to survive clearing browser data or moving to another machine.
 Try asking, with the matching pack loaded:
 
 - "Who are you, and how do you work?" (Core only is fine)
-- "Write a function that reverses a string" (coding)
-- "Make a household budget app with monthly charts" (coding)
-- 「富士山の高さはどれくらい？」 (study)
-- 「ビジネスメールの書き出しを教えて」 (writing)
+- "Write a function that reverses a string" (Workbench)
+- "Make a household budget app with monthly charts" (Workbench)
+- 「富士山の高さはどれくらい？」 (Atlas)
+- 「ビジネスメールの書き出しを教えて」 (Inkwell)
 
 ## How It Works and Privacy
 
@@ -100,7 +100,7 @@ answer:
 1. **Intent classification.** Naive Bayes plus rules decide whether you are greeting, asking a fact, asking why/how, chatting, teaching, asking for code, and so on.
 2. **Retrieval.** BM25 search over the loaded pack, with a coverage check: weak or unrelated hits produce an honest "I don't know" instead of a confident wrong answer.
 3. **Relational reasoning.** Knowledge entries carry relations; classification and causal chains in the knowledge graph are traversed for explanations and comparisons.
-4. **Generation.** When a pack carries generation patterns, diagnostics, or composition operations, the Core routes your request to them. The coding pack assembles apps from declared field types and feature parts, and execution-verifies generated pure-function JavaScript.
+4. **Generation.** When a pack carries generation patterns, diagnostics, or composition operations, the Core routes your request to them. Workbench assembles apps from declared field types and feature parts, and execution-verifies generated pure-function JavaScript.
 5. **Composition.** Templates and knowledge sentences are composed into the reply, in the language you asked in.
 
 The Core contains no factual knowledge base beyond its 40 self-knowledge

@@ -142,7 +142,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
     { intent: 'unknown', includes: ['パック'], excludes: ['パリ'] }, 'unknown');
   expect('unknown-en', fresh(), 'What is the capital of Australia?',
     { intent: 'unknown', includes: ['pack'], excludes: ['Canberra'] }, 'unknown');
-  const geoPath = join(here, 'packs/study.cpack');
+  const geoPath = join(here, 'packs/Atlas.cpack');
   if (existsSync(geoPath)) {
     const lines = JSON.parse(readFileSync(geoPath, 'utf8')).knowledge;
     const france = lines.filter(x => x.title === 'フランス');
@@ -185,7 +185,7 @@ for (const q of ['I like music', 'music is my thing', "I'm into music",
 
 // --- .cpack coding pack: composition, patterns, knowledge, safety ---
 {
-  const cpackPath = join(here, 'packs/coding.cpack');
+  const cpackPath = join(here, 'packs/Workbench.cpack');
   check('cpack-exists', existsSync(cpackPath), cpackPath);
   if (existsSync(cpackPath)) {
     const text = readFileSync(cpackPath, 'utf8');
