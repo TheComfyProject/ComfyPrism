@@ -1,106 +1,88 @@
-# ComfyPrism v1.1.1-alpha
+## ComfyPrism v1.0
 
-ComfyPrism, the Offline Cognitive System, grows up: a conversational
-system that runs entirely inside one HTML file, fully offline, with no
-real LLM and no trained weights inside.
+ComfyPrism, the Offline Cognitive System, reaches its first stable
+release with a fundamental redesign. There is still no real LLM inside
+and no trained model weights. What changed is where the knowledge lives.
 
-Download `ComfyPrism_v1.1.1-alpha.html` (about 6.11 MB) and double-click
-it. No install, no server, no account, no network. Or try it in the
-browser from the project page.
+Download `ComfyPrism_v1.0.html` (about 581 KB) and open it in a modern
+browser. No install, no server, no account, no network. Or try it online
+at https://thecomfyproject.github.io/ComfyPrism/ .
 
-## What's new in v1.1.1-alpha
+## The redesign: Core plus cartridges
 
-- **Hotfix: replies work again.** v1.1-alpha shipped with a missing
-  variable declaration in the UI script: the reply was computed, then
-  the send handler threw before rendering it, leaving the composer
-  locked and Settings unopenable. v1.1.1-alpha declares the variable,
-  adds a guard so a reply failure can never lock the composer again,
-  opens Settings even if the developer stats fail to render, and adds
-  a regression test. Everything below from v1.1-alpha is included.
+The previous pre-releases embedded all knowledge in one large file. That
+design has been retired, and those pre-releases have been removed.
 
-- **Knowledge: 5,885 to 14,965 entries** across 33 categories, every
-  entry with an English layer. The expansion covers geography and
-  travel, science, nature, animals, plants and health, history,
-  literature, film, art and music (with extra depth on house and
-  techno), English words, phrasal verbs and idioms, world languages,
-  proverbs and four-character idioms, everyday life, programming,
-  technology and games. Broad and shallow by design.
-- **Much faster answers.** Lookup no longer scans the whole dictionary
-  and every title and keyword per question. Candidate indexes (first
-  word for English, first two characters for Japanese) plus indexed
-  graph, exact-match, element-symbol and capital lookups keep answers
-  fast as knowledge grows: median answer about 0.6 ms in Node at
-  14,965 entries, with replies verified identical to the previous
-  engine on a 190-question comparison set.
-- **Faster startup.** The search index is cached in compact form in
-  IndexedDB with a fingerprint, so repeat launches skip rebuilding it:
-  about 1.5 s cold and about 0.17 s warm in Node at 14,965 entries.
-  The cache is only a rebuildable index; the single HTML file remains
-  the source of truth, and changed knowledge, learned facts or packs
-  invalidate it automatically.
-- **Better everyday conversation.** Backchannels and small talk are
-  answered lightly instead of as unknown input, everyday complaints
-  and intentions are understood in context, preference questions get
-  grounded answers, repetition is reduced, and asking to return to an
-  earlier topic works through topic history.
-- **Rebalanced logo.** The prism now sits at the centre of the tile,
-  the incoming beam and the spectrum both reach the tile frame, all
-  six spectrum bands end cleanly at the frame with no corner spill,
-  and the amber apex dot is seated with a dark separation ring. The
-  whole logo set (SVG, PNG sizes, favicon, lockups, mono and mark
-  variants) was regenerated from the same geometry.
+- **Core**: a single HTML file of about 581 KB, specialized in
+  conversation, English and Japanese understanding, memory, and 40
+  self-knowledge entries. It carries no factual knowledge base.
+- **Cartridge packs (`.cpack`)**: factual knowledge and domain engines
+  live in optional packs. Import a pack from **Select pack** at the
+  bottom of the app, select one pack to use, or run **Core only** for
+  conversation and memory with no factual answers. Swap the pack to swap
+  what it knows.
+- **Packs are data, not code**: a `.cpack` is declarative JSON, and
+  JavaScript inside a pack is never executed.
+- **Persistence**: imported packs are stored in IndexedDB and restored
+  after reload. `.prism` backups include your packs.
+- **Empty state**: the logo and "What can I help with?" now sit at the
+  vertical centre of the chat area.
 
-## Highlights carried over
+## The five packs
 
-- **Honest by design.** Answers come from knowledge packed into the
-  file, searched with BM25, with intent classified by Naive Bayes plus
-  rules and a knowledge graph for relational reasoning. Weak matches
-  produce an honest "I don't know" instead of a confident wrong answer.
-- **Show reasoning.** A top-bar toggle reveals the actual intent
-  classification, search hits with scores, reasoning steps, and
-  code-verification result under each reply.
-- **Polite by default, adaptive tone, slang understanding** in English
-  and Japanese, with a Tone setting and chat commands such as
-  "be casual" or 「タメ口で話して」.
-- **Self-knowledge and memory.** Ask who it is, how it works, or how
-  many knowledge entries it carries; teach it facts and
-  self-introductions and it recalls them later.
-- **Code generation** from 43 JavaScript / Python / HTML-CSS patterns,
-  with pure-function JavaScript patterns executed in a Worker and
-  reported as verified or mismatched.
-- **.prism backup/restore** for settings, chats, learned facts,
-  profile and imported knowledge packs, with checksum validation and
-  Replace or Merge import.
+All five packs are free, available both in the repository under `packs/`
+and as assets of this release.
 
-## Privacy
+| Pack | Version | Knowledge | Generation patterns | Diagnostics | What it does |
+| --- | --- | ---: | ---: | ---: | --- |
+| coding | v2.3.0 | 2,972 | 323 | 195 | Bug fixing, code generation, and app generation. Apps are assembled into a single HTML file from 28 field types, 30 feature parts (search, charts, timers, dark mode, CSV import/export, calendar, notifications, printing, sharing, undo, paging, progress bars, streaks, and more), and 18 app types, matched to your request. Unknown app names are assembled as generic CRUD apps by estimating their fields. PeerJS apps (P2P chat, file transfer, video calls), quizzes, and games use templates. Generated pure-function JavaScript is execution-verified. Also includes 59 composition operations |
+| writing | v1.0.0 | 2,134 | 43 | 62 | Writing templates such as business email, plus polite-language (keigo) correction diagnostics |
+| english | v1.0.0 | 3,494 | 34 | 62 | English words, phrasal verbs, idioms, conversation, grammar, and phrase collections, with diagnostics for mistakes Japanese speakers commonly make |
+| music | v1.0.0 | 1,628 | 33 | 38 | Practical DTM and DJ knowledge, chord progressions, arrangement and set plans, checklists, and BPM delay and Camelot tables |
+| study | v1.0.0 | 15,909 | 30 | 33 | General knowledge across geography, science, history, animals, film, everyday life, and more, with quiz, memorization-sheet, and study-plan generation and misconception diagnostics |
 
-No accounts, no tracking, no analytics, no external requests. The file
-contains no external URLs, fonts, or CDN references. Chats, settings,
-learned facts, and profile stay in your browser; export a `.prism`
-backup if you want them to survive clearing browser data.
+Total knowledge across the five packs: 26,137 entries.
+
+## How to use
+
+1. Download `ComfyPrism_v1.0.html` from this release and open it, or use
+   the online version.
+2. Download any `.cpack` files you want from this release.
+3. Open **Select pack** at the bottom of the app, import a `.cpack`, and
+   select it. Choose **Core only** when you want conversation and memory
+   only.
+
+Release assets: `ComfyPrism_v1.0.html`, `coding.cpack`, `writing.cpack`,
+`english.cpack`, `music.cpack`, `study.cpack`.
+
+## How it works, briefly
+
+Intent is classified with Naive Bayes plus rules. The loaded pack is
+searched with BM25, with a coverage check so weak matches produce an
+honest "I don't know". A knowledge graph supports relational reasoning
+for explanations and comparisons. Show reasoning displays the actual
+intent classification, search hits with scores, and reasoning steps under
+each reply. Everything runs locally: no accounts, no tracking, no
+external requests.
 
 ## Known limitations
 
-- This is an alpha and not an LLM. It cannot answer outside its
-  knowledge, never connects to the internet, and has no current
-  information.
-- Complex paraphrase, long-document reading, ambiguous expressions, and
-  free multi-step reasoning are weak points.
-- Code generation is pattern-based, not free program synthesis. Only
-  pure-function JavaScript patterns are execution-verified.
-- Health entries are general knowledge only. Classical literature dates
-  are approximate; animal diet classifications are simplified; film,
-  literature, and game entries omit plot summaries. Present-tense
-  descriptions can go stale.
-- The `.prism` checksum detects corruption; it is not a tamper-proof
-  signature.
-- Saved data is browser-side storage and does not travel with the HTML
-  file. Use `.prism` export/import to move between browsers or machines.
+- Not an LLM. It cannot answer facts that are not in the loaded pack,
+  and it has no current information. Core only mode does not answer
+  factual questions at all.
+- Complex paraphrase, long-document reading, and free multi-step
+  reasoning are weak points.
+- App assembly covers CRUD-shaped apps. Feature parts are a closed set
+  on the Core side, so a pack alone cannot add new part types.
+- Unknown large specifications, such as legal-move judging for shogi,
+  are explicitly reported as unsupported instead of being faked.
+- Code generation is declarative patterns plus assembly, not free
+  program synthesis.
+- Saved data lives in the browser. Export a `.prism` backup, which
+  includes your packs, to survive clearing browser data.
 
 ## Verification
 
-548 headless tests pass, covering conversation behavior in both
-languages, slang normalization, tone adaptation, self-knowledge, profile
-memory, `.prism` export/import round-trips and rejection of broken
-files, embedded-knowledge decoding, logo geometry, favicon validity,
-and the fixed app shell. The single HTML is 6,110,842 bytes.
+116 Core tests, 236 coding-pack battery tests, 25 cross-pack tests
+across the five packs, 20 assembly probes, 12 DOM simulation tests, and
+44 existing probes all pass.

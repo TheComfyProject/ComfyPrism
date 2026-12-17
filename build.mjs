@@ -1,4 +1,4 @@
-// Build ComfyPrism_v1.1.1-alpha.html: single file, knowledge embedded as chunked,
+// Build the ComfyPrism v1.0 HTML: single file, core entries embedded as chunked,
 // dictionary-encoded JSON blocks (no Base64). Prints measured sizes.
 import { createRequire } from 'module';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const KnowledgeData = require(join(here, 'src/knowledge.js'));
+const KnowledgeData = require(join(here, 'src/knowledge-core.js'));
 const ComfyEngine = require(join(here, 'src/engine.js'));
 const entries = KnowledgeData.entries;
 
@@ -73,9 +73,9 @@ const template = readFileSync(join(here, 'src/template.html'), 'utf8');
 // wedge, amber apex dot; hand-drawn SVG + PNG, see tools/make_logo.py).
 // In-app marks use the UI variant (same geometry, legible stroke weights at
 // 28-56px); the favicon uses the simplified small-size variant.
-const logoDir = existsSync(join(here, '..', 'your_files', 'comfyprism-logo'))
-  ? join(here, '..', 'your_files', 'comfyprism-logo')
-  : join(here, 'assets');
+const logoDir = existsSync(join(here, 'assets', 'comfyprism-logo-ui.svg'))
+  ? join(here, 'assets')
+  : join(here, '..', 'your_files', 'comfyprism-logo');
 const logoSvg = readFileSync(join(logoDir, 'comfyprism-logo-ui.svg'), 'utf8').trim()
   .replace(' xmlns="http://www.w3.org/2000/svg"', '')
   .replace('<svg ', '<svg aria-hidden="true" focusable="false" ');
@@ -103,9 +103,7 @@ let html = template
   .replace('__PRISM__', () => prism)
   .replace('__UI__', () => ui);
 
-const out = process.env.COMFYPRISM_OUT || (existsSync(join(here, '..', 'your_files'))
-  ? join(here, '..', 'your_files', 'ComfyPrism_v1.1.1-alpha.html')
-  : join(here, 'ComfyPrism.html'));
+const out = process.env.COMFYPRISM_OUT || join(here, 'ComfyPrism.html');
 writeFileSync(out, html);
 measures.htmlBytes = bytes(html);
 measures.chunks = chunks.length;
