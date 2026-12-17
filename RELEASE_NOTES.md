@@ -1,11 +1,3 @@
-<div align="center">
-
-<img src="https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/docs/screenshots/comfyprism.png" alt="ComfyPrism v1.1" width="860">
-
-[![Version](https://img.shields.io/badge/version-v1.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.1) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/TheComfyProject/ComfyPrism/blob/main/LICENSE) [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
-
-</div>
-
 ComfyPrism v1.1 is an offline conversational system in a single HTML file by TheComfyProject: a small Core for conversation, English and Japanese understanding, and memory, plus swappable cartridge packs (`.cpack`) that carry factual knowledge and domain engines. There is no real LLM inside and no trained model weights. No install, no account, and no server. The file is fully self-contained and works offline.
 
 Download `ComfyPrism_v1.1.html` below (about 643 KB) and open it in a modern browser to start talking. Add any of the free `.cpack` packs below from **Select pack** at the bottom of the app, or download `ComfyPrism.zip` for the Core and all five packs together. An online version is at https://thecomfyproject.github.io/ComfyPrism/ .
