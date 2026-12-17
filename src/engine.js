@@ -4,7 +4,7 @@
 // over triples -> template-varied generation with honest confidence.
 const ComfyEngine = (() => {
   'use strict';
-  const APP_VERSION = '1.0';
+  const APP_VERSION = '1.1';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -82,13 +82,24 @@ const ComfyEngine = (() => {
         f: (e.en.f && typeof e.en.f === 'object') ? e.en.f : undefined,
       } : undefined };
   }
+  function packSourceOf(pack) {
+    const m = pack && typeof pack === 'object' && pack.manifest &&
+      typeof pack.manifest === 'object' ? pack.manifest : null;
+    const name = (m && m.name && (m.name.en || m.name.ja)) ||
+      (pack && pack.name) || 'Imported pack';
+    return { packId: (m && m.id) || null, pack: String(name) };
+  }
   function sanitizePackEntries(packs) {
     const out = [];
-    for (const pack of Array.isArray(packs) ? packs : [])
+    for (const pack of Array.isArray(packs) ? packs : []) {
+      const source = packSourceOf(pack);
       for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
         if (!e || !e.title || !e.body) continue;
-        out.push(sanitizePackEntry(e, null, 'pack-' + out.length));
+        const entry = sanitizePackEntry(e, null, 'pack-' + out.length);
+        entry.source = source;
+        out.push(entry);
       }
+    }
     return out;
   }
   // ---------- .cpack declarative pack engine (Core interpreter) ----------
@@ -567,6 +578,13 @@ const ComfyEngine = (() => {
                      en: cleanStr(isObj(m.description) && m.description.en, 400) || '' },
       updated: cleanStr(m.updated, 40) || '',
       knowledgeDate: cleanStr(m.knowledgeDate, 40) || '',
+      // v1.1: starter questions shown on the empty state, and topic words
+      // used to suggest this pack when another cartridge cannot answer.
+      examples: {
+        ja: cleanStrList(isObj(m.examples) && m.examples.ja, 6, 120),
+        en: cleanStrList(isObj(m.examples) && m.examples.en, 6, 120),
+      },
+      topics: cleanStrList(m.topics, 40, 40),
     };
     const knowledge = (Array.isArray(obj.knowledge) ? obj.knowledge : [])
       .slice(0, CPACK_LIMITS.knowledge)
@@ -793,11 +811,14 @@ const ComfyEngine = (() => {
     // Core-only mode, which disables pack generation (incl. composition).
     let packPatterns = [];
     let packOps = [];
+    let activePackNames = [];
     let packDiagnostics = [];
     let packAppBuilders = [];
     const loadPackEngines = (list) => {
       packPatterns = []; packOps = []; packDiagnostics = [];
       packAppBuilders = [];
+      activePackNames = (Array.isArray(list) ? list : [])
+        .map(pack => packSourceOf(pack).pack);
       for (const pack of Array.isArray(list) ? list : []) {
         // accept a raw .cpack object as well as the stored-pack shape
         const normalized = (pack && pack.format === CPACK_FORMAT)
@@ -837,7 +858,7 @@ const ComfyEngine = (() => {
     let parentOf, causeFwd, causeBack, capitalTriples, elementBySymbol, entryByEnCapital;
     let indexGeneration = 0;
     const descRe = (d) => d.re || (d.re = wordBoundaryRe(d.spaced || d.term));
-    function rebuild() {
+    function* rebuildSteps() {
       indexGeneration++;
       postings = new Map(); compactPostings = null; byTitle = new Map(); exactByName = new Map();
       byCategory = new Map();
@@ -898,7 +919,8 @@ const ComfyEngine = (() => {
         else pushIndex(nameJpByBigram,
           a.needle.length >= 2 ? a.needle.slice(0, 2) : a.needle, d);
       };
-      entries.forEach((e, i) => {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
         const titleA = analyze(e.title);
         byTitle.set(titleA.needle, e);
         const tf = new Map();
@@ -959,7 +981,8 @@ const ComfyEngine = (() => {
           post.push(i, c);
         }
         docLen.push(len);
-      });
+        if (i % 700 === 699) yield i + 1;
+      }
       const avgLen = docLen.reduce((a, b) => a + b, 0) / Math.max(1, docLen.length);
       const k1 = 1.2, b = 0.75;
       docNorm = docLen.map(len => k1 * (1 - b + b * len / avgLen));
@@ -977,6 +1000,20 @@ const ComfyEngine = (() => {
           pushIndex(dictJpByBigram, needle.slice(0, 2), d);
         }
       }
+    }
+    function rebuild() {
+      for (const _ of rebuildSteps()) { /* drain synchronously */ }
+    }
+    // Chunked rebuild: yields to the browser between entry blocks so a
+    // big cartridge (Atlas) never freezes the page while its index is
+    // built. onProgress(done, total) drives the loading label.
+    async function rebuildAsync(onProgress) {
+      const total = entries.length;
+      for (const done of rebuildSteps()) {
+        if (onProgress) onProgress(done, total);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (onProgress) onProgress(total, total);
     }
     // Convert the Map-of-arrays postings built during rebuild into the
     // compact typed-array form and drop the Map. The Map form is fastest
@@ -1443,6 +1480,7 @@ const ComfyEngine = (() => {
     const state = { lastEntry: null, lastEntities: [], turn: 0, saidIds: new Set(),
       userName: profile.name || null, lang: 'ja', recentLines: [], casualScore: 0,
       lastUserText: null, lastAnswerText: null, pendingRiddle: null, shiritori: null,
+      lastAppSpec: null,
       topicHistory: [],
       // Dialogue state (common ground): what we are talking about, what the
       // assistant just asked, and what is still unresolved. This is the
@@ -1480,9 +1518,16 @@ const ComfyEngine = (() => {
     function persistProfile() {
       if (storage) storage.set('comfyprism.profile.v1', JSON.stringify(profile));
     }
-    function syncEntries() {
+    function syncEntries(prebuiltIndex) {
       entries = baseEntries.concat(learned, packEntries);
-      rebuild();
+      // A fingerprint-checked cached index for exactly this selection
+      // (Core + learned + inserted packs) skips the rebuild entirely.
+      if (!(prebuiltIndex && restoreIndex(prebuiltIndex))) rebuild();
+    }
+    async function syncEntriesAsync(prebuiltIndex, onProgress) {
+      entries = baseEntries.concat(learned, packEntries);
+      if (!(prebuiltIndex && restoreIndex(prebuiltIndex)))
+        await rebuildAsync(onProgress);
     }
 
     function composeAnswer(entry, intent, query, trace) {
@@ -3300,6 +3345,9 @@ const ComfyEngine = (() => {
         return null;
       const spec = parseAppSpec(text, lang, trace);
       if (!spec) return null;
+      state.lastAppSpec = { title: spec.title, storageKey: spec.storageKey,
+        lang: spec.lang, fieldIds: spec.fields.map(f => f.id),
+        featureIds: [...spec.features] };
       const html = assembleAppHtml(spec);
       const fieldNames = spec.fields
         .map(f => f.label[lang] || f.label.ja || f.id);
@@ -3344,7 +3392,96 @@ const ComfyEngine = (() => {
         verify: null,
         text: intro + '\n\n```html\n' + html + '\n```\n\n' + explain + note };
     }
+    // Follow-up edits to the last assembled app: 「検索も付けて」
+    // 「ダークモードにして」「グラフは外して」mutate the remembered
+    // spec and reassemble, so generation becomes a conversation.
+    function tryAppEdit(text, lang, trace) {
+      const prev = state.lastAppSpec;
+      if (!prev || !packAppBuilders.length) return null;
+      lang = prev.lang || lang;
+      if (/アプリを?(作って|書いて)|新しいアプリ|別のアプリ/.test(text))
+        return null;
+      const editLike = /\b(add|remove|drop|include|without|also)\b/i.test(text) ||
+        /(付けて|つけて|追加|入れて|足して|外して|消して|削除|なしで|にして|ほしい|欲しい)/.test(text);
+      if (!editLike) return null;
+      const ab = mergedAppBuilder();
+      const spaced = normSpaced(text);
+      const fieldById = new Map(ab.fields.map(f => [f.id, f]));
+      const featureById = new Map(ab.features.map(f => [f.id, f]));
+      const fieldIds = new Set(prev.fieldIds);
+      const featureIds = new Set(prev.featureIds);
+      const added = [], removed = [], already = [];
+      const labelOf = (def) => def.label[lang] || def.label.ja || def.id;
+      for (const f of ab.features) {
+        if (f.base) continue;
+        const stem = String(f.label.ja || '').replace(/（.*$/, '');
+        if (partNegated(f.triggers, spaced) ||
+            (stem.length >= 2 && new RegExp(stem +
+              '(は|を)?(なし|外して|不要|いらない|消して|削除)').test(text))) {
+          if (featureIds.delete(f.id)) removed.push(labelOf(f));
+        } else if (partMentioned(f.triggers, spaced)) {
+          if (featureIds.has(f.id)) already.push(labelOf(f));
+          else { featureIds.add(f.id); added.push(labelOf(f)); }
+        }
+      }
+      for (const f of ab.fields) {
+        if (partNegated(f.triggers, spaced)) {
+          if (fieldIds.delete(f.id)) removed.push(labelOf(f));
+        } else if (partMentioned(f.triggers, spaced)) {
+          if (fieldIds.has(f.id)) already.push(labelOf(f));
+          else { fieldIds.add(f.id); added.push(labelOf(f)); }
+        }
+      }
+      if (!added.length && !removed.length && !already.length) return null;
+      if (featureIds.has('searchHighlight')) featureIds.add('search');
+      if (featureIds.has('chartMonthly') || featureIds.has('calendar') ||
+          featureIds.has('streak')) fieldIds.add('date');
+      if (featureIds.has('reminder')) fieldIds.add('dueDate');
+      if (featureIds.has('progressBar')) fieldIds.add('done');
+      if (featureIds.has('categoryFilter') && !fieldIds.has('category') &&
+          !fieldIds.has('tags')) fieldIds.add('category');
+      const order = new Map(ab.fields.map((f, i) => [f.id, i]));
+      const fields = [...fieldIds].map(id => fieldById.get(id)).filter(Boolean)
+        .sort((a, b) => (order.get(a.id) || 0) - (order.get(b.id) || 0));
+      if (!fields.length) return null;
+      const spec = { title: prev.title, storageKey: prev.storageKey,
+        lang: prev.lang, fields, features: featureIds,
+        featureLabels: [...featureIds].map(id => featureById.get(id))
+          .filter(Boolean).map(labelOf) };
+      state.lastAppSpec = { title: spec.title, storageKey: spec.storageKey,
+        lang: spec.lang, fieldIds: fields.map(f => f.id),
+        featureIds: [...featureIds] };
+      const html = assembleAppHtml(spec);
+      trace.steps.push('直前のアプリを編集した：追加[' + added.join(', ') +
+        '] 削除[' + removed.join(', ') + ']');
+      const changeText = lang === 'en'
+        ? [added.length ? 'Added: ' + added.join(', ') + '.' : '',
+           removed.length ? 'Removed: ' + removed.join(', ') + '.' : '',
+           already.length && !added.length && !removed.length
+             ? already.join(', ') + ' is already in there.' : '']
+            .filter(Boolean).join(' ')
+        : [added.length ? added.join('、') + 'を足したよ。' : '',
+           removed.length ? removed.join('、') + 'を外したよ。' : '',
+           already.length && !added.length && !removed.length
+             ? already.join('、') + 'はもう入ってるよ。' : '']
+            .filter(Boolean).join('');
+      const intro = lang === 'en' ? 'Updated it.' : '直したよ。';
+      const explain = lang === 'en'
+        ? changeText + ' Parts now: ' + spec.featureLabels.join(', ') +
+          '. Saved data keeps working because the storage key is unchanged.'
+        : changeText + '今の部品は' + spec.featureLabels.join('、') +
+          '。保存先は同じだから、入れてたデータもそのまま使える。';
+      return { intent: 'code', confidence: 0.92, verify: null,
+        text: intro + '\n\n```html\n' + html + '\n```\n\n' + explain };
+    }
     function tryCodeGen(text, lang, trace) {
+      // Music production phrasing (「キックの作り方」) is not a code
+      // request unless code vocabulary is actually present.
+      if (/(キック|スネア|ハイハット|シンセ|ベースライン|ミックス|マスタリング|コード進行|サイドチェイン)/.test(text) &&
+          !/(プログラム|関数|html|javascript|typescript|python|react|コードを書|コードの例)/i.test(text))
+        return null;
+      const edited = tryAppEdit(text, lang, trace);
+      if (edited) return edited;
       if (!isCodeRequest(text, lang)) return null;
       const params = codeParams(text);
       let best = bestPackPattern(text, params);
@@ -4063,6 +4200,10 @@ const ComfyEngine = (() => {
 
     function smalltalkJa(text) {
       if (text.length > 60) return null;
+      // 「お疲れ様ですを英語で言うと」is a translation question, not a
+      // tired-user greeting; let search/generation handle it.
+      if (/英語で|英語表現|英訳|翻訳|なんて言う|どう言う|何て言う/.test(text))
+        return null;
       for (const [re, intent, variants] of SMALLTALK_JA) {
         if (re.test(text)) {
           const list = typeof variants === 'function' ? variants(text) : variants;
@@ -4527,7 +4668,7 @@ const ComfyEngine = (() => {
           ['Input is normalized for sentence-ending and casual variation, then analyzed for dialogue act, polarity, and uncertainty. Topics and pronouns resolve against dialogue state, and preferences and plans go to memory. When facts are needed, inserted packs are searched with BM25 and their triple graph supplies classification and causal links before templates compose the reply. Turn on Show reasoning at the top to see the actual steps.',
            'Inside ComfyPrism is a conversation Core, statistics, and rules. Facts live in packs; I search what is inserted, follow relations, and compose sentences. Showing the reasoning instead of hiding it is the point.'],
           'howworks') };
-      if (has(/何ができる|できること|機能は|使い方|ヘルプ|何が得意/,
+      if (has(/何ができる|できること|機能は|(prism|これ|このアプリ|あなた|君)の使い方|^使い方[？?]?$|ヘルプ|何が得意/i,
               /^(help|what can you do|what do you know|how do i use (this|you))$|\b(your (features|capabilities)|what are you good at)\b/))
         return { intent: 'chat', text: P([
           '日本語と英語の日常会話、好みや感情や予定や目標の理解と記憶、話題の追随と復帰、訂正への対応、計算ができます。コードは43パターンから生成して、実行検証できるものは結果も表示します。事実への質問は知識パックを差し込むと答えられますし、.prismファイルで全データをバックアップできます。',
@@ -6206,7 +6347,15 @@ const ComfyEngine = (() => {
         else if (intent !== 'chat') state.dialogue.openQuestion = null;
         if (entry) noteTopic(state.lang === 'en' && entry.en && entry.en.t ? entry.en.t : entry.title, state.lang);
         const topicEntry = state.lastEntry;
-        return { text: answer, intent, confidence, trace, verify: verify || null, action: action || null,
+        const source = entry
+          ? { pack: (entry.source && entry.source.pack) ||
+                (learned.includes(entry) ? 'Your memory' : 'PrismCore'),
+              title: state.lang === 'en' && entry.en && entry.en.t
+                ? entry.en.t : entry.title }
+          : (['code', 'generate', 'diagnose', 'code-review'].includes(intent) &&
+             activePackNames.length
+              ? { pack: activePackNames[0], title: null } : null);
+        return { text: answer, intent, confidence, trace, verify: verify || null, action: action || null, source,
           topic: topicEntry
             ? (state.lang === 'en' && topicEntry.en && topicEntry.en.t
                 ? topicEntry.en.t : topicEntry.title)
@@ -6241,6 +6390,14 @@ const ComfyEngine = (() => {
           ? `normalized: "${text}" -> "${analysis.canonical}"`
           : `文末正規化：「${text}」→「${analysis.canonical}」`);
       text = analysis.canonical;
+      // Follow-up edits to the last assembled app win over smalltalk and
+      // generic generation: 「検索は外して」is an instruction about the
+      // app on screen, not a chat topic.
+      if (state.lastAppSpec) {
+        const edited = tryAppEdit(text, state.lang, trace);
+        if (edited) return done(edited.text, edited.intent,
+          edited.confidence, null, null);
+      }
       if (state.lang === 'en' && detectLang(text) === 'ja') {
         // Language setting forces English replies even for Japanese input:
         // search with the Japanese text, answer from the English layer.
@@ -6675,11 +6832,12 @@ const ComfyEngine = (() => {
         persistLearned(); syncEntries();
         return learned.length;
       },
-      setPacks(list) {
+      setPacks(list, prebuiltIndex) {
         packEntries = [];
         let added = 0;
         loadPackEngines(list);
-        for (const pack of (Array.isArray(list) ? list : []))
+        for (const pack of (Array.isArray(list) ? list : [])) {
+          const source = packSourceOf(pack);
           for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
             if (!e || !e.title || !e.body) continue;
             packEntries.push({ id: e.id || ('pack-restored-' + added), title: String(e.title),
@@ -6688,11 +6846,51 @@ const ComfyEngine = (() => {
               triples: Array.isArray(e.triples) ? e.triples.filter(t => Array.isArray(t) && t.length === 3) : [],
               category: e.category ? String(e.category) : '追加パック',
               attrs: (e.attrs && typeof e.attrs === 'object') ? e.attrs : {},
-              en: (e.en && typeof e.en === 'object') ? e.en : undefined });
+              en: (e.en && typeof e.en === 'object') ? e.en : undefined,
+              source });
             added++;
           }
-        syncEntries();
+        }
+        syncEntries(prebuiltIndex);
         return added;
+      },
+      async setPacksAsync(list, prebuiltIndex, onProgress) {
+        packEntries = [];
+        let added = 0;
+        loadPackEngines(list);
+        for (const pack of (Array.isArray(list) ? list : [])) {
+          const source = packSourceOf(pack);
+          for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
+            if (!e || !e.title || !e.body) continue;
+            packEntries.push({ id: e.id || ('pack-restored-' + added), title: String(e.title),
+              keywords: Array.isArray(e.keywords) ? e.keywords.map(String) : [],
+              body: String(e.body),
+              triples: Array.isArray(e.triples) ? e.triples.filter(t => Array.isArray(t) && t.length === 3) : [],
+              category: e.category ? String(e.category) : '追加パック',
+              attrs: (e.attrs && typeof e.attrs === 'object') ? e.attrs : {},
+              en: (e.en && typeof e.en === 'object') ? e.en : undefined,
+              source });
+            added++;
+          }
+        }
+        await syncEntriesAsync(prebuiltIndex, onProgress);
+        return added;
+      },
+      // Full entry behind a Source chip, for the detail view.
+      entryDetail(title, packName) {
+        const wanted = norm(title || '');
+        const found = entries.find(e => norm(e.title) === wanted &&
+            (!packName || (e.source && e.source.pack === packName) ||
+             packName === 'Your memory' || packName === 'PrismCore')) ||
+          entries.find(e => norm(e.title) === wanted) ||
+          (byTitle ? byTitle.get(wanted) : null);
+        if (!found) return null;
+        return { title: found.title, body: found.body,
+          category: found.category || '',
+          keywords: (found.keywords || []).slice(0, 12),
+          triples: (found.triples || []).slice(0, 8),
+          pack: found.source ? found.source.pack : null,
+          enBody: found.en && found.en.b ? found.en.b : null };
       },
       getProfile: () => JSON.parse(JSON.stringify(profile)),
       setProfile(next) {
@@ -6722,6 +6920,7 @@ const ComfyEngine = (() => {
         state.recentLines = [];
         state.dialogue = { topics: [], openQuestion: null, pendingClarify: null,
           lastAct: null, lastEmotion: null, lastAnalysis: null };
+        state.lastAppSpec = null;
         state.turn = 0;
       },
       restoreTopic(title) {

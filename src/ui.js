@@ -93,6 +93,253 @@
     if (settings.theme === 'light') return 'light';
     return darkQuery && darkQuery.matches ? 'dark' : 'light';
   }
+
+  // ---- UI language: follows the Language setting (auto = browser) ----
+  const STRINGS = {
+    en: {
+      newChat: 'New chat', chats: 'Chats', model: 'Offline Cognitive System',
+      showReasoning: 'Show reasoning', emptyTitle: 'What can I help with?',
+      inputPlaceholder: 'Message ComfyPrism…',
+      hintEnter: 'Enter to send · Shift+Enter for a new line',
+      hintCtrl: 'Enter for a new line · Ctrl+Enter to send',
+      selectPack: 'Select pack', searchPacks: 'Search packs...',
+      importPack: 'Import pack', dropNote: 'Drop .cpack files anywhere',
+      dropBox: 'Drop pack files to import them',
+      settings: 'Settings',
+      settingsSub: 'Saved in this browser, applied right away.',
+      coreOnly: 'Core only', allPacks: 'All packs', entries: 'entries',
+      generators: 'generators', packsWord: 'packs',
+      coreMeta: 'PrismCore · conversation and memory',
+      noPackMatch: 'No packs match. Clear the search or import a pack below.',
+      noPacksYet: 'No packs imported yet. Import .cpack files below, or drop them anywhere on this page.',
+      removeQ: 'Remove?', removeTitle: 'Remove pack from this browser',
+      source: 'Source', generatedWith: 'Generated with',
+      reasoning: 'Reasoning', followMore: 'Tell me more', followWhy: 'Why?',
+      followExample: 'Give me an example',
+      insertAsk: (name) => 'Insert ' + name + ' and ask again',
+      memory: 'Memory', memoryTag: 'Learned from you',
+      memoryDesc: 'Facts you taught Prism in conversation. Edit or delete them one by one; pack and Core knowledge are never changed here.',
+      memoryEmpty: 'Nothing learned yet. Teach Prism in chat, for example "my favorite color is blue", and it appears here.',
+      edit: 'Edit', del: 'Delete', delQ: 'Delete?', save: 'Save',
+      cancel: 'Cancel', addFact: 'Add fact',
+      titlePh: 'Title (e.g. favorite color)', factPh: 'Fact (e.g. blue)',
+      myPack: 'Export as My Pack (.cpack)',
+      myPackNote: 'Your learned facts become a cartridge you can keep, share, or re-import on another browser.',
+      missTitle: 'Unanswered questions', missTag: 'Grow Prism',
+      missDesc: 'Questions Prism could not answer are collected here, only in this browser. Teach the answer and it is remembered right away.',
+      missEmpty: 'Nothing here yet. When Prism cannot answer a question, it lands in this list.',
+      teach: 'Teach', teachPh: 'Type the answer…',
+      missExport: 'Export list', missClear: 'Clear list',
+      backup: 'Data & backup', dev: 'Developer', devTag: 'Advanced',
+      loading: 'Loading', loadingWait: 'Still loading the pack index. One moment.',
+      taught: 'Learned it. Ask me again and I will answer.',
+      factAdded: 'Fact added to memory.',
+      myPackDone: (n) => 'Exported My Pack with ' + n + ' facts. Import it anywhere to insert your cartridge.',
+      myPackEmpty: 'Nothing learned yet. Teach Prism a fact first, then export your pack.',
+      missCleared: 'Unanswered list cleared.',
+      removedPack: (name) => 'Removed ' + name + ' from this browser.',
+      updated: 'Updated', imported: 'Imported', failedWord: 'Failed',
+      keptBrowser: 'Kept in this browser only.',
+      memoryUpdated: 'Memory updated.',
+      forgot: (title) => 'Forgot "' + title + '".',
+      copy: 'Copy', copied: 'Copied', copyFailed: 'Copy failed',
+      preview: 'Preview', hidePreview: 'Hide preview',
+      downloadHtml: 'Download .html',
+      historyEmpty: 'No chats yet. Start one below.',
+      coreNoteShelf: 'Core only: conversation and memory. Insert a pack below for facts.',
+      coreNoteEmpty: 'Core only: conversation and memory. Drop .cpack files anywhere, or import packs below, to add factual knowledge.',
+      inserted: 'inserted', packsInserted: (n) => n + ' packs inserted',
+      sideFoot: 'core + pack entries<br>Runs offline, in this one file',
+      exportPrism: 'Export .prism', importPrism: 'Import .prism',
+      replaceAll: 'Replace everything', mergeData: 'Merge with current data',
+      importPacks: 'Import packs', exportAll: 'Export all knowledge',
+      exportLearned: 'Export learned only',
+      clearLearned: 'Clear learned knowledge',
+      clearChats: 'Clear all chat history', resetSettings: 'Reset settings',
+      confirmAgain: 'Click again to confirm',
+    },
+    ja: {
+      newChat: '新しいチャット', chats: 'チャット', model: 'オフライン認知システム',
+      showReasoning: '推論を表示', emptyTitle: '何か手伝おうか？',
+      inputPlaceholder: 'ComfyPrismにメッセージ…',
+      hintEnter: 'Enterで送信 · Shift+Enterで改行',
+      hintCtrl: 'Enterで改行 · Ctrl+Enterで送信',
+      selectPack: 'パックを選ぶ', searchPacks: 'パックを検索...',
+      importPack: 'パックを取り込む', dropNote: '.cpackをどこに落としてもOK',
+      dropBox: 'パックファイルを落として取り込む',
+      settings: '設定',
+      settingsSub: 'このブラウザに保存され、すぐに反映される。',
+      coreOnly: 'Coreのみ', allPacks: '全パック', entries: '件',
+      generators: '生成器', packsWord: 'パック',
+      coreMeta: 'PrismCore · 会話と記憶',
+      noPackMatch: '合うパックがない。検索を消すか、下から取り込んでね。',
+      noPacksYet: 'まだパックがない。下から.cpackを取り込むか、このページのどこかに落としてね。',
+      removeQ: '外す？', removeTitle: 'このブラウザからパックを削除',
+      source: '出どころ', generatedWith: '生成パック',
+      reasoning: '推論', followMore: 'もっと教えて', followWhy: 'なぜ？',
+      followExample: '例をちょうだい',
+      insertAsk: (name) => name + 'を差し込んで聞き直す',
+      memory: '記憶', memoryTag: '教えてもらったこと',
+      memoryDesc: '会話で教えてもらった事実。1件ずつ編集・削除できる。パックとCoreの知識はここでは変わらない。',
+      memoryEmpty: 'まだ何も覚えていない。「好きな色は青だよ」みたいに教えてくれたら、ここに出る。',
+      edit: '編集', del: '削除', delQ: '消す？', save: '保存',
+      cancel: 'やめる', addFact: '事実を追加',
+      titlePh: '題名（例：好きな色）', factPh: '内容（例：青）',
+      myPack: 'My Packとして書き出す (.cpack)',
+      myPackNote: '覚えた事実がカートリッジになる。保存したり、渡したり、別のブラウザで取り込んだりできる。',
+      missTitle: '答えられなかった質問', missTag: 'Prismを育てる',
+      missDesc: '答えられなかった質問を、このブラウザの中だけに集めている。答えを教えてくれたら、その場で覚える。',
+      missEmpty: 'まだ何もない。答えられない質問が出たら、ここに溜まる。',
+      teach: '教える', teachPh: '答えを書いて…',
+      missExport: 'リストを書き出す', missClear: 'リストを消す',
+      backup: 'データとバックアップ', dev: '開発者', devTag: '上級者向け',
+      loading: '読み込み中', loadingWait: 'パックの索引を読み込んでる。ちょっと待ってね。',
+      taught: '覚えたよ。もう一度聞いてくれたら答える。',
+      factAdded: '記憶に追加したよ。',
+      myPackDone: (n) => n + '件の事実でMy Packを書き出した。取り込めば自分のカートリッジになる。',
+      myPackEmpty: 'まだ何も覚えていない。先に事実を教えてから書き出してね。',
+      missCleared: '答えられなかった質問リストを消した。',
+      removedPack: (name) => name + 'をこのブラウザから削除した。',
+      updated: '更新した', imported: '取り込んだ', failedWord: '失敗',
+      keptBrowser: 'このブラウザの中だけに保存される。',
+      memoryUpdated: '記憶を更新した。',
+      forgot: (title) => '「' + title + '」を忘れた。',
+      copy: 'コピー', copied: 'コピーした', copyFailed: 'コピー失敗',
+      preview: 'プレビュー', hidePreview: 'プレビューを閉じる',
+      downloadHtml: '.htmlを保存',
+      historyEmpty: 'まだチャットがない。下から始めよう。',
+      coreNoteShelf: 'Coreのみ：会話と記憶。事実は下からパックを差し込んでね。',
+      coreNoteEmpty: 'Coreのみ：会話と記憶。.cpackをどこかに落とすか、下から取り込むと事実知識が増える。',
+      inserted: '差し込み中', packsInserted: (n) => n + 'パック差し込み中',
+      sideFoot: 'Core + パックの知識<br>この1ファイルでオフライン動作',
+      exportPrism: '.prismを書き出す', importPrism: '.prismを取り込む',
+      replaceAll: '全部置き換える', mergeData: '今のデータと合体',
+      importPacks: 'パックを取り込む', exportAll: '全知識を書き出す',
+      exportLearned: '覚えた分だけ書き出す',
+      clearLearned: '覚えた知識を消す',
+      clearChats: 'チャット履歴を全部消す', resetSettings: '設定を初期化',
+      confirmAgain: 'もう一度押して確定',
+    },
+  };
+  const SETTING_LABELS = {
+    theme: { name: ['Theme', 'テーマ'],
+      desc: ['System follows your device appearance.', 'システムは端末の見た目に合わせる。'] },
+    answerLength: { name: ['Answer length', '答えの長さ'],
+      desc: ['How much detail answers include.', '答えにどれくらい詳しく書くか。'] },
+    tone: { name: ['Tone', '口調'],
+      desc: ['Auto starts polite and softens if you keep it casual.', '自動は丁寧から始めて、くだけた話し方に合わせて柔らかくなる。'] },
+    streaming: { name: ['Streaming', 'ストリーミング'],
+      desc: ['Reveal answers gradually, as if typing.', '打っているみたいに少しずつ答えを出す。'] },
+    streamingSpeed: { name: ['Streaming speed', 'ストリーミング速度'],
+      desc: ['How fast streamed answers appear.', '答えが出る速さ。'] },
+    showReasoning: { name: ['Show reasoning', '推論を表示'],
+      desc: ['Default for the reasoning panel under each answer. The switch at the top changes the same setting.', '答えの下の推論パネルの初期表示。上のスイッチと同じ設定。'] },
+    language: { name: ['Language', '言語'],
+      desc: ['Auto follows the language of your message.', '自動はメッセージの言語に合わせる。画面の文字もここで切り替わる。'] },
+    enterToSend: { name: ['Enter to send', 'Enterで送信'],
+      desc: ['Off means Enter adds a new line and Ctrl+Enter sends.', 'オフだとEnterは改行で、Ctrl+Enterで送信。'] },
+    fontSize: { name: ['Font size', '文字サイズ'],
+      desc: ['Size of messages and the input box.', 'メッセージと入力欄の大きさ。'] },
+  };
+  const VALUE_LABELS = {
+    light: ['Light', 'ライト'], dark: ['Dark', 'ダーク'],
+    system: ['System', 'システム'], short: ['Short', '短め'],
+    balanced: ['Balanced', '標準'], detailed: ['Detailed', '詳しく'],
+    auto: ['Auto', '自動'], polite: ['Polite', '丁寧'],
+    friendly: ['Friendly', 'フレンドリー'], casual: ['Casual', 'タメ口'],
+    true: ['On', 'オン'], false: ['Off', 'オフ'],
+    slow: ['Slow', 'ゆっくり'], normal: ['Normal', '標準'],
+    fast: ['Fast', '速い'], en: ['English', 'English'],
+    ja: ['Japanese', '日本語'], small: ['Small', '小さめ'],
+    medium: ['Medium', '標準'], large: ['Large', '大きめ'],
+  };
+  function t(key) {
+    const dict = STRINGS[uiLang()] || STRINGS.en;
+    return dict[key] !== undefined ? dict[key] : STRINGS.en[key];
+  }
+  function setTextNode(el, text) {
+    if (!el) return;
+    for (const node of el.childNodes) {
+      if (node.nodeType === 3 && node.textContent.trim()) {
+        node.textContent = text;
+        return;
+      }
+    }
+    el.appendChild(document.createTextNode(text));
+  }
+  function applyI18n() {
+    const ja = uiLang() === 'ja';
+    const set = (id, key) => { const el = $(id); if (el) el.textContent = t(key); };
+    setTextNode($('new-chat'), t('newChat'));
+    set('side-label', 'chats');
+    const foot = document.querySelector('.side-foot');
+    if (foot) {
+      const b = $('stat-entries');
+      foot.innerHTML = '';
+      if (b) foot.appendChild(b);
+      foot.insertAdjacentHTML('beforeend', ' ' + t('sideFoot'));
+    }
+    const model = document.querySelector('.topbar-title .model');
+    if (model) model.textContent = t('model');
+    set('toggle-label', 'showReasoning');
+    set('empty-title', 'emptyTitle');
+    if (input) input.placeholder = t('inputPlaceholder');
+    set('pack-panel-title', 'selectPack');
+    const search = $('pack-search');
+    if (search) search.placeholder = t('searchPacks');
+    setTextNode($('pack-import-btn'), t('importPack'));
+    set('pack-foot-note', 'dropNote');
+    const dropBox = document.querySelector('.drop-box');
+    if (dropBox) dropBox.textContent = t('dropBox');
+    set('settings-title', 'settings');
+    set('settings-sub', 'settingsSub');
+    set('memory-title', 'memory');
+    set('memory-tag', 'memoryTag');
+    set('memory-desc', 'memoryDesc');
+    set('memory-add-btn', 'addFact');
+    const addTitle = $('memory-add-title');
+    if (addTitle) addTitle.placeholder = t('titlePh');
+    const addFact = $('memory-add-fact');
+    if (addFact) addFact.placeholder = t('factPh');
+    set('mypack-export-btn', 'myPack');
+    set('mypack-note', 'myPackNote');
+    set('miss-title', 'missTitle');
+    set('miss-tag', 'missTag');
+    set('miss-desc', 'missDesc');
+    set('miss-export-btn', 'missExport');
+    set('miss-clear-btn', 'missClear');
+    set('backup-title', 'backup');
+    set('dev-title', 'dev');
+    set('dev-tag', 'devTag');
+    setTextNode($('backup-export-btn'), t('exportPrism'));
+    setTextNode($('backup-import-btn'), t('importPrism'));
+    set('backup-replace-btn', 'replaceAll');
+    set('backup-merge-btn', 'mergeData');
+    set('backup-cancel-btn', 'cancel');
+    setTextNode($('dev-import-btn'), t('importPacks'));
+    setTextNode($('dev-export-all'), t('exportAll'));
+    set('dev-export-learned', 'exportLearned');
+    set('dev-clear-learned', 'clearLearned');
+    set('dev-clear-chats', 'clearChats');
+    set('dev-reset-settings', 'resetSettings');
+    document.querySelectorAll('.segmented[data-setting]').forEach((seg) => {
+      const key = seg.getAttribute('data-setting');
+      const labels = SETTING_LABELS[key];
+      const row = seg.closest('.setting-row');
+      if (labels && row) {
+        const name = row.querySelector('.name');
+        const desc = row.querySelector('.desc');
+        if (name) name.textContent = labels.name[ja ? 1 : 0];
+        if (desc) desc.textContent = labels.desc[ja ? 1 : 0];
+      }
+      seg.querySelectorAll('button[data-value]').forEach((btn) => {
+        const v = VALUE_LABELS[btn.getAttribute('data-value')];
+        if (v) btn.textContent = v[ja ? 1 : 0];
+      });
+    });
+    document.documentElement.lang = ja ? 'ja' : 'en';
+  }
+
   function applySettings() {
     const root = document.documentElement;
     const theme = resolvedTheme();
@@ -105,8 +352,8 @@
     if (toggle) toggle.checked = settings.showReasoning;
     const hint = $('composer-hint');
     if (hint) hint.textContent = settings.enterToSend
-      ? 'Enter to send · Shift+Enter for a new line'
-      : 'Enter for a new line · Ctrl+Enter to send';
+      ? t('hintEnter') : t('hintCtrl');
+    applyI18n();
     document.querySelectorAll('.segmented[data-setting]').forEach((seg) => {
       const key = seg.getAttribute('data-setting');
       seg.querySelectorAll('button[data-value]').forEach((btn) => {
@@ -116,6 +363,11 @@
     });
     const speedSeg = $('streaming-speed-seg');
     if (speedSeg) speedSeg.classList.toggle('disabled', !settings.streaming);
+    try { renderPackButton(); } catch (e) { /* not booted yet */ }
+    try { renderExamples(); } catch (e) { /* not booted yet */ }
+    try { renderHistory(); } catch (e) { /* not booted yet */ }
+    try { renderMemory(); } catch (e) { /* not booted yet */ }
+    try { renderMisses(); } catch (e) { /* not booted yet */ }
   }
   function persistSettings() { storage.set(SETTINGS_KEY, JSON.stringify(settings)); }
   function notifySettings() {
@@ -158,10 +410,18 @@
     open() {
       return new Promise((resolve) => {
         if (!window.indexedDB) return resolve(null);
-        const req = indexedDB.open('comfyprism', 1);
+        const req = indexedDB.open('comfyprism', 2);
         req.onupgradeneeded = () => {
-          req.result.createObjectStore('cache');
-          req.result.createObjectStore('packs', { autoIncrement: true });
+          const db = req.result;
+          if (!db.objectStoreNames.contains('cache'))
+            db.createObjectStore('cache');
+          if (!db.objectStoreNames.contains('packs'))
+            db.createObjectStore('packs', { autoIncrement: true });
+          // v1.1: pack shelf metadata lives apart from pack bodies, so
+          // boot reads the shelf list only and loads the inserted
+          // cartridge, not every pack ever imported.
+          if (!db.objectStoreNames.contains('meta'))
+            db.createObjectStore('meta');
         };
         req.onsuccess = () => { idb.db = req.result; resolve(idb.db); };
         req.onerror = () => resolve(null);
@@ -181,6 +441,15 @@
         const tx = idb.db.transaction(store, 'readwrite');
         const os = tx.objectStore(store);
         if (key === undefined) os.add(value); else os.put(value, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      });
+    },
+    del(store, key) {
+      return new Promise((resolve) => {
+        if (!idb.db) return resolve(false);
+        const tx = idb.db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
         tx.oncomplete = () => resolve(true);
         tx.onerror = () => resolve(false);
       });
@@ -248,95 +517,224 @@
 
   const { entries, chunkCount } = await loadKnowledge();
 
-  // Imported packs (browser-side only) load before the engine is created,
-  // so they are part of the initial index instead of triggering a rebuild
-  // per pack, and the index cache fingerprint can cover them.
+  // ---------- pack shelf (v1.1 cartridge model) ----------
+  // The shelf holds metadata for every imported pack; pack bodies stay in
+  // IndexedDB until inserted. Boot and switching load only the selected
+  // cartridge (or every pack, when All packs is explicitly chosen), and
+  // each selection has its own fingerprint-keyed index cache, so swapping
+  // back to a pack skips the index rebuild.
   await idb.open();
-  let importedPacks = await idb.all('packs');
-
-  // rename migration: imported packs from the pre-rename database
-  // ('comfymind') are copied into the new one ('comfyprism') once.
-  if (idb.db && importedPacks.length === 0 && window.indexedDB) {
-    try {
-      const legacyDb = await new Promise((resolve) => {
+  const packIdentity = (pack) => {
+    const id = pack && pack.manifest && pack.manifest.id;
+    return id ? 'id:' + id
+      : 'file:' + String((pack && (pack.fileName || pack.name)) || 'pack')
+          .toLowerCase();
+  };
+  function packGeneratorCountOf(pack) {
+    const eng = (pack && pack.engine) || {};
+    const patterns = Array.isArray(eng.patterns) ? eng.patterns.length : 0;
+    const ops = (Array.isArray(eng.pipelines) ? eng.pipelines : [])
+      .reduce((n, pipe) => n + ((pipe && pipe.ops) || []).length, 0);
+    return patterns + ops;
+  }
+  function packMetaOf(pack) {
+    return {
+      key: packIdentity(pack),
+      manifest: pack.manifest || null,
+      name: pack.name || null,
+      fileName: pack.fileName || null,
+      importedAt: pack.importedAt || null,
+      entryCount: (pack.entries || []).length,
+      generatorCount: packGeneratorCountOf(pack),
+      fp: ComfyEngine.indexFingerprint([pack.entries || []]),
+    };
+  }
+  let shelf = await idb.get('meta', 'shelf');
+  if (!Array.isArray(shelf)) {
+    // First v1.1 boot: migrate v1.0 storage once. Read every stored pack,
+    // dedupe by identity (newest import wins, which also cleans up the
+    // duplicates v1.0 accumulated), rewrite bodies under identity keys,
+    // and keep only metadata on the shelf from then on.
+    let stored = await idb.all('packs');
+    if (!stored.length && window.indexedDB) {
+      stored = await new Promise((resolve) => {
         const req = indexedDB.open('comfymind', 1);
         req.onupgradeneeded = () => {
           req.result.createObjectStore('cache');
           req.result.createObjectStore('packs', { autoIncrement: true });
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          try {
+            const get = req.result.transaction('packs')
+              .objectStore('packs').getAll();
+            get.onsuccess = () => { req.result.close(); resolve(get.result || []); };
+            get.onerror = () => { req.result.close(); resolve([]); };
+          } catch (e) { resolve([]); }
+        };
+        req.onerror = () => resolve([]);
       });
-      if (legacyDb) {
-        const legacyPacks = await new Promise((resolve) => {
-          const req = legacyDb.transaction('packs').objectStore('packs').getAll();
-          req.onsuccess = () => resolve(req.result || []);
-          req.onerror = () => resolve([]);
-        });
-        for (const pack of legacyPacks) {
-          importedPacks.push(pack);
-          await idb.put('packs', pack);
-        }
-        legacyDb.close();
-      }
-    } catch (e) { /* legacy packs unavailable: built-in knowledge still works */ }
-  }
-  let importedPackCount = importedPacks.length;
-
-  // ---- pack cartridge selection: one active pack, Core only, or (legacy
-  // default before any selection) every imported pack at once ----
-  const packKey = (pack) => [pack.name || '', pack.importedAt || '',
-    (pack.entries || []).length].join('|');
-  let activePackKey = storage.get('comfyprism.activePack');
-  function activePacks() {
-    if (activePackKey === '__none__') return [];
-    if (activePackKey && activePackKey !== '__all__') {
-      const found = importedPacks.find((pack) => packKey(pack) === activePackKey);
-      if (found) return [found];
     }
-    return importedPacks;
+    const byKey = new Map();
+    for (const pack of stored) {
+      if (!pack || typeof pack !== 'object') continue;
+      const key = packIdentity(pack);
+      const prev = byKey.get(key);
+      if (!prev || (pack.importedAt || 0) >= (prev.importedAt || 0))
+        byKey.set(key, pack);
+    }
+    shelf = [...byKey.values()].map(packMetaOf);
+    await idb.clear('packs');
+    for (const pack of byKey.values())
+      await idb.put('packs', pack, packIdentity(pack));
+    await idb.put('meta', shelf, 'shelf');
+  }
+  const saveShelf = () => idb.put('meta', shelf, 'shelf');
+  const loadedPacks = new Map(); // key -> full pack, inserted cartridges only
+  async function loadPack(key) {
+    if (loadedPacks.has(key)) return loadedPacks.get(key);
+    const pack = await idb.get('packs', key);
+    if (pack) loadedPacks.set(key, pack);
+    return pack || null;
+  }
+  let activePackKey = storage.get('comfyprism.activePack');
+  if (activePackKey && activePackKey !== '__none__' &&
+      activePackKey !== '__all__' &&
+      !shelf.some((meta) => meta.key === activePackKey)) {
+    // v1.0 stored a name|time|count key; fall back to a sane selection.
+    activePackKey = shelf.length === 1 ? shelf[0].key
+      : shelf.length ? '__all__' : null;
+  }
+  function selectionKeys() {
+    if (activePackKey === '__none__') return [];
+    if (activePackKey && activePackKey !== '__all__' &&
+        shelf.some((meta) => meta.key === activePackKey))
+      return [activePackKey];
+    return shelf.map((meta) => meta.key);
+  }
+  async function loadSelection() {
+    const packs = [];
+    for (const key of selectionKeys()) {
+      const pack = await loadPack(key);
+      if (pack) packs.push(pack);
+    }
+    return packs;
   }
   let favoritePacks = new Set();
   try {
-    favoritePacks = new Set(JSON.parse(storage.get('comfyprism.favoritePacks') || '[]'));
+    favoritePacks = new Set(JSON.parse(storage.get('comfyprism.favoritePacks') || '[]')
+      .filter((key) => shelf.some((meta) => meta.key === key)));
   } catch (e) { favoritePacks = new Set(); }
 
-  // Index cache: fingerprint covers the embedded knowledge, the learned
-  // facts (raw storage string), and every imported pack entry. Any change
-  // misses the cache and rebuilds; the rebuilt index is then cached during
-  // idle time so saving it never blocks the first interaction.
+  // Index cache, one entry per selection fingerprint (Core + learned +
+  // inserted pack fingerprints). Learned facts are small, so hashing them
+  // per selection is cheap; pack fingerprints are stored on the shelf.
   const builtinFp = BUILTIN_FINGERPRINT.startsWith('__')
     ? ComfyEngine.indexFingerprint([entries]) : BUILTIN_FINGERPRINT;
-  const fingerprint = builtinFp + '|' + ComfyEngine.indexFingerprint(
-    activePacks().map(pack => pack.entries || []),
-    [storage.get('comfyprism.learned') || '']);
-  const cachedIndex = idb.db ? await idb.get('cache', 'index-v1') : null;
-  const prebuiltIndex = cachedIndex && cachedIndex.fingerprint === fingerprint
-    ? cachedIndex.index : null;
-  const engine = ComfyEngine.createEngine({ entries, storage,
-    settings: comfySettings.get(), packs: activePacks(), prebuiltIndex });
-  let importedEntryCount = engine.stats().packEntries;
-  let indexCacheStatus;
-  if (!idb.db) {
-    indexCacheStatus = 'IndexedDB unavailable; index rebuilt in memory';
-  } else if (prebuiltIndex && engine.indexGeneration() === 0) {
-    indexCacheStatus = 'restored from IndexedDB cache; index rebuild skipped';
-  } else {
-    indexCacheStatus = 'rebuilt in memory; caching index for next launch';
+  function selectionFingerprint() {
+    let learnedFp = '';
+    try {
+      learnedFp = ComfyEngine.indexFingerprint(
+        [JSON.parse(storage.get('comfyprism.learned') || '[]')]);
+    } catch (e) { learnedFp = 'unparsed'; }
+    const packFps = selectionKeys()
+      .map((key) => (shelf.find((meta) => meta.key === key) || {}).fp || key)
+      .join(',');
+    return builtinFp + '|' + packFps + '|' + learnedFp;
+  }
+  let fingerprint = selectionFingerprint();
+  let indexCacheStatus = 'not checked yet';
+  function cacheIndexSoon(fp) {
+    if (!idb.db) return;
     const generation = engine.indexGeneration();
-    const saveCache = () => {
-      // Skip if the index changed since boot (taught fact, pack import,
-      // backup restore): the fingerprint would no longer describe it.
+    const save = async () => {
       if (engine.indexGeneration() !== generation) return;
       try {
-        idb.put('cache', { fingerprint, index: engine.exportIndex(),
-          builtAt: Date.now() }, 'index-v1');
+        await idb.put('cache',
+          { fingerprint: fp, index: engine.exportIndex(), builtAt: Date.now() },
+          'index:' + fp);
+        const keys = (await idb.get('meta', 'indexKeys')) || [];
+        const next = [fp, ...keys.filter((k) => k !== fp)];
+        for (const old of next.splice(6)) await idb.del('cache', 'index:' + old);
+        await idb.put('meta', next, 'indexKeys');
       } catch (e) { /* cache is disposable; next launch rebuilds */ }
     };
-    if (window.requestIdleCallback)
-      requestIdleCallback(saveCache, { timeout: 3000 });
-    else setTimeout(saveCache, 0);
+    if (window.requestIdleCallback) requestIdleCallback(save, { timeout: 3000 });
+    else setTimeout(save, 0);
   }
+  const bootPacks = await loadSelection();
+  const bootCached = idb.db
+    ? await idb.get('cache', 'index:' + fingerprint) : null;
+  // With no cached index, boot Core-only and load the cartridge through
+  // the async path below, so a big pack never freezes first paint.
+  const bootNeedsAsync = bootPacks.length &&
+    !(bootCached && bootCached.index);
+  const engine = ComfyEngine.createEngine({ entries, storage,
+    settings: comfySettings.get(),
+    packs: bootNeedsAsync ? [] : bootPacks,
+    prebuiltIndex: bootCached && bootCached.index ? bootCached.index : null });
+  let importedEntryCount = engine.stats().packEntries;
+  if (!idb.db) {
+    indexCacheStatus = 'IndexedDB unavailable; index rebuilt in memory';
+  } else if (bootCached && engine.indexGeneration() === 0) {
+    indexCacheStatus = 'restored from per-selection IndexedDB cache; rebuild skipped';
+  } else {
+    indexCacheStatus = 'rebuilt in memory; caching index for this selection';
+    cacheIndexSoon(fingerprint);
+  }
+  let applySeq = 0;
+  let loadingSelection = false;
+  // Index rebuilds must never run concurrently: two chunked rebuilds
+  // interleaving would corrupt each other's index structures. Switches
+  // requested mid-load queue up and run once, with the latest selection.
+  let applyRunning = null;
+  let applyAgain = false;
+  async function applySelection() {
+    if (applyRunning) {
+      applyAgain = true;
+      return applyRunning;
+    }
+    loadingSelection = true;
+    applyRunning = (async () => {
+      do {
+        applyAgain = false;
+        await applySelectionOnce();
+      } while (applyAgain);
+    })();
+    try { await applyRunning; }
+    finally { applyRunning = null; loadingSelection = false; }
+  }
+  async function applySelectionOnce() {
+    const seq = ++applySeq;
+    const packs = await loadSelection();
+    if (seq !== applySeq) return; // a newer switch superseded this one
+    const keep = new Set(selectionKeys());
+    for (const key of [...loadedPacks.keys()])
+      if (!keep.has(key)) loadedPacks.delete(key);
+    fingerprint = selectionFingerprint();
+    const cached = idb.db
+      ? await idb.get('cache', 'index:' + fingerprint) : null;
+    if (seq !== applySeq) return;
+    const generation = engine.indexGeneration();
+    const label = $('pack-btn-label');
+    importedEntryCount = await engine.setPacksAsync(packs,
+      cached && cached.index ? cached.index : null,
+      (done, total) => {
+        if (seq !== applySeq || !label || !total) return;
+        label.textContent = t('loading') + ' ' +
+          Math.min(100, Math.round(done / total * 100)) + '%';
+      });
+    if (seq !== applySeq) return;
+    renderPackButton();
+    if (cached && engine.indexGeneration() === generation) {
+      indexCacheStatus = 'restored from per-selection IndexedDB cache; rebuild skipped';
+    } else {
+      indexCacheStatus = 'rebuilt in memory; caching index for this selection';
+      cacheIndexSoon(fingerprint);
+    }
+    refreshStats();
+    renderExamples();
+  }
+  if (bootNeedsAsync) await applySelection();
 
   function refreshStats() {
     $('stat-entries').textContent = engine.stats().total.toLocaleString('en-US');
@@ -347,29 +745,141 @@
   const packBtn = $('pack-btn'), packPanel = $('pack-panel'),
     packList = $('pack-list'), packSearch = $('pack-search');
   let packFilter = 'all';
-  function packDisplayName(pack) {
-    const m = pack.manifest;
+  function packDisplayName(meta) {
+    const m = meta && meta.manifest;
     if (m && m.name && (m.name.en || m.name.ja))
       return m.name.en || m.name.ja;
-    return String(pack.name || 'Untitled pack').replace(/\.(jsonl|cpack)$/i, '');
+    return String((meta && (meta.name || meta.fileName)) || 'Untitled pack')
+      .replace(/\.(jsonl|cpack)$/i, '');
   }
-  // Generation rules a pack carries: declarative patterns + pipeline ops.
-  function packGeneratorCount(pack) {
-    const eng = pack.engine || {};
-    const patterns = Array.isArray(eng.patterns) ? eng.patterns.length : 0;
-    const ops = (Array.isArray(eng.pipelines) ? eng.pipelines : [])
-      .reduce((n, p) => n + ((p && p.ops) || []).length, 0);
-    return patterns + ops;
+  // Starter questions and topic words for the official packs. Newer packs
+  // can carry their own in manifest.examples / manifest.topics; these
+  // fallbacks make the v1.0 packs behave the same without a reissue.
+  const PACK_HINTS = {
+    coding: {
+      examples: {
+        ja: ['ReactでTodoアプリ作って', 'TypeScriptで日付を整形する関数を書いて',
+          'PeerJSでチャットアプリ作って'],
+        en: ['Build a React todo app', 'Write a TypeScript date formatter',
+          'Make a PeerJS chat app'],
+      },
+      topics: ['コード', 'プログラミング', 'バグ', 'エラー', 'アプリ', '関数',
+        'code', 'bug', 'error', 'function', 'react', 'python', 'javascript',
+        'typescript'],
+    },
+    writing: {
+      examples: {
+        ja: ['退職届の書き方を教えて', 'お礼メールの文面を作って',
+          '議事録のテンプレートを作って'],
+        en: ['How do I write a resignation letter?',
+          'Draft a thank-you email', 'Make meeting notes template'],
+      },
+      topics: ['メール', '文章', '退職', '議事録', '手紙', 'email', 'letter',
+        'writing', 'resume'],
+    },
+    english: {
+      examples: {
+        ja: ['現在完了形を教えて', '「お疲れ様です」を英語で言うと？',
+          '英語で自己紹介の例文を作って'],
+        en: ['Explain the present perfect', 'How do you say otsukaresama in English?',
+          'Write a self-introduction in English'],
+      },
+      topics: ['英語', '英文', '翻訳', 'english', 'grammar', 'translate'],
+    },
+    music: {
+      examples: {
+        ja: ['ハウスのキックの作り方を教えて', 'BPMとキーの合わせ方を教えて',
+          'サイドチェインの使い方を教えて'],
+        en: ['How do I make a house kick?', 'How do BPM and key matching work?',
+          'How do I use sidechain compression?'],
+      },
+      topics: ['音楽', '曲', 'dtm', 'dj', 'シンセ', 'ミックス', 'music',
+        'song', 'synth', 'bpm'],
+    },
+    study: {
+      examples: {
+        ja: ['フランスの首都は？', '光合成とは何？', '日本の歴史クイズを作って'],
+        en: ['What is the capital of France?', 'What is photosynthesis?',
+          'Make a history quiz'],
+      },
+      topics: ['首都', '歴史', '科学', '地理', '動物', '映画', 'capital',
+        'history', 'science', 'geography', 'animal'],
+    },
+  };
+  const CORE_EXAMPLES = {
+    ja: ['こんにちは', 'あなたは何ができる？', '好きな色は青だよ', '何を覚えてる？'],
+    en: ['Hello', 'What can you do?', 'My favorite color is blue',
+      'What do you remember?'],
+  };
+  function uiLang() {
+    if (settings.language === 'ja' || settings.language === 'en')
+      return settings.language;
+    return (navigator.language || '').toLowerCase().startsWith('ja')
+      ? 'ja' : 'en';
+  }
+  function packExamples(meta) {
+    const lang = uiLang();
+    const own = meta && meta.manifest && meta.manifest.examples;
+    if (own && Array.isArray(own[lang]) && own[lang].length) return own[lang];
+    const hint = meta && meta.manifest && PACK_HINTS[meta.manifest.id];
+    return hint ? hint.examples[lang] : [];
+  }
+  function packTopics(meta) {
+    const own = meta && meta.manifest && meta.manifest.topics;
+    if (Array.isArray(own) && own.length) return own;
+    const hint = meta && meta.manifest && PACK_HINTS[meta.manifest.id];
+    return hint ? hint.topics : [];
+  }
+  let toastTimer = null;
+  function showToast(message) {
+    const toast = $('toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 4600);
+  }
+  // Empty-state starter chips follow the inserted cartridge, so the first
+  // screen teaches what this selection can actually do.
+  function renderExamples() {
+    const wrap = $('empty-examples'), note = $('empty-note');
+    if (!wrap || !note) return;
+    wrap.textContent = '';
+    const keys = selectionKeys();
+    let examples = [];
+    if (!keys.length) {
+      examples = CORE_EXAMPLES[uiLang()];
+      note.textContent = shelf.length ? t('coreNoteShelf') : t('coreNoteEmpty');
+    } else if (keys.length === 1) {
+      const meta = shelf.find((m) => m.key === keys[0]);
+      examples = packExamples(meta);
+      note.textContent = meta
+        ? packDisplayName(meta) + ' ' + t('inserted') + ' · ' +
+          meta.entryCount.toLocaleString('en-US') + ' ' + t('entries')
+        : '';
+    } else {
+      examples = keys
+        .map((key) => packExamples(shelf.find((m) => m.key === key))[0])
+        .filter(Boolean).slice(0, 4);
+      note.textContent = t('packsInserted')(keys.length);
+    }
+    for (const q of examples.slice(0, 4)) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'example-chip';
+      chip.textContent = q;
+      chip.onclick = () => { if (!busy) send(q); };
+      wrap.appendChild(chip);
+    }
   }
   function activePackLabel() {
-    if (activePackKey === '__none__') return 'Core only';
+    if (activePackKey === '__none__') return t('coreOnly');
     if (activePackKey && activePackKey !== '__all__') {
-      const found = importedPacks.find((pack) => packKey(pack) === activePackKey);
+      const found = shelf.find((meta) => meta.key === activePackKey);
       if (found) return packDisplayName(found);
     }
-    if (!importedPacks.length) return 'Select pack';
-    return importedPacks.length === 1
-      ? packDisplayName(importedPacks[0]) : 'All packs';
+    if (!shelf.length) return t('selectPack');
+    return shelf.length === 1 ? packDisplayName(shelf[0]) : t('allPacks');
   }
   function renderPackButton() {
     $('pack-btn-label').textContent = activePackLabel();
@@ -377,13 +887,29 @@
   function selectPack(key) {
     activePackKey = key;
     storage.set('comfyprism.activePack', key);
-    if (typeof engine.setPacks === 'function')
-      importedEntryCount = engine.setPacks(activePacks());
-    refreshStats();
     renderPackButton();
     renderPackList();
+    renderExamples();
+    return applySelection();
   }
-  function packRow({ key, name, meta, active, favKey }) {
+  async function deletePack(meta) {
+    shelf = shelf.filter((m) => m.key !== meta.key);
+    loadedPacks.delete(meta.key);
+    favoritePacks.delete(meta.key);
+    storage.set('comfyprism.favoritePacks', JSON.stringify([...favoritePacks]));
+    await idb.del('packs', meta.key);
+    await saveShelf();
+    if (activePackKey === meta.key) {
+      activePackKey = '__none__';
+      storage.set('comfyprism.activePack', activePackKey);
+      await applySelection();
+    }
+    renderPackButton();
+    renderPackList();
+    renderExamples();
+    showToast(t('removedPack')(packDisplayName(meta)));
+  }
+  function packRow({ key, name, meta, active, favKey, packMeta }) {
     const row = document.createElement('div');
     row.className = 'pack-row' + (active ? ' active' : '');
     row.setAttribute('role', 'option');
@@ -421,6 +947,28 @@
       };
       row.appendChild(star);
     }
+    if (packMeta) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'pack-delete';
+      del.setAttribute('aria-label', 'Remove ' + name);
+      del.title = t('removeTitle');
+      del.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0-1 13a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 7"/></svg>';
+      let armed = false, armTimer = null;
+      del.onclick = (ev) => {
+        ev.stopPropagation();
+        if (!armed) {
+          armed = true;
+          del.classList.add('confirming');
+          del.textContent = t('removeQ');
+          armTimer = setTimeout(() => renderPackList(), 3000);
+          return;
+        }
+        clearTimeout(armTimer);
+        deletePack(packMeta);
+      };
+      row.appendChild(del);
+    }
     const choose = () => { selectPack(key); closePackPanel(); input.focus(); };
     row.onclick = choose;
     row.onkeydown = (ev) => {
@@ -435,32 +983,32 @@
     $('pack-rail-fav').classList.toggle('active', packFilter === 'fav');
     $('pack-rail-all').classList.toggle('active', packFilter === 'all');
     const rows = [{
-      key: '__none__', name: 'Core only',
-      meta: 'PrismCore · conversation and memory',
-      active: activePackKey === '__none__' ||
-        (!importedPacks.length && !activePackKey),
+      key: '__none__', name: t('coreOnly'),
+      meta: t('coreMeta'),
+      active: activePackKey === '__none__' || (!shelf.length && !activePackKey),
     }];
-    if (importedPacks.length > 1) rows.push({
-      key: '__all__', name: 'All packs',
-      meta: importedPacks.length + ' packs · ' +
-        importedPacks.reduce((n, p) => n + (p.entries || []).length, 0)
-          .toLocaleString('en-US') + ' entries' +
-        (importedPacks.reduce((n, p) => n + packGeneratorCount(p), 0)
-          ? ' · ' + importedPacks.reduce((n, p) => n + packGeneratorCount(p), 0) +
-            ' generators' : ''),
+    if (shelf.length > 1) rows.push({
+      key: '__all__', name: t('allPacks'),
+      meta: shelf.length + ' ' + t('packsWord') + ' · ' +
+        shelf.reduce((n, m) => n + m.entryCount, 0)
+          .toLocaleString('en-US') + ' ' + t('entries') +
+        (shelf.reduce((n, m) => n + m.generatorCount, 0)
+          ? ' · ' + shelf.reduce((n, m) => n + m.generatorCount, 0) +
+            ' ' + t('generators') : ''),
       active: !activePackKey || activePackKey === '__all__',
     });
-    for (const pack of importedPacks) {
-      const key = packKey(pack);
-      const gens = packGeneratorCount(pack);
+    for (const meta of shelf) {
+      const version = meta.manifest && meta.manifest.version;
       rows.push({
-        key, name: packDisplayName(pack),
-        meta: (pack.entries || []).length.toLocaleString('en-US') +
-          ' entries' + (gens ? ' · ' + gens + ' generators' : '') +
-          ' · ' + (pack.fileName || pack.name || 'imported pack'),
-        active: activePackKey === key ||
-          (!activePackKey && importedPacks.length === 1),
-        favKey: key,
+        key: meta.key, name: packDisplayName(meta),
+        meta: meta.entryCount.toLocaleString('en-US') + ' ' + t('entries') +
+          (meta.generatorCount ? ' · ' + meta.generatorCount + ' ' + t('generators') : '') +
+          (version ? ' · v' + version : '') +
+          ' · ' + (meta.fileName || 'imported pack'),
+        active: activePackKey === meta.key ||
+          (!activePackKey && shelf.length === 1),
+        favKey: meta.key,
+        packMeta: meta,
       });
     }
     let shown = 0;
@@ -474,9 +1022,7 @@
     if (!shown) {
       const empty = document.createElement('div');
       empty.className = 'pack-empty';
-      empty.textContent = importedPacks.length
-        ? 'No packs match. Clear the search or import a pack below.'
-        : 'No packs imported yet. Import a .cpack or JSONL pack below, then it appears here as a cartridge.';
+      empty.textContent = shelf.length ? t('noPackMatch') : t('noPacksYet');
       packList.appendChild(empty);
     }
   }
@@ -515,6 +1061,97 @@
       }
     }
   });
+
+  // Import one or many pack files. A pack whose identity is already on
+  // the shelf replaces the old copy (that is how pack updates land);
+  // duplicates never accumulate.
+  async function importPackFiles(fileList) {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    const done = [], failed = [];
+    for (const file of files) {
+      try {
+        const text = await file.text();
+        const trimmed = text.trim();
+        let newPack, summary = null;
+        if (/\.cpack$/i.test(file.name) ||
+            (trimmed.startsWith('{') && trimmed.includes('comfyprism.cpack'))) {
+          const parsed = ComfyEngine.parseCpack(text);
+          if (!parsed.ok) throw new Error(parsed.error);
+          newPack = { ...parsed.pack, importedAt: Date.now(), fileName: file.name };
+          summary = parsed.summary;
+        } else if (/\.(jsonl|json|txt)$/i.test(file.name)) {
+          let list;
+          if (trimmed.startsWith('[')) list = JSON.parse(trimmed);
+          else list = trimmed.split(/\r?\n/).filter((l) => l.trim())
+            .map((l) => JSON.parse(l));
+          if (!Array.isArray(list)) throw new Error('not a list of entries');
+          const valid = list.filter((e) => e && e.title && e.body);
+          if (!valid.length)
+            throw new Error('no valid entries (each needs a title and a body)');
+          newPack = { entries: valid, importedAt: Date.now(),
+            name: file.name, fileName: file.name };
+        } else {
+          throw new Error('not a .cpack or JSONL pack file');
+        }
+        const key = packIdentity(newPack);
+        const existing = shelf.find((m) => m.key === key);
+        const meta = packMetaOf(newPack);
+        shelf = existing
+          ? shelf.map((m) => (m.key === key ? meta : m))
+          : [...shelf, meta];
+        loadedPacks.set(key, newPack);
+        await idb.put('packs', newPack, key);
+        done.push({ key, name: packDisplayName(meta), updated: !!existing,
+          oldVersion: existing && existing.manifest
+            ? existing.manifest.version : null,
+          newVersion: meta.manifest ? meta.manifest.version : null,
+          entries: meta.entryCount, summary });
+      } catch (e) {
+        failed.push(file.name + ': ' + e.message);
+      }
+    }
+    if (done.length) {
+      await saveShelf();
+      selectPack(done.length === 1 ? done[0].key : '__all__');
+    } else {
+      renderPackList();
+    }
+    const parts = done.map((d) => (d.updated
+      ? t('updated') + ' ' + d.name +
+        (d.oldVersion && d.newVersion && d.oldVersion !== d.newVersion
+          ? ' v' + d.oldVersion + ' to v' + d.newVersion : '')
+      : t('imported') + ' ' + d.name) +
+      ' (' + d.entries.toLocaleString('en-US') + ' ' + t('entries') + ')');
+    if (failed.length) parts.push(t('failedWord') + ': ' + failed.join('; '));
+    const message = parts.join('. ') + (parts.length ? '.' : '');
+    showToast(message);
+    const status = $('dev-pack-status');
+    if (status) status.textContent = message + ' ' + t('keptBrowser');
+    try { renderDeveloper(); } catch (e) { /* settings not open yet */ }
+  }
+  // Drop pack files anywhere on the page.
+  const dropOverlay = $('drop-overlay');
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (ev) => {
+    if (!ev.dataTransfer || ![...ev.dataTransfer.types].includes('Files'))
+      return;
+    ev.preventDefault();
+    dragDepth++;
+    if (dropOverlay) dropOverlay.classList.add('show');
+  });
+  window.addEventListener('dragover', (ev) => ev.preventDefault());
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth && dropOverlay) dropOverlay.classList.remove('show');
+  });
+  window.addEventListener('drop', (ev) => {
+    ev.preventDefault();
+    dragDepth = 0;
+    if (dropOverlay) dropOverlay.classList.remove('show');
+    if (ev.dataTransfer && ev.dataTransfer.files.length)
+      importPackFiles(ev.dataTransfer.files);
+  });
   renderPackButton();
 
   // ---------- chat history (localStorage, multiple chats) ----------
@@ -542,7 +1179,7 @@
     if (!chats.length) {
       const d = document.createElement('div');
       d.className = 'history-empty';
-      d.textContent = 'No chats yet. Start one below.';
+      d.textContent = t('historyEmpty');
       historyEl.appendChild(d);
       return;
     }
@@ -654,18 +1291,59 @@
         langEl.textContent = seg.lang;
         const btn = document.createElement('button');
         btn.className = 'copy-btn';
-        btn.innerHTML = copyIcon + '<span>Copy</span>';
+        btn.innerHTML = copyIcon + '<span>' + t('copy') + '</span>';
         const codeText = seg.text.replace(/\n$/, '');
         btn.onclick = async () => {
           const label = btn.querySelector('span');
           try {
             await navigator.clipboard.writeText(codeText);
-            label.textContent = 'Copied';
-          } catch (e) { label.textContent = 'Copy failed'; }
-          setTimeout(() => { label.textContent = 'Copy'; }, 1500);
+            label.textContent = t('copied');
+          } catch (e) { label.textContent = t('copyFailed'); }
+          setTimeout(() => { label.textContent = t('copy'); }, 1500);
         };
+        const actions = document.createElement('span');
+        actions.className = 'code-actions';
+        actions.appendChild(btn);
         head.appendChild(langEl);
-        head.appendChild(btn);
+        head.appendChild(actions);
+        // Generated single-file apps can be tried and kept without
+        // leaving the chat: sandboxed preview plus a real .html download.
+        if (/^html?$/i.test(seg.lang) && /<html|<!doctype/i.test(codeText)) {
+          const previewBtn = document.createElement('button');
+          previewBtn.className = 'copy-btn';
+          previewBtn.innerHTML = '<span>' + t('preview') + '</span>';
+          const downloadBtn = document.createElement('button');
+          downloadBtn.className = 'copy-btn';
+          downloadBtn.innerHTML = '<span>' + t('downloadHtml') + '</span>';
+          actions.append(previewBtn, downloadBtn);
+          let frame = null;
+          previewBtn.onclick = () => {
+            if (frame) {
+              frame.remove(); frame = null;
+              previewBtn.querySelector('span').textContent = t('preview');
+              return;
+            }
+            frame = document.createElement('iframe');
+            frame.className = 'html-preview';
+            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.title = 'Generated app preview';
+            frame.srcdoc = codeText;
+            block.appendChild(frame);
+            previewBtn.querySelector('span').textContent = t('hidePreview');
+          };
+          downloadBtn.onclick = () => {
+            const title = (codeText.match(/<title>([^<]{1,60})<\/title>/i) || [])[1];
+            const name = (title || 'comfyprism-app').trim()
+              .replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase() ||
+              'comfyprism-app';
+            const url = URL.createObjectURL(
+              new Blob([codeText], { type: 'text/html' }));
+            const a = document.createElement('a');
+            a.href = url; a.download = name + '.html';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          };
+        }
         const pre = document.createElement('pre');
         const code = document.createElement('code');
         code.textContent = codeText;
@@ -692,8 +1370,15 @@
 
   function followupsFor(m) {
     if (!m.topic) return [];
-    if (['definition', 'fact', 'why', 'how', 'compare', 'followup'].includes(m.intent))
-      return ['Tell me more', 'Why?', 'Give me an example'];
+    if (['definition', 'fact', 'why', 'how', 'compare', 'followup'].includes(m.intent)) {
+      const ja = uiLang() === 'ja';
+      return [
+        { label: t('followMore'), query: ja ? 'もっと教えて' : 'Tell me more' },
+        { label: t('followWhy'), query: ja ? 'なぜ？' : 'Why?' },
+        { label: t('followExample'),
+          query: ja ? '例をちょうだい' : 'Give me an example' },
+      ];
+    }
     return [];
   }
 
@@ -726,13 +1411,84 @@
 
     const finish = () => {
       renderRich(content, m.text);
+      if (m.source && m.source.pack &&
+          ['definition', 'fact', 'why', 'how', 'compare', 'followup',
+           'recall', 'code', 'generate', 'diagnose', 'code-review']
+            .includes(m.intent)) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'source-chip';
+        chip.textContent = m.source.title
+          ? t('source') + ': ' + m.source.pack + ' · ' + m.source.title
+          : t('generatedWith') + ': ' + m.source.pack;
+        if (m.source.title) {
+          chip.title = uiLang() === 'ja'
+            ? '押すと知識の中身が見える' : 'Tap to see the entry';
+          chip.onclick = () => {
+            const existing = body.querySelector('.source-detail');
+            if (existing) { existing.remove(); return; }
+            const detail = typeof engine.entryDetail === 'function'
+              ? engine.entryDetail(m.source.title, m.source.pack) : null;
+            const box = document.createElement('div');
+            box.className = 'source-detail';
+            if (!detail) {
+              box.textContent = uiLang() === 'ja'
+                ? 'この知識は今の選択には入っていない。パックを差し戻すと見える。'
+                : 'That entry is not in the current selection. Insert its pack to see it.';
+            } else {
+              const meta = document.createElement('div');
+              meta.className = 'sd-meta';
+              meta.textContent = [detail.pack || m.source.pack,
+                detail.category,
+                detail.keywords.length
+                  ? detail.keywords.join(' · ') : '']
+                .filter(Boolean).join('  |  ');
+              box.appendChild(meta);
+              box.appendChild(document.createTextNode(
+                uiLang() === 'en' && detail.enBody
+                  ? detail.enBody : detail.body));
+              if (detail.triples.length) {
+                const tr = document.createElement('div');
+                tr.className = 'sd-meta';
+                tr.style.marginTop = '6px';
+                tr.textContent = detail.triples
+                  .map((x) => x.join(' — ')).join('  /  ');
+                box.appendChild(tr);
+              }
+            }
+            chip.after(box);
+          };
+        }
+        body.appendChild(chip);
+      }
+      if (m.intent === 'unknown' && m.query && !opts.noChips) {
+        const inserted = new Set(selectionKeys());
+        const query = m.query.toLowerCase();
+        const candidate = shelf.find((meta) => !inserted.has(meta.key) &&
+          packTopics(meta).some((topic) =>
+            query.includes(String(topic).toLowerCase())));
+        if (candidate) {
+          const wrap = document.createElement('div');
+          wrap.className = 'followups';
+          const b = document.createElement('button');
+          b.className = 'followup';
+          b.textContent = t('insertAsk')(packDisplayName(candidate));
+          b.onclick = async () => {
+            if (busy) return;
+            await selectPack(candidate.key);
+            send(m.query);
+          };
+          wrap.appendChild(b);
+          body.appendChild(wrap);
+        }
+      }
       const rText = reasoningText(m);
       if (rText) {
         const r = document.createElement('div');
         r.className = 'reasoning';
         const head = document.createElement('div');
         head.className = 'r-head';
-        head.textContent = 'Reasoning';
+        head.textContent = t('reasoning');
         r.appendChild(head);
         r.appendChild(document.createTextNode(rText));
         body.appendChild(r);
@@ -745,8 +1501,8 @@
         for (const q of chips) {
           const b = document.createElement('button');
           b.className = 'followup';
-          b.textContent = q;
-          b.onclick = () => { if (!busy) send(q); };
+          b.textContent = q.label;
+          b.onclick = () => { if (!busy) send(q.query); };
           wrap.appendChild(b);
         }
         body.appendChild(wrap);
@@ -812,7 +1568,7 @@
         el.className = 'reasoning';
         const head = document.createElement('div');
         head.className = 'r-head';
-        head.textContent = 'Reasoning';
+        head.textContent = t('reasoning');
         el.appendChild(head);
         el.appendChild(document.createTextNode('· ' + text));
         body.appendChild(el);
@@ -878,6 +1634,7 @@
   function send(preset) {
     const text = (preset !== undefined ? preset : input.value).trim();
     if (!text || busy) return;
+    if (loadingSelection) { showToast(t('loadingWait')); return; }
     busy = true;
     if (preset === undefined) { input.value = ''; autoResize(); }
     emptyEl.style.display = 'none';
@@ -923,7 +1680,14 @@
       topic: r.topic,
       trace: r.trace,
       verifyText: null,
+      source: r.source || null,
+      query: text,
     };
+    if (r.intent === 'unknown') recordMiss(text);
+    if (['teach', 'forget'].includes(r.intent)) {
+      fingerprint = selectionFingerprint();
+      cacheIndexSoon(fingerprint);
+    }
     chat.messages.push(msg);
     saveChats();
     const row = addAssistantRow(msg, {
@@ -982,6 +1746,8 @@
     applySettings();
     overlay.classList.add('open');
     try { renderDeveloper(); } catch (e) { /* developer stats are optional */ }
+    try { renderMemory(); } catch (e) { /* memory list is optional */ }
+    try { renderMisses(); } catch (e) { /* miss list is optional */ }
     $('settings-close').focus();
   }
   function closeSettings() {
@@ -1015,20 +1781,30 @@
     } catch (e) { /* storage unavailable */ }
     return out;
   }
-  function currentData() {
+  async function currentData() {
+    // Backup carries full pack bodies, so load the whole shelf for the
+    // export, then evict everything that is not inserted.
+    const packs = [];
+    for (const meta of shelf) {
+      const pack = await loadPack(meta.key);
+      if (pack) packs.push(pack);
+    }
+    const keep = new Set(selectionKeys());
+    for (const key of [...loadedPacks.keys()])
+      if (!keep.has(key)) loadedPacks.delete(key);
     return {
       settings: comfySettings.get(),
       chats,
       learned: typeof engine.learnedList === 'function' ? engine.learnedList() : [],
       profile: typeof engine.getProfile === 'function' ? engine.getProfile() : {},
-      packs: importedPacks,
+      packs,
       localStorage: collectLocalStorage(),
     };
   }
-  function exportPrismBackup() {
+  async function exportPrismBackup() {
     const status = $('backup-status');
     try {
-      const backup = ComfyPrismBackup.createBackup(currentData());
+      const backup = ComfyPrismBackup.createBackup(await currentData());
       const text = JSON.stringify(backup, null, 2);
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       const a = document.createElement('a');
@@ -1057,16 +1833,22 @@
     // learned + profile + packs through the engine (rebuilds the index)
     if (typeof engine.setLearned === 'function') engine.setLearned(data.learned || []);
     if (typeof engine.setProfile === 'function') engine.setProfile(data.profile || {});
-    importedPacks = Array.isArray(data.packs) ? data.packs : [];
-    importedPackCount = importedPacks.length;
-    activePackKey = '__all__';
+    const restored = new Map();
+    for (const pack of Array.isArray(data.packs) ? data.packs : []) {
+      if (!pack || typeof pack !== 'object') continue;
+      restored.set(packIdentity(pack), pack);
+    }
+    shelf = [...restored.values()].map(packMetaOf);
+    loadedPacks.clear();
+    await idb.clear('packs');
+    for (const pack of restored.values())
+      await idb.put('packs', pack, packIdentity(pack));
+    await saveShelf();
+    activePackKey = shelf.length ? '__all__' : '__none__';
     storage.set('comfyprism.activePack', activePackKey);
-    if (typeof engine.setPacks === 'function')
-      importedEntryCount = engine.setPacks(activePacks());
     renderPackButton();
     renderPackList();
-    await idb.clear('packs');
-    for (const pack of importedPacks) await idb.put('packs', pack);
+    await applySelection();
     // any other comfyprism.* keys verbatim
     for (const [k, v] of Object.entries(data.localStorage || {})) {
       if (k === SETTINGS_KEY || k === CHATS_KEY) continue;
@@ -1128,11 +1910,292 @@
   };
   $('backup-merge-btn').onclick = async () => {
     if (!pendingBackup) return;
-    const merged = ComfyPrismBackup.mergeData(currentData(), pendingBackup.data);
+    const merged = ComfyPrismBackup.mergeData(await currentData(), pendingBackup.data);
     pendingBackup = null;
     $('backup-confirm').hidden = true;
     await applyBackupData(merged);
     $('backup-status').textContent = 'Restored from backup (merge). Current and backup data were combined.';
+  };
+
+  // ---------- memory manager (Settings) ----------
+  // Learned facts are the Core's selling point, so they are visible and
+  // editable one by one instead of only exportable or clearable wholesale.
+  function renderMemory() {
+    const list = $('memory-list');
+    if (!list) return;
+    const learned = typeof engine.learnedList === 'function'
+      ? engine.learnedList() : [];
+    list.textContent = '';
+    if (!learned.length) {
+      const empty = document.createElement('p');
+      empty.className = 'memory-empty';
+      empty.textContent = t('memoryEmpty');
+      list.appendChild(empty);
+      return;
+    }
+    learned.forEach((entry, index) => {
+      const fact = (entry.triples && entry.triples[0] &&
+        entry.triples[0][2]) || entry.body || '';
+      const row = document.createElement('div');
+      row.className = 'memory-row';
+      const text = document.createElement('div');
+      text.className = 'memory-text';
+      const title = document.createElement('b');
+      title.textContent = entry.title;
+      text.append(title, document.createTextNode(' — ' + fact));
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'dev-btn memory-btn';
+      editBtn.textContent = t('edit');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'dev-btn danger memory-btn';
+      delBtn.textContent = t('del');
+      let armed = false, armTimer = null;
+      delBtn.onclick = () => {
+        if (!armed) {
+          armed = true;
+          delBtn.classList.add('confirming');
+          delBtn.textContent = t('delQ');
+          armTimer = setTimeout(() => renderMemory(), 3000);
+          return;
+        }
+        clearTimeout(armTimer);
+        const next = learned.filter((_, i) => i !== index);
+        engine.setLearned(next);
+        fingerprint = selectionFingerprint();
+        cacheIndexSoon(fingerprint);
+        refreshStats();
+        renderMemory();
+        showToast(t('forgot')(entry.title));
+      };
+      editBtn.onclick = () => {
+        row.textContent = '';
+        const titleInput = document.createElement('input');
+        titleInput.className = 'memory-input';
+        titleInput.value = entry.title;
+        titleInput.setAttribute('aria-label', 'Memory title');
+        const factInput = document.createElement('input');
+        factInput.className = 'memory-input';
+        factInput.value = fact;
+        factInput.setAttribute('aria-label', 'Memory fact');
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'dev-btn memory-btn';
+        saveBtn.textContent = t('save');
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'dev-btn memory-btn';
+        cancelBtn.textContent = t('cancel');
+        cancelBtn.onclick = renderMemory;
+        saveBtn.onclick = () => {
+          const subject = titleInput.value.trim();
+          const predicate = factInput.value.trim();
+          if (!subject || !predicate) return;
+          const next = learned.map((e, i) => i !== index ? e : {
+            ...e,
+            title: subject,
+            keywords: [subject],
+            body: subject + 'は' + predicate +
+              'である。これは会話の中で教えてもらって覚えた知識である。',
+            triples: [[subject, 'である', predicate]],
+            en: { t: subject,
+              b: subject.charAt(0).toUpperCase() + subject.slice(1) +
+                ' is ' + predicate +
+                '. This is something you taught me during our conversation.',
+              a: [subject] },
+          });
+          engine.setLearned(next);
+          fingerprint = selectionFingerprint();
+          cacheIndexSoon(fingerprint);
+          refreshStats();
+          renderMemory();
+          showToast(t('memoryUpdated'));
+        };
+        row.append(titleInput, factInput, saveBtn, cancelBtn);
+        factInput.focus();
+      };
+      row.append(text, editBtn, delBtn);
+      list.appendChild(row);
+    });
+  }
+
+  // ---------- unanswered questions: the grow-Prism loop ----------
+  // Unknown answers are collected locally; teaching one turns it into
+  // learned memory immediately, and learned facts export as My Pack.
+  const MISSES_KEY = 'comfyprism.misses.v1';
+  function loadMisses() {
+    try {
+      const list = JSON.parse(storage.get(MISSES_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function saveMisses(list) {
+    storage.set(MISSES_KEY, JSON.stringify(list.slice(0, 100)));
+  }
+  function recordMiss(question) {
+    const q = String(question || '').trim();
+    if (!q || q.length > 300) return;
+    const list = loadMisses().filter((m) => m.q !== q);
+    list.unshift({ q, at: Date.now(), pack: activePackLabel() });
+    saveMisses(list);
+  }
+  function teachAnswer(question, answer) {
+    const title = question.replace(/[？?。.\s]+$/, '').slice(0, 80);
+    const learned = typeof engine.learnedList === 'function'
+      ? engine.learnedList() : [];
+    const entry = {
+      id: 'learned-' + Date.now() + '-' + learned.length,
+      title,
+      keywords: [title],
+      body: answer.endsWith('。') || answer.endsWith('.')
+        ? answer : answer + '。',
+      triples: [[title, '答え', answer]],
+      category: '学習',
+      attrs: {},
+      en: { t: title, b: answer, a: [title] },
+    };
+    const next = [...learned.filter((e) => e.title !== title), entry];
+    engine.setLearned(next);
+    fingerprint = selectionFingerprint();
+    cacheIndexSoon(fingerprint);
+    refreshStats();
+  }
+  function renderMisses() {
+    const list = $('miss-list');
+    if (!list) return;
+    const misses = loadMisses();
+    list.textContent = '';
+    if (!misses.length) {
+      const empty = document.createElement('p');
+      empty.className = 'memory-empty';
+      empty.textContent = t('missEmpty');
+      list.appendChild(empty);
+      return;
+    }
+    misses.forEach((miss) => {
+      const row = document.createElement('div');
+      row.className = 'miss-row';
+      const text = document.createElement('div');
+      text.className = 'miss-text';
+      text.textContent = miss.q;
+      const meta = document.createElement('div');
+      meta.className = 'miss-meta';
+      meta.textContent = new Date(miss.at).toLocaleDateString() +
+        (miss.pack ? ' · ' + miss.pack : '');
+      text.appendChild(meta);
+      const teachBtn = document.createElement('button');
+      teachBtn.type = 'button';
+      teachBtn.className = 'dev-btn memory-btn';
+      teachBtn.textContent = t('teach');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'dev-btn danger memory-btn';
+      delBtn.textContent = t('del');
+      delBtn.onclick = () => {
+        saveMisses(loadMisses().filter((m) => m.q !== miss.q));
+        renderMisses();
+      };
+      teachBtn.onclick = () => {
+        row.textContent = '';
+        const inputEl = document.createElement('input');
+        inputEl.className = 'memory-input';
+        inputEl.placeholder = t('teachPh');
+        inputEl.setAttribute('aria-label', miss.q);
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'dev-btn memory-btn';
+        saveBtn.textContent = t('save');
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'dev-btn memory-btn';
+        cancelBtn.textContent = t('cancel');
+        cancelBtn.onclick = renderMisses;
+        saveBtn.onclick = () => {
+          const answer = inputEl.value.trim();
+          if (!answer) return;
+          teachAnswer(miss.q, answer);
+          saveMisses(loadMisses().filter((m) => m.q !== miss.q));
+          renderMisses();
+          renderMemory();
+          showToast(t('taught'));
+        };
+        inputEl.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter') saveBtn.click();
+        });
+        const q = document.createElement('div');
+        q.className = 'miss-text';
+        q.textContent = miss.q;
+        row.append(q, inputEl, saveBtn, cancelBtn);
+        inputEl.focus();
+      };
+      row.append(text, teachBtn, delBtn);
+      list.appendChild(row);
+    });
+  }
+  $('miss-export-btn').onclick = () => {
+    const misses = loadMisses();
+    downloadText('comfyprism-unanswered.txt',
+      misses.map((m) => m.q).join('\n') + (misses.length ? '\n' : ''));
+  };
+  $('miss-clear-btn').onclick = () => {
+    saveMisses([]);
+    renderMisses();
+    showToast(t('missCleared'));
+  };
+  // Manual fact entry joins the same learned memory as chat teaching.
+  $('memory-add-btn').onclick = () => {
+    const title = $('memory-add-title').value.trim();
+    const fact = $('memory-add-fact').value.trim();
+    if (!title || !fact) return;
+    teachAnswer(title, fact);
+    $('memory-add-title').value = '';
+    $('memory-add-fact').value = '';
+    renderMemory();
+    showToast(t('factAdded'));
+  };
+  // Learned facts as a shareable cartridge.
+  $('mypack-export-btn').onclick = () => {
+    const learned = typeof engine.learnedList === 'function'
+      ? engine.learnedList() : [];
+    if (!learned.length) { showToast(t('myPackEmpty')); return; }
+    const today = new Date().toISOString().slice(0, 10);
+    const pack = {
+      format: 'comfyprism.cpack',
+      version: 2,
+      manifest: {
+        id: 'mypack',
+        name: { ja: 'My Pack（自分の知識）', en: 'My Pack — Personal' },
+        version: '1.0.0',
+        kind: 'personal',
+        languages: ['ja', 'en'],
+        core: '>=1.1',
+        updated: today,
+        knowledgeDate: today,
+        description: {
+          ja: '会話で教えてもらった事実をまとめた自分用カートリッジ。',
+          en: 'A personal cartridge of facts taught in conversation.',
+        },
+        examples: {
+          ja: learned.slice(0, 3).map((e) => e.title + 'について教えて'),
+          en: learned.slice(0, 3).map((e) => 'Tell me about ' + e.title),
+        },
+        topics: learned.slice(0, 12).map((e) => e.title),
+      },
+      lexicon: {},
+      knowledge: learned.map((e) => ({
+        title: e.title,
+        keywords: e.keywords || [e.title],
+        body: e.body,
+        triples: e.triples || [],
+        category: e.category || '学習',
+        attrs: e.attrs || {},
+        ...(e.en ? { en: e.en } : {}),
+      })),
+      engine: { patterns: [], pipelines: [], diagnostics: [] },
+    };
+    downloadText('MyPack.cpack', JSON.stringify(pack, null, 2) + '\n');
+    showToast(t('myPackDone')(learned.length));
   };
 
   // ---------- developer panel (inside Settings only) ----------
@@ -1166,7 +2229,8 @@
       ['Knowledge chunks in file (parsed at boot)', chunkCount],
       ['Chunk blocks left in DOM', document.querySelectorAll('script[data-knowledge-chunk]').length],
       ['Built-in entries parsed at boot', entries.length.toLocaleString('en-US')],
-      ['Imported packs (this browser)', importedPackCount],
+      ['Packs on shelf (this browser)', shelf.length],
+      ['Inserted selection', activePackLabel()],
       ['Imported entries added', importedEntryCount.toLocaleString('en-US')],
       ['Index cache', indexCacheStatus],
       ['Knowledge fingerprint', fingerprint],
@@ -1237,65 +2301,9 @@
   const importFile = $('dev-import-file');
   $('dev-import-btn').onclick = () => importFile.click();
   importFile.addEventListener('change', async () => {
-    const file = importFile.files && importFile.files[0];
+    const files = [...importFile.files];
     importFile.value = '';
-    if (!file) return;
-    const status = $('dev-pack-status');
-    try {
-      const text = await file.text();
-      const trimmed = text.trim();
-      // .cpack: single JSON object with manifest / lexicon / knowledge /
-      // declarative engine. Validated by the Core; the whole pack (engine
-      // included) is stored in IndexedDB so it survives restarts.
-      if (/\.cpack$/i.test(file.name) ||
-          (trimmed.startsWith('{') && trimmed.includes('comfyprism.cpack'))) {
-        const parsed = ComfyEngine.parseCpack(text);
-        if (!parsed.ok) {
-          status.textContent = 'Import failed: ' + parsed.error;
-          return;
-        }
-        const newPack = { ...parsed.pack, importedAt: Date.now(),
-          fileName: file.name };
-        importedPacks.push(newPack);
-        importedPackCount++;
-        await idb.put('packs', newPack);
-        selectPack(packKey(newPack));
-        renderPackList();
-        renderDeveloper();
-        status.textContent = 'Imported ' + packDisplayName(newPack) + ' from ' +
-          file.name + ': ' + parsed.summary.entries + ' entries, ' +
-          (parsed.summary.patterns + parsed.summary.ops) + ' generators' +
-          (parsed.summary.diagnostics
-            ? ', ' + parsed.summary.diagnostics + ' diagnostic rules' : '') +
-          (parsed.summary.appTypes
-            ? ', ' + parsed.summary.appTypes + ' app types from ' +
-              (parsed.summary.appFields + parsed.summary.appFeatures) +
-              ' assembly parts' : '') +
-          '. Kept in this browser only.';
-        return;
-      }
-      let list;
-      if (trimmed.startsWith('[')) list = JSON.parse(trimmed);
-      else list = trimmed.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l));
-      if (!Array.isArray(list)) throw new Error('not a list');
-      const valid = list.filter(e => e && e.title && e.body);
-      if (!valid.length) {
-        status.textContent = 'No valid entries found. Each line needs at least a title and a body.';
-        return;
-      }
-      const newPack = { entries: valid, importedAt: Date.now(), name: file.name };
-      importedPacks.push(newPack);
-      importedPackCount++;
-      const added = valid.length;
-      await idb.put('packs', newPack);
-      selectPack(packKey(newPack));
-      renderPackList();
-      renderDeveloper();
-      status.textContent = 'Imported ' + added + ' entries from ' + file.name +
-        ' (' + (list.length - valid.length) + ' skipped). Kept in this browser only.';
-    } catch (e) {
-      status.textContent = 'Import failed: the file is not a valid .cpack or JSONL pack (' + e.message + ').';
-    }
+    await importPackFiles(files);
   });
 
   // two-step confirm for destructive actions (no native dialogs)
@@ -1305,7 +2313,7 @@
     btn.onclick = () => {
       if (!btn.classList.contains('confirming')) {
         btn.classList.add('confirming');
-        btn.textContent = 'Click again to confirm';
+        btn.textContent = t('confirmAgain');
         timer = setTimeout(() => {
           btn.classList.remove('confirming');
           btn.textContent = original;
@@ -1329,8 +2337,11 @@
       engine.resetConversation();
     }
     removeWithLegacy('comfyprism.learned');
+    fingerprint = selectionFingerprint();
+    cacheIndexSoon(fingerprint);
     refreshStats();
     renderDeveloper();
+    renderMemory();
     $('dev-data-status').textContent = engine.stats().learned === 0
       ? 'Cleared ' + before + ' learned entries. Built-in knowledge is untouched.'
       : 'Learned knowledge was removed from storage; reload the page to finish clearing it.';
@@ -1353,6 +2364,7 @@
   };
 
   renderHistory();
+  renderExamples();
   autoResize();
   input.focus();
 })();

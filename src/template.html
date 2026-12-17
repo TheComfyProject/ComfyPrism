@@ -382,6 +382,78 @@
     .pack-chip{display:none;}
   }
 
+  /* v1.1: starter chips, source line, toast, drop target, memory rows */
+  #empty-note{margin-top:12px; font-size:13.5px; color:var(--muted);
+    line-height:1.6; max-width:560px;}
+  #empty-examples{display:flex; flex-wrap:wrap; gap:8px; justify-content:center;
+    margin-top:18px; max-width:660px;}
+  .example-chip{
+    border:1px solid var(--line); background:var(--surface);
+    color:var(--accent-text); border-radius:999px; padding:8px 15px;
+    font-size:13.5px; font-weight:550; font-family:inherit;
+  }
+  .example-chip:hover{border-color:var(--accent-border); background:var(--accent-tint);}
+  .source-chip{margin-top:10px; font-size:12px; color:var(--muted);}
+  .code-actions{display:flex; align-items:center; gap:2px;}
+  .html-preview{width:100%; height:420px; border:none; display:block;
+    background:#fff;}
+  .pack-delete{
+    flex:0 0 auto; border:none; background:transparent; color:var(--placeholder);
+    display:flex; align-items:center; padding:5px; border-radius:8px;
+    font-size:12px; font-weight:600; font-family:inherit;
+  }
+  .pack-delete:hover{color:var(--danger); background:var(--danger-bg);}
+  .pack-delete.confirming{color:var(--danger); background:var(--danger-bg);}
+  #toast{
+    position:fixed; left:50%; bottom:104px; transform:translate(-50%, 12px);
+    max-width:min(560px, calc(100vw - 32px)); z-index:95;
+    background:var(--ink); color:var(--paper); border-radius:14px;
+    padding:12px 18px; font-size:13.5px; line-height:1.6; text-align:center;
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s;
+    box-shadow:0 18px 44px var(--shadow-strong);
+  }
+  #toast.show{opacity:1; transform:translate(-50%, 0);}
+  #drop-overlay{
+    display:none; position:fixed; inset:0; z-index:96; pointer-events:none;
+    align-items:center; justify-content:center; background:var(--scrim);
+  }
+  #drop-overlay.show{display:flex;}
+  .drop-box{
+    border:2px dashed var(--accent-border); border-radius:22px;
+    background:var(--surface); color:var(--ink); padding:44px 56px;
+    font-size:17px; font-weight:650;
+  }
+  .memory-row{display:flex; align-items:center; gap:8px; padding:8px 0;
+    border-bottom:1px solid var(--line-soft); flex-wrap:wrap;}
+  .memory-row:last-child{border-bottom:none;}
+  .memory-text{flex:1 1 220px; min-width:0; font-size:13.5px; line-height:1.6;
+    overflow-wrap:anywhere;}
+  .memory-btn{flex:0 0 auto;}
+  .memory-input{
+    flex:1 1 160px; min-width:0; border:1px solid var(--line);
+    border-radius:10px; background:var(--surface); color:var(--ink);
+    padding:8px 11px; font-family:inherit; font-size:13.5px; outline:none;
+  }
+  .memory-input:focus{border-color:var(--accent-border);}
+  .memory-empty{font-size:13.5px; color:var(--muted); line-height:1.65;}
+  .memory-add{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;}
+  .memory-add .memory-input{flex:1 1 150px;}
+  .miss-row{display:flex; align-items:center; gap:8px; padding:7px 0;
+    border-bottom:1px solid var(--border); font-size:13.5px;}
+  .miss-row:last-child{border-bottom:none;}
+  .miss-text{flex:1 1 auto; min-width:0; overflow-wrap:anywhere;}
+  .miss-meta{color:var(--muted); font-size:11.5px;}
+  .source-chip{cursor:pointer; font:inherit;}
+  .source-chip:hover{border-color:var(--accent-border); color:var(--accent-text);}
+  .source-detail{margin-top:6px; padding:10px 12px; border:1px solid var(--border);
+    border-radius:12px; background:var(--sidebar); font-size:13px;
+    line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere;}
+  .source-detail .sd-meta{color:var(--muted); font-size:11.5px; margin-bottom:4px;}
+  @media (max-height:620px){
+    #empty-note{display:none;}
+    #empty-examples{margin-top:12px;}
+  }
+
   /* ---------- settings modal ---------- */
   #settings-overlay{
     display:none; position:fixed; inset:0; z-index:80;
@@ -529,13 +601,13 @@
 <aside id="sidebar" aria-label="Chats">
   <div class="side-head">
     <div class="logo-mark">__LOGO_SVG__</div>
-    <div><span class="name">ComfyPrism</span> <span class="ver">v1.0</span></div>
+    <div><span class="name">ComfyPrism</span> <span class="ver">v1.1</span></div>
   </div>
   <button id="new-chat">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
     New chat
   </button>
-  <div class="side-label">Chats</div>
+  <div class="side-label" id="side-label">Chats</div>
   <nav id="history"></nav>
   <div class="side-foot">
     <b id="stat-entries">…</b> core + pack entries<br>
@@ -552,7 +624,7 @@
     <div class="topbar-title">ComfyPrism <span class="model">Offline Cognitive System</span></div>
     <div class="topbar-actions">
       <label class="reasoning-toggle" for="reasoning-toggle">
-        <span class="toggle-label">Show reasoning</span>
+        <span class="toggle-label" id="toggle-label">Show reasoning</span>
         <span class="switch">
           <input type="checkbox" id="reasoning-toggle">
           <span class="slider"></span>
@@ -568,7 +640,9 @@
     <div id="column">
       <section id="empty">
         <div class="logo-mark lg">__LOGO_SVG__</div>
-        <h1>What can I help with?</h1>
+        <h1 id="empty-title">What can I help with?</h1>
+        <p id="empty-note"></p>
+        <div id="empty-examples"></div>
       </section>
       <div id="log" aria-live="polite"></div>
     </div>
@@ -590,7 +664,7 @@
       </div>
       <div id="pack-panel" role="listbox" aria-label="Select knowledge pack">
         <div class="pack-panel-head">
-          <span>Select pack</span>
+          <span id="pack-panel-title">Select pack</span>
           <button class="pack-panel-close" id="pack-panel-close" type="button" aria-label="Close pack selector">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
           </button>
@@ -617,19 +691,22 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Import pack
           </button>
-          <span class="pack-foot-note">One cartridge at a time</span>
+          <span class="pack-foot-note" id="pack-foot-note">Drop .cpack files anywhere</span>
         </div>
       </div>
     </div>
   </div>
 </div>
 
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop-overlay"><div class="drop-box">Drop pack files to import them</div></div>
+
 <div id="settings-overlay">
   <div id="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="settings-head">
       <div>
         <h2 id="settings-title">Settings</h2>
-        <div class="sub">Saved in this browser, applied right away.</div>
+        <div class="sub" id="settings-sub">Saved in this browser, applied right away.</div>
       </div>
       <button id="settings-close" aria-label="Close settings">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -716,6 +793,47 @@
         </div>
       </div>
 
+      <section class="dev-section" aria-labelledby="memory-title">
+        <div class="dev-head">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a5 5 0 0 1 5 5c0 2-1 3-1 5H8c0-2-1-3-1-5a5 5 0 0 1 5-5Z"/><path d="M9 21h6"/></svg>
+          <h3 id="memory-title">Memory</h3>
+          <span class="tag" id="memory-tag">Learned from you</span>
+        </div>
+        <div class="dev-body">
+          <div class="dev-block">
+            <p id="memory-desc">Facts you taught Prism in conversation. Edit or delete them one by one; pack and Core knowledge are never changed here.</p>
+            <div id="memory-list"></div>
+            <div class="memory-add">
+              <input class="memory-input" id="memory-add-title" type="text" placeholder="Title (e.g. favorite color)">
+              <input class="memory-input" id="memory-add-fact" type="text" placeholder="Fact (e.g. blue)">
+              <button type="button" class="dev-btn" id="memory-add-btn">Add fact</button>
+            </div>
+            <div class="dev-actions">
+              <button type="button" class="dev-btn" id="mypack-export-btn">Export as My Pack (.cpack)</button>
+            </div>
+            <p id="mypack-note">Your learned facts become a cartridge you can keep, share, or re-import on another browser.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="dev-section" aria-labelledby="miss-title">
+        <div class="dev-head">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.8.3-.9.8-.9 1.7"/><path d="M12 17h.01"/></svg>
+          <h3 id="miss-title">Unanswered questions</h3>
+          <span class="tag" id="miss-tag">Grow Prism</span>
+        </div>
+        <div class="dev-body">
+          <div class="dev-block">
+            <p id="miss-desc">Questions Prism could not answer are collected here, only in this browser. Teach the answer and it is remembered right away.</p>
+            <div id="miss-list"></div>
+            <div class="dev-actions">
+              <button type="button" class="dev-btn" id="miss-export-btn">Export list</button>
+              <button type="button" class="dev-btn danger" id="miss-clear-btn">Clear list</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="dev-section" aria-labelledby="backup-title">
         <div class="dev-head">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>
@@ -753,7 +871,7 @@
         <div class="dev-head">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>
           <h3 id="dev-title">Developer</h3>
-          <span class="tag">Advanced</span>
+          <span class="tag" id="dev-tag">Advanced</span>
         </div>
         <div class="dev-body">
           <div class="dev-block">
@@ -775,9 +893,9 @@
             <div class="dev-actions">
               <button type="button" class="dev-btn" id="dev-import-btn">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>
-                Import pack
+                Import packs
               </button>
-              <input type="file" id="dev-import-file" accept=".cpack,.jsonl,.json,.txt" hidden>
+              <input type="file" id="dev-import-file" accept=".cpack,.jsonl,.json,.txt" multiple hidden>
               <button type="button" class="dev-btn" id="dev-export-all">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M6 8l6-6 6 6M4 21h16"/></svg>
                 Export all knowledge
@@ -798,7 +916,7 @@
           </div>
           <div class="dev-block">
             <h4>Engine</h4>
-            <p>ComfyPrism v1.0 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
+            <p>ComfyPrism v1.1 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
           </div>
         </div>
       </section>
