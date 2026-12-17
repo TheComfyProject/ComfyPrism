@@ -382,7 +382,7 @@ detection falls. Templates are single-language; `explain` carries ja/en.
 
 ## Pack lineup and builds
 
-Formal-release lineup (2026-12-17): `coding` v2.3.0, `writing` v1.0.0,
+Formal-release lineup (2026-12-17): `coding` v1.0.0, `writing` v1.0.0,
 `english` v1.0.0, `music` v1.0.0, `study` v1.0.0. The archived knowledge
 base (`packs/archive-2026-12-16/`, 25,125 entries) is fully distributed:
 programming into coding, language/proverbs/literature/work/events into
