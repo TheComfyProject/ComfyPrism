@@ -50,13 +50,20 @@ and it answers in Japanese.
 
 ### Measured on questions it has never seen
 
-For v2.0, multi-turn app requests were measured on a fresh sealed set
-of 30 requests that the implementation never saw. Useful answers went
-from 7 to 17 and condition coverage from 47.9% to 74.4%, with no case
-getting worse. That comparison is against the previous internal build
-(the fourth internal build), not against the public v1.2 release, so
-read it as a measure of the last development step rather than a
-v1.2-to-v2.0 score.
+For v2.0, the public v1.2 and v2.0 releases were measured head-to-head
+with identical prompts, the same packs, and blind judging (A/B
+randomized per case). On a sealed set of 30 multi-turn app requests
+written during v2.0 development and never seen by the implementation,
+useful answers went from 2 in v1.2 to 18 in v2.0, unknown from 25 to
+5, and condition coverage from 10.3% to 76.1%, with no case getting
+worse (22 better, 8 tied). On a second set of 54 mixed requests (app
+building, writing, English, knowledge, music, daily planning,
+calculation and memory) written after the v2.0 release by someone who
+had not seen either version's output, useful went from 1 to 5, partial
+from 8 to 37, unknown from 45 to 12, and condition coverage from 8.1%
+to 44.7%, again with no case getting worse. These are not third-party
+benchmarks: the sealed set was written during v2.0 development, and
+the mixed set was written after the v2.0 release.
 
 The earlier first-contact measurement still stands. Existing test
 suites only prove Prism answers phrasings it was built for, so v1.2
@@ -110,8 +117,8 @@ change; how generation works underneath is the bigger one.
 - **Build an app across turns**: name the app first, add fields one by one, add conditions later, and finish with a short reply like "go ahead" or 「それで」 and still get the app. For example: "I want a household budget app" → "Fields: category, amount, and memo" → "Monthly totals, and no login" → "go ahead"
 - **Follow-up edits keep earlier conditions**: adding a field no longer drops your search, sort order, totals, or the things you said to leave out, and field names stay in your own words instead of falling back to placeholder labels
 - **Checked in a real browser**: totals, group totals, filters, search, and sorting in generated apps are verified in a real browser during development, including add, edit, delete, and reload persistence of the generated app's data
-- **Understands more phrasings than v1.2**: on the paraphrase battery, reach went from 39.8% in v1.2 to 97.6% in v2.0, with false triggers staying at 0, so requests phrased outside the expected patterns stop Prism far less often
-- **Measured honestly**: on a fresh sealed set of 30 multi-turn app requests that the implementation never saw, useful answers went from 7 to 17 and condition coverage from 47.9% to 74.4% compared with the previous internal build (the fourth internal build), with no case getting worse. That is not a direct comparison with the public v1.2 release
+- **Understands more phrasings than v1.2**: on the same 2,652 mechanically rephrased requests run identically on both public releases, pattern reach went from 35.2% in v1.2 to 74.5% in v2.0, with false triggers staying at 0 out of 180 in both. The battery measures whether a rephrasing reaches the same generator pattern, not answer quality, and v2.0 often answers through NeuroCore assembly instead of a pattern, which this metric does not count
+- **Measured head-to-head against the public v1.2**: on a sealed set of 30 multi-turn app requests written during v2.0 development and never seen by the implementation, run with identical prompts and the same Workbench pack on both public releases and judged blind (A/B randomized per case), useful answers went from 2 to 18, unknown from 25 to 5, and condition coverage from 10.3% to 76.1%, with no case getting worse (22 better, 8 tied). On a second set of 54 mixed requests (app building, writing, English, knowledge, music, daily planning, calculation and memory) written after the v2.0 release by someone who had not seen either version's output, useful went from 1 to 5, partial from 8 to 37, unknown from 45 to 12, and condition coverage from 8.1% to 44.7%, again with no case getting worse. These are not third-party benchmarks: the sealed set was written during v2.0 development, and the mixed set was written after the v2.0 release
 - **Packs unchanged and compatible**: Workbench, Inkwell, Passport, Groovebox, and Atlas stay at v1.2.0. The packs from v1.2 load in v2.0 as they are, so there is no need to download them again
 - **Size**: the Core grew from about 757 KB in v1.2 to about 1.6 MB in v2.0, and is still a single HTML file that runs offline with no account and no server, with the same pack-swapping cartridge design
 
