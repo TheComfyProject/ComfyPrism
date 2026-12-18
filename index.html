@@ -139,9 +139,13 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       parts rather than a finished template, and checks it against your
       conditions. You can build across several turns — name the app
       first, add fields and conditions later, and finish with a short
-      reply like “go ahead”. Compared with v1.2, paraphrase reach rose from
-      39.8% to 97.6% with false triggers still at 0, and the Core grew
-      from about 757 KB to about 1.6 MB.</p>
+      reply like “go ahead”. Measured head-to-head against the public
+      v1.2 release with identical prompts and blind judging, useful
+      answers on 30 sealed multi-turn app requests rose from 2 to 18,
+      unknown answers on 54 mixed requests fell from 45 to 12, and
+      paraphrase reach on the same 2,652 rephrasings rose from 35.2% to
+      74.5% with false triggers at 0 of 180 in both versions. The Core
+      grew from about 757 KB to about 1.6 MB.</p>
     <div><span class="badge"><b>v2.0</b> &nbsp;·&nbsp; single HTML Core &nbsp;·&nbsp; about 1.6 MB &nbsp;·&nbsp; MIT</span></div>
     <div class="cta">
       <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
@@ -323,11 +327,16 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         38.3% unknown, 16.7% wrong. Across both held-out rounds
         combined (120 fresh questions), the honest first-contact
         score is 47.5% correct, 37.5% unknown, 15.0% wrong. For v2.0,
-        on a fresh sealed set of 30 multi-turn app requests the
-        implementation never saw, useful answers went from 7 to 17 and
-        condition coverage from 47.9% to 74.4% compared with the
-        previous internal build (the fourth internal build), not
-        compared with the public v1.2 release.</p></div>
+        measured head-to-head against the public v1.2 release with
+        identical prompts, the same packs, and blind judging: on 30
+        sealed multi-turn app requests, useful answers went from 2 to
+        18, unknown from 25 to 5, and condition coverage from 10.3% to
+        76.1%, with no case getting worse. On 54 mixed requests, useful
+        went from 1 to 5, unknown fell from 45 to 12, and condition
+        coverage rose from 8.1% to 44.7%, again with no case getting
+        worse. These are not third-party benchmarks: the sealed set was
+        written during v2.0 development, and the mixed set was written
+        after the v2.0 release.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Everyday math</div>
         <h3>Discounts, dates, files</h3>
         <p>Discounts, consumption tax, bill splitting, dates, and unit
