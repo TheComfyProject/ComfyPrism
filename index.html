@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ComfyPrism — Offline Cognitive System</title>
-<meta name="description" content="ComfyPrism v1.2: an offline conversational system in a single HTML file, with swappable .cpack knowledge cartridges. No real LLM inside. Five free packs, no server, no account.">
+<meta name="description" content="ComfyPrism v2.0: an offline conversational system in a single HTML file, with swappable .cpack knowledge cartridges and NeuroCore blueprint app assembly. No real LLM inside. Five free packs, no server, no account.">
 <link rel="icon" type="image/svg+xml" href="assets/comfyprism-favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/comfyprism-logo-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="assets/comfyprism-logo-16.png">
@@ -134,19 +134,22 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <p class="lede">A conversational system that lives in a single HTML file and runs
       fully offline. No real LLM inside, no trained weights, no server, no account.
       The Core talks and remembers; knowledge arrives on swappable cartridges
-      called packs. New in v1.2: first-contact accuracy measured on a
-      200-question battery of unseen phrasings, everyday math and dates
-      computed exactly in the Core, conversation context, file reading
-      by drag-and-drop, and a pack authoring kit so anyone can make a
-      cartridge.</p>
-    <div><span class="badge"><b>v1.2</b> &nbsp;·&nbsp; single HTML Core &nbsp;·&nbsp; about 757 KB &nbsp;·&nbsp; MIT</span></div>
+      called packs. New in v2.0: NeuroCore turns an app request into a
+      design blueprint, assembles a working single-file HTML app from
+      parts rather than a finished template, and checks it against your
+      conditions. You can build across several turns — name the app
+      first, add fields and conditions later, and finish with a short
+      reply like “go ahead”. Compared with v1.2, paraphrase reach rose from
+      39.8% to 97.6% with false triggers still at 0, and the Core grew
+      from about 757 KB to about 1.6 MB.</p>
+    <div><span class="badge"><b>v2.0</b> &nbsp;·&nbsp; single HTML Core &nbsp;·&nbsp; about 1.6 MB &nbsp;·&nbsp; MIT</span></div>
     <div class="cta">
       <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
-      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/ComfyPrism_v1.2.html">Download v1.2</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/ComfyPrism_v2.0.html">Download v2.0</a>
     </div>
     <p class="fine">Open the downloaded file to run it. Then import a pack from Select pack. Nothing is installed and nothing phones home.</p>
     <div class="stats">
-      <div class="stat"><div class="num">757 KB</div><div class="lbl">Core, one HTML file</div></div>
+      <div class="stat"><div class="num">1.6 MB</div><div class="lbl">Core, one HTML file</div></div>
       <div class="stat"><div class="num">5</div><div class="lbl">free cartridge packs</div></div>
       <div class="stat"><div class="num">26,288</div><div class="lbl">knowledge entries in packs</div></div>
       <div class="stat"><div class="num">0</div><div class="lbl">servers, accounts, tracking</div></div>
@@ -164,8 +167,8 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       reply carries its intent classification, search hits with scores, and
       reasoning steps.</p>
     <figure class="shot">
-      <img src="docs/screenshots/comfyprism.png" alt="Screenshot of the ComfyPrism v1.2 interface">
-      <figcaption class="caption">ComfyPrism v1.2, running in the browser.
+      <img src="docs/screenshots/comfyprism.png" alt="Screenshot of the ComfyPrism v2.0 interface">
+      <figcaption class="caption">ComfyPrism v2.0, running in the browser.
         Open the app to try it yourself.</figcaption>
     </figure>
   </div>
@@ -178,8 +181,9 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       from <b>Select pack</b> at the bottom of the app, pick one pack, or run Core only.
       Packs are declarative JSON; JavaScript inside a pack is never executed. Imported
       packs persist in IndexedDB and are included in <code>.prism</code> backups.
-      All five packs are free and now at v1.2.0, with the standard
-      questions people ask first filled in. The shelf keeps pack metadata
+      All five packs are free and unchanged at v1.2.0: the packs from
+      v1.2 are fully compatible with v2.0 and load as they are, so there
+      is no need to download them again. The shelf keeps pack metadata
       apart from pack bodies and loads only the inserted cartridge; import
       many packs at once or drop them anywhere on the page, re-import to
       update without duplicates, and remove packs individually. A template
@@ -196,28 +200,28 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         Unknown app names become generic CRUD apps by field estimation. PeerJS apps,
         quizzes, and games use templates.</p>
         <p style="margin-top:14px"><a href="packs/Workbench.cpack">packs/Workbench.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/Workbench.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Workbench.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Inkwell — Writing v1.2.0</div>
         <h3>Writing and keigo</h3>
         <p>2,153 knowledge entries, 77 generation patterns, and 72 diagnostics.
         Business email and other writing templates, with polite-language correction
         diagnostics.</p>
         <p style="margin-top:14px"><a href="packs/Inkwell.cpack">packs/Inkwell.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/Inkwell.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Inkwell.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Passport — English v1.2.0</div>
         <h3>English learning</h3>
         <p>3,545 knowledge entries, 47 generation patterns, and 72 diagnostics.
         Words, phrasal verbs, idioms, conversation, grammar, and phrase collections,
         with corrections for mistakes Japanese speakers commonly make.</p>
         <p style="margin-top:14px"><a href="packs/Passport.cpack">packs/Passport.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/Passport.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Passport.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Groovebox — Music v1.2.0</div>
         <h3>DTM and DJ practice</h3>
         <p>1,661 knowledge entries, 45 generation patterns, and 53 diagnostics.
         Chord progressions, arrangement and set plans, checklists, and BPM delay
         and Camelot tables.</p>
         <p style="margin-top:14px"><a href="packs/Groovebox.cpack">packs/Groovebox.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/Groovebox.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Groovebox.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Atlas — Study v1.2.0</div>
         <h3>General knowledge</h3>
         <p>15,946 knowledge entries, 44 generation patterns, and 47 diagnostics.
@@ -225,7 +229,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         quiz, memorization-sheet, and study-plan generation and misconception
         diagnostics.</p>
         <p style="margin-top:14px"><a href="packs/Atlas.cpack">packs/Atlas.cpack</a> ·
-        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/Atlas.cpack">release asset</a></p></div>
+        <a href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Atlas.cpack">release asset</a></p></div>
       <div class="card"><div class="rule"></div><div class="k">Core only</div>
         <h3>No cartridge loaded</h3>
         <p>Conversation, English and Japanese understanding, memory, and 40
@@ -242,7 +246,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <div class="grid">
       <div class="card"><div class="rule"></div><div class="k">Offline</div>
         <h3>One Core file, no network</h3>
-        <p>The Core is a single HTML file of about 757 KB. Download it, open it, talk
+        <p>The Core is a single HTML file of about 1.6 MB. Download it, open it, talk
         to it on a plane. No install, no server, no API key, no external requests.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Honest</div>
         <h3>Not an LLM, on purpose</h3>
@@ -276,12 +280,18 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         <p>Your data and imported packs export to one <code>.prism</code> backup file,
         so they survive clearing browser data or moving machines. Imported packs are
         also restored automatically after reload from IndexedDB.</p></div>
-      <div class="card"><div class="rule"></div><div class="k">Code</div>
-        <h3>Assembled apps, verified code</h3>
-        <p>Workbench assembles single-HTML apps from declared field types and
-        feature parts, and execution-verifies generated pure-function JavaScript.
-        Generated HTML can be previewed in a sandbox and downloaded, and
-        follow-ups like “add dark mode” edit the same app spec.</p></div>
+      <div class="card"><div class="rule"></div><div class="k">NeuroCore</div>
+        <h3>Blueprints, not templates</h3>
+        <p>NeuroCore decomposes an app request into a design blueprint, picks
+        fields and feature parts for it, and assembles a working single-HTML
+        app from those parts — not a finished template. After generation it
+        checks the result against your conditions, including parts you said
+        to leave out. Build across turns: “I want a household budget app” →
+        “Fields: category, amount, and memo” → “Monthly totals, and no
+        login” → “go ahead”. Follow-ups like “add dark mode” edit the same
+        blueprint without dropping earlier conditions, generated HTML can be
+        previewed in a sandbox and downloaded, and Workbench
+        execution-verifies generated pure-function JavaScript.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Shelf</div>
         <h3>Only the inserted cartridge loads</h3>
         <p>Pack metadata lives on a shelf apart from pack bodies, with a
@@ -302,7 +312,7 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         Japanese included.</p></div>
       <div class="card"><div class="rule"></div><div class="k">First contact</div>
         <h3>Measured on unseen phrasings</h3>
-        <p>A 200-question battery of phrasings no existing test uses, scored
+        <p>Earlier measurement: a 200-question battery of phrasings no existing test uses, scored
         correct / honest unknown / wrong with wrong counted worst, went from
         38.0% correct and 20.0% wrong on v1.1 to 99.5% correct and 0% wrong
         on v1.2 after the failures it exposed were fixed — so that second
@@ -312,7 +322,12 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         held-out round on another fresh 60 scored 45.0% correct,
         38.3% unknown, 16.7% wrong. Across both held-out rounds
         combined (120 fresh questions), the honest first-contact
-        score is 47.5% correct, 37.5% unknown, 15.0% wrong.</p></div>
+        score is 47.5% correct, 37.5% unknown, 15.0% wrong. For v2.0,
+        on a fresh sealed set of 30 multi-turn app requests the
+        implementation never saw, useful answers went from 7 to 17 and
+        condition coverage from 47.9% to 74.4% compared with the
+        previous internal build (the fourth internal build), not
+        compared with the public v1.2 release.</p></div>
       <div class="card"><div class="rule"></div><div class="k">Everyday math</div>
         <h3>Discounts, dates, files</h3>
         <p>Discounts, consumption tax, bill splitting, dates, and unit
@@ -349,11 +364,14 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
         <p>Knowledge-graph relations are traversed for classification and causal chains.</p></div>
       <div class="arrow" aria-hidden="true">→</div>
       <div class="step"><div class="n">5</div><h3>Answer</h3>
-        <p>Templates and knowledge sentences are composed into the reply, or a pack engine generates code, text, or an app.</p></div>
+        <p>Templates and knowledge sentences are composed into the reply, or NeuroCore assembles an app from a design blueprint and checks it against your conditions.</p></div>
     </div>
     <p class="sub" style="margin-top:36px">The Core holds conversation, understanding,
       memory, and self-knowledge. What it knows about the world at any moment is
-      exactly the cartridge you selected. No pack, no factual answers, by design.</p>
+      exactly the cartridge you selected. No pack, no factual answers, by design.
+      App requests can arrive across several turns: NeuroCore keeps the
+      blueprint, fields, and conditions together until a short reply like
+      “go ahead” or 「それで」 finishes the request.</p>
   </div>
 </section>
 
@@ -363,17 +381,20 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
     <p class="sub">Three steps, none of them an installer.</p>
     <div class="steps">
       <div class="card"><div class="big">1</div><h3>Get the Core</h3>
-        <p>Download <code>ComfyPrism_v1.2.html</code> from the v1.2 release, or open the
+        <p>Download <code>ComfyPrism_v2.0.html</code> from the v2.0 release, or open the
         app right here in your browser.</p></div>
       <div class="card"><div class="big">2</div><h3>Slot in a pack</h3>
         <p>Download a free <code>.cpack</code> such as <code>Workbench.cpack</code> or
         <code>Atlas.cpack</code>, then import and select it from <b>Select pack</b> at
         the bottom of the app. Several packs can be imported at once, or
-        dropped anywhere on the page.</p></div>
+        dropped anywhere on the page. Already have the v1.2 packs
+        (v1.2.0)? They are unchanged and compatible, so there is no need
+        to download them again.</p></div>
       <div class="card"><div class="big">3</div><h3>Ask, then back up</h3>
-        <p>Try “Who are you?”, 「富士山の高さはどれくらい？」 with Atlas, or ask
-        Workbench for an app. Export a <code>.prism</code> backup, packs included,
-        to keep your data safe.</p></div>
+        <p>Try “Who are you?”, 「富士山の高さはどれくらい？」 with Atlas, or build
+        an app with Workbench across turns: name it first, add fields and
+        conditions, then say “go ahead”. Export a <code>.prism</code> backup,
+        packs included, to keep your data safe.</p></div>
     </div>
   </div>
 </section>
@@ -389,6 +410,9 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
           <li><b>Complex paraphrase</b>, long-document reading, and free multi-step reasoning are weak points.</li>
           <li><b>App assembly covers CRUD-shaped apps.</b> Feature parts are a closed set on the Core side, so a pack alone cannot add new part types.</li>
           <li><b>Unknown large specifications</b>, such as legal-move judging for shogi, are explicitly reported as unsupported.</li>
+          <li><b>Out-of-scope mix-ins can lose the app:</b> a request that mixes in something a single file cannot do, such as bank account sync or push notifications to everyone's phone, can still lose the app on the final turn instead of explaining the limit.</li>
+          <li><b>Some split requests end with a plan:</b> handing over the details little by little and finishing with “leave the rest to you” can still end with a plan instead of an app.</li>
+          <li><b>Short English confirmations</b> like “please” after an app request can still be treated as small talk instead of a go-ahead.</li>
         </ul></div>
       <div class="card"><h3>What to watch for</h3>
         <ul class="list">
@@ -396,6 +420,8 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
           <li><b>Saved data lives in the browser.</b> Without a .prism backup, clearing browser data loses chats, learned facts, and imported packs.</li>
           <li>One pack is active at a time. Switch packs when you switch subjects.</li>
           <li>Pack knowledge is fixed at download time and can go stale.</li>
+          <li><b>A date field is sometimes dropped</b> from a generated app, and field extraction depends on keywords, so unusual field names may need one follow-up correction.</li>
+          <li><b>An in-progress app blueprint does not survive a reload.</b> Reloading mid-request means starting that request again.</li>
         </ul></div>
     </div>
   </div>
@@ -415,10 +441,14 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
       <p>A <code>.cpack</code> cartridge: a declarative JSON file carrying factual
       knowledge and, for some packs, generation patterns, composition operations, and
       diagnostics. Import it from Select pack and select it to use it. Five free packs
-      ship with v1.2 (all at v1.2.0): Workbench, Inkwell, Passport, Groovebox, and Atlas, with 26,288
+      are unchanged at v1.2.0 and fully compatible with v2.0: Workbench, Inkwell, Passport, Groovebox, and Atlas, with 26,288
       knowledge entries in total. JavaScript inside a pack is never executed.</p></details>
+    <details><summary>Do I need to download the packs again for v2.0?</summary>
+      <p>No. The five packs stay at v1.2.0 and the packs from v1.2 load in
+      v2.0 as they are, so there is no need to download them again. Only
+      the Core file is new, at about 1.6 MB.</p></details>
     <details><summary>Does it really work offline?</summary>
-      <p>Yes. The Core is one HTML file of about 757 KB, and packs are local files you
+      <p>Yes. The Core is one HTML file of about 1.6 MB, and packs are local files you
       import once. After that, everything runs in your browser with no external
       requests, no account, and no server.</p></details>
     <details><summary>What happens with no pack loaded?</summary>
@@ -443,12 +473,12 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
   <div class="wrap" style="text-align:center">
     <img src="assets/comfyprism-logo.svg" alt="ComfyPrism logo" width="96" height="96" style="border-radius:22px">
     <h2 style="margin-top:20px">One Core. Swappable cartridges. Visible reasoning.</h2>
-    <p class="sub" style="margin-left:auto;margin-right:auto">ComfyPrism v1.2 is part of
+    <p class="sub" style="margin-left:auto;margin-right:auto">ComfyPrism v2.0 is part of
       TheComfyProject, a family of single-file offline tools. The Core and all five
       packs are free.</p>
     <div class="cta">
       <a class="btn btn-primary" href="ComfyPrism.html">Try in browser</a>
-      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v1.2/ComfyPrism_v1.2.html">Download v1.2</a>
+      <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/ComfyPrism_v2.0.html">Download v2.0</a>
     </div>
   </div>
 </section>
@@ -457,12 +487,12 @@ footer{border-top:1px solid var(--border);padding:44px 0 56px;color:var(--muted)
 <footer>
   <div class="wrap foot">
     <img src="assets/comfyprism-logo.svg" alt="" width="34" height="34">
-    <span><b style="color:var(--text)">ComfyPrism</b> — Offline Cognitive System · v1.2<br>
+    <span><b style="color:var(--text)">ComfyPrism</b> — Offline Cognitive System · v2.0<br>
     © 2026 TheComfyProject · MIT License</span>
     <nav>
       <a href="ComfyPrism.html">Try in browser</a>
       <a href="https://github.com/TheComfyProject/ComfyPrism">GitHub</a>
-      <a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v1.2">v1.2 release</a>
+      <a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.0">v2.0 release</a>
     </nav>
   </div>
 </footer>
