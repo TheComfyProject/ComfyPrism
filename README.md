@@ -5,21 +5,22 @@
 **An offline conversational system in a single HTML file, with swappable knowledge cartridges.**
 
 There is no real LLM inside and no trained model weights. The Core
-(about 1.6 MB) handles conversation, English and Japanese understanding,
+(about 2.3 MB) handles conversation, English and Japanese understanding,
 memory, and self-knowledge. Factual knowledge and domain engines live in
 optional cartridge packs (`.cpack`) that you import and swap in, like
-changing a cassette. No account, no install, no network. New in v2.0,
-NeuroCore turns an app request into a design blueprint, assembles the
-app from parts, and checks it against your conditions. Ask in Japanese
-and it answers in Japanese.
+changing a cassette. No account, no install, no network. New in v2.1,
+generation candidates are compared against the conditions in your
+request before Prism answers, and conditions you hand over across turns
+are kept together and fed to the generators as one design. Ask in
+Japanese and it answers in Japanese.
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v2.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.0)
+[![Version](https://img.shields.io/badge/version-v2.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.0)
+### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -27,12 +28,13 @@ and it answers in Japanese.
 
 ## Highlights
 
-- **Single-file Core**: the whole app is one self-contained HTML file (about 1.6 MB) with no CDN dependencies; it runs fully offline from a local file
+- **Single-file Core**: the whole app is one self-contained HTML file (about 2.3 MB) with no CDN dependencies; it runs fully offline from a local file
 - **Cartridge shelf**: imported pack metadata lives on a shelf apart from pack bodies, and only the inserted cartridge is loaded. Each selection keeps its own index cache, so swapping back skips the index rebuild. Run one pack, or **Core only**
 - **Easy pack management**: import many `.cpack` files at once or drop them anywhere on the page. Re-importing the same pack replaces the old copy instead of accumulating duplicates, and packs can be removed individually
-- **Five free packs, unchanged at v1.2.0**, with 26,288 knowledge entries in total: Workbench, Inkwell, Passport, Groovebox, and Atlas (see the table below). The packs from v1.2 load in v2.0 as they are, so there is no need to download them again. Every pack carries its own starter-question examples and topic hints in its manifest
-- **NeuroCore blueprint assembly**: an app request is decomposed into a design blueprint, fields and feature parts are picked for that blueprint, and a working single-file HTML app is assembled from those parts. It is not a finished template pulled off a shelf, and after generation the result is checked against your conditions, including the things you said to leave out
-- **Build an app across turns**: name the app first, add fields and conditions later, and finish with a short reply. For example: "I want a household budget app" → "Fields: category, amount, and memo" → "Monthly totals, and no login" → "go ahead" still gets you the app, and follow-up edits keep the conditions you set earlier
+- **Five free packs**: Workbench, Inkwell, Passport, Groovebox, and Atlas, downloaded together with the Core (see the table below). Every pack carries its own starter-question examples and topic hints in its manifest
+- **Candidates compared, not first-answer-wins**: when several generation paths can answer a request, Prism builds the candidates and compares them against the conditions extracted from your wording, instead of letting whichever layer answers first win by default
+- **Conditions woven back in**: reasons, alternatives, dates, amounts, names, tone, item counts, length, format, and the things you banned are extracted as typed conditions. After a candidate is assembled, missing conditions are woven into the result where they belong, and banned parts are replaced with alternatives rather than just deleted. Values Prism does not have are left as fill-in slots, never invented
+- **Build across turns, honestly bounded**: name the thing first, add fields and conditions later, and finish with a short reply, and the accumulated conditions are assembled into the result. This still fails often: see the measured comparison and Known Limitations below
 - **Everyday math, exactly**: discounts, consumption tax, bill splitting, dates, and unit conversion computed deterministically in the Core, no pack needed; BPM and delay-time math in Groovebox
 - **Drop a file, ask about it**: txt / md / csv / json files can be dropped on the page for an extractive summary, a search, or a CSV total, fully offline
 - **Make your own cartridge**: a template pack and an authoring guide (English and Japanese) ship with the release; packs are declarative JSON and pack code is never executed
@@ -40,7 +42,7 @@ and it answers in Japanese.
 - **Provenance**: factual answers show a Source chip naming the pack and entry, and tapping it opens the actual knowledge entry. Generated code shows which pack generated it
 - **Generated app preview**: HTML code blocks gain a sandboxed Preview and a Download .html button, so Workbench apps can be tried and kept without leaving the chat. Follow-ups like "add dark mode" or "remove search" edit the same assembled app spec and reassemble it
 - **A Prism that grows**: questions it cannot answer collect in Settings, where you can teach the answer and have it remembered immediately. Learned and hand-added facts can be edited or deleted one by one, and exported as your own My Pack `.cpack` cartridge
-- **Conversation and memory in the Core**: English and Japanese understanding, everyday conversation, and memory of facts you teach it, plus 40 self-knowledge entries so it can talk about itself, how it works, and what it cannot do. The whole interface follows the Language setting, Japanese included
+- **Conversation and memory in the Core**: English and Japanese understanding, everyday conversation, and memory of facts you teach it, plus self-knowledge entries so it can talk about itself, how it works, and what it cannot do. The whole interface follows the Language setting, Japanese included
 - **Honest by design**: in Core only mode it does not answer factual questions, and when the loaded pack does not contain the knowledge, it says so instead of guessing
 - **Show reasoning**: turn it on and each reply shows its intent classification, search hits with scores, and reasoning steps. Nothing is faked: the panel prints the actual trace
 - **Non-freezing index builds**: large cartridges build their index in chunks with a loading percentage, and switching mid-load queues safely instead of corrupting the index
@@ -48,79 +50,112 @@ and it answers in Japanese.
 - **Persistent**: imported packs are stored in IndexedDB and restored after reload, and they are included in `.prism` backups
 - **Private**: no accounts, no tracking, no external requests. Everything you type stays in your browser
 
-### Measured on questions it has never seen
-
-For v2.0, the public v1.2 and v2.0 releases were measured head-to-head
-with identical prompts, the same packs, and blind judging (A/B
-randomized per case). On a sealed set of 30 multi-turn app requests
-written during v2.0 development and never seen by the implementation,
-useful answers went from 2 in v1.2 to 18 in v2.0, unknown from 25 to
-5, and condition coverage from 10.3% to 76.1%, with no case getting
-worse (22 better, 8 tied). On a second set of 54 mixed requests (app
-building, writing, English, knowledge, music, daily planning,
-calculation and memory) written after the v2.0 release by someone who
-had not seen either version's output, useful went from 1 to 5, partial
-from 8 to 37, unknown from 45 to 12, and condition coverage from 8.1%
-to 44.7%, again with no case getting worse. These are not third-party
-benchmarks: the sealed set was written during v2.0 development, and
-the mixed set was written after the v2.0 release.
-
-The earlier first-contact measurement still stands. Existing test
-suites only prove Prism answers phrasings it was built for, so v1.2
-was gated on a first-contact battery: 200 questions that appear in no
-existing test, scored as correct, honest "I don't know", or wrong —
-with a confident wrong answer counted as the worst outcome. v1.1
-scored 38.0% correct, 42.0% unknown, 20.0% wrong. The failures that
-battery exposed were then fixed, and v1.2 scores 99.5% correct, 0.5%
-unknown, 0% wrong on the same battery. That second number is **not**
-held-out, because the battery items themselves drove the fixes. So the
-next measurement was held out for real: a first held-out round of 60
-fresh questions, written after those fixes, scored 50.0% correct,
-36.7% unknown, 13.3% wrong. That is the honest first-contact number,
-and it exposed standard classes of phrasing that were then fixed in
-turn. A second held-out round on another fresh set of 60 scored 45.0%
-correct, 38.3% unknown, 16.7% wrong. Across both held-out rounds
-combined (120 fresh questions in total), the honest first-contact
-score is 47.5% correct, 37.5% unknown, 15.0% wrong; the standard
-classes the second round exposed were fixed after that measurement.
-The battery lives in [`tools/probe_firstlook.mjs`](tools/probe_firstlook.mjs)
-and can be re-run; counterexample phrasings are welcome as issues.
-
 ### The five packs
 
-All packs are free and unchanged at v1.2.0. The packs from v1.2 are
-fully compatible with v2.0 and load as they are, so if you already
-have them there is no need to download them again. New here? Download
-them one by one below, get
-[ComfyPrism.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/ComfyPrism.zip) with the Core and all five packs
+All five packs are free and are downloaded together with the Core:
+Workbench (Coding), Inkwell (Writing), Passport (English), Groovebox
+(Music), and Atlas (Study), at v1.6.0. Get them one by one
+from the release, get the zip with the Core and all five packs
 together, or browse `packs/` in this repository.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics | Download |
 | --- | --- | --- | --- |
-| **Workbench** (Coding) v1.2.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,983 · 399 · 199 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Workbench.cpack) |
-| **Inkwell** (Writing) v1.2.0 | Writing templates such as business email, plus keigo correction | 2,153 · 77 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Inkwell.cpack) |
-| **Passport** (English) v1.2.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,545 · 47 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Passport.cpack) |
-| **Groovebox** (Music) v1.2.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,661 · 45 · 53 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Groovebox.cpack) |
-| **Atlas** (Study) v1.2.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,946 · 44 · 47 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.0/Atlas.cpack) |
+| **Workbench** (Coding) v1.6.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,983 · 399 · 199 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Workbench.cpack) |
+| **Inkwell** (Writing) v1.6.0 | Writing templates such as business email, plus keigo correction | 2,153 · 77 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Inkwell.cpack) |
+| **Passport** (English) v1.6.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,545 · 47 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Passport.cpack) |
+| **Groovebox** (Music) v1.6.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,661 · 45 · 53 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Groovebox.cpack) |
+| **Atlas** (Study) v1.6.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,946 · 44 · 47 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Atlas.cpack) |
 
 Workbench additionally carries 59 composition operations used when
-assembling generated code and apps.
+assembling generated code and apps. The five packs hold 26,288
+knowledge entries in total.
 
-## What is new in v2.0
+## What is new in v2.1
 
-NeuroCore: a request becomes a design blueprint, parts are assembled
-to match it, and the result is checked against your conditions before
-Prism answers. Building an app across several turns is the visible
-change; how generation works underneath is the bigger one.
+The visible change is small; the change underneath is how an answer
+gets chosen and how conditions survive across turns. Until v2.0,
+generation layers answered in a fixed order and the first one to speak
+won, and each layer mostly saw only your latest message. In v2.1,
+candidates from the generation paths are compared against the
+conditions in your request before Prism answers, missing conditions
+are woven into the assembled result, parts you banned are blocked or
+replaced with alternatives, and conditions handed over little by
+little — including ones you asked it to remember — accumulate in one
+design state that is fed to the generators as a whole. This is a
+mechanism release, not a capability jump: on unseen multi-turn
+requests the useful rate is still low, and the comparison below prints
+the measured numbers as they are, including the parts that got worse.
 
-- **NeuroCore blueprint assembly**: a request is decomposed into a design blueprint, fields and feature parts are picked for it, and a working single-file HTML app is assembled from those parts. It is not a finished template pulled off a shelf. After generation, the app is checked against your conditions, and negated parts stay out: asking for no search, no saving, no dark mode, no star ratings, no charts, no CSV, or no login is checked again after generation
-- **Build an app across turns**: name the app first, add fields one by one, add conditions later, and finish with a short reply like "go ahead" or 「それで」 and still get the app. For example: "I want a household budget app" → "Fields: category, amount, and memo" → "Monthly totals, and no login" → "go ahead"
-- **Follow-up edits keep earlier conditions**: adding a field no longer drops your search, sort order, totals, or the things you said to leave out, and field names stay in your own words instead of falling back to placeholder labels
-- **Checked in a real browser**: totals, group totals, filters, search, and sorting in generated apps are verified in a real browser during development, including add, edit, delete, and reload persistence of the generated app's data
-- **Understands more phrasings than v1.2**: on the same 2,652 mechanically rephrased requests run identically on both public releases, pattern reach went from 35.2% in v1.2 to 74.5% in v2.0, with false triggers staying at 0 out of 180 in both. The battery measures whether a rephrasing reaches the same generator pattern, not answer quality, and v2.0 often answers through NeuroCore assembly instead of a pattern, which this metric does not count
-- **Measured head-to-head against the public v1.2**: on a sealed set of 30 multi-turn app requests written during v2.0 development and never seen by the implementation, run with identical prompts and the same Workbench pack on both public releases and judged blind (A/B randomized per case), useful answers went from 2 to 18, unknown from 25 to 5, and condition coverage from 10.3% to 76.1%, with no case getting worse (22 better, 8 tied). On a second set of 54 mixed requests (app building, writing, English, knowledge, music, daily planning, calculation and memory) written after the v2.0 release by someone who had not seen either version's output, useful went from 1 to 5, partial from 8 to 37, unknown from 45 to 12, and condition coverage from 8.1% to 44.7%, again with no case getting worse. These are not third-party benchmarks: the sealed set was written during v2.0 development, and the mixed set was written after the v2.0 release
-- **Packs unchanged and compatible**: Workbench, Inkwell, Passport, Groovebox, and Atlas stay at v1.2.0. The packs from v1.2 load in v2.0 as they are, so there is no need to download them again
-- **Size**: the Core grew from about 757 KB in v1.2 to about 1.6 MB in v2.0, and is still a single HTML file that runs offline with no account and no server, with the same pack-swapping cartridge design
+- **Arbitration between generation candidates**: app assembly, writing, English, music, and study generation paths now produce candidates that are inspected against typed conditions extracted from your wording, and the winner is picked by condition coverage rather than by layer order
+- **Finishing pass**: after assembly, each condition is checked against the actual text or app. Missing conditions are woven in where they belong, forbidden parts are replaced with alternatives, and a completion that would thin out the existing text is rolled back
+- **One design state for split and remembered conditions**: conditions given across turns, and conditions you explicitly asked Prism to remember, accumulate in a single design state. The generators receive the whole design, not just your last message, and earlier conditions are kept through follow-up edits
+- **Packs**: Workbench, Inkwell, Passport, Groovebox, and Atlas are at v1.6.0 in this release; download the five pack files together with the Core
+- **Size**: the Core grew from about 1.6 MB in v2.0 to about 2.3 MB in v2.1, still a single HTML file that runs offline with no account and no server, with the same pack-swapping cartridge design
+
+### Head-to-head against v2.0, measured on unseen requests
+
+120 multi-turn requests that the implementation had never seen were
+given to both versions under identical conditions — the same prompts
+and the same five pack files on both sides — and each answer was
+judged by how many of the conditions in the request it actually met.
+"Useful" means the result was usable as it came back, "partial" means
+some conditions were met and some were not, and "unknown" means no
+usable result came back at all. This is not a third-party benchmark;
+the requests were written during development. One condition is worth
+stating plainly: both versions ran with the same five pack files used
+for this measurement, which are not the pack files originally shipped
+with v2.0, so the comparison isolates the Core change under identical
+pack conditions rather than reproducing v2.0 exactly as it was
+downloaded.
+
+| 120 unseen requests (330 conditions, 120 forbidden checks) | v2.0 | v2.1 |
+| --- | --- | --- |
+| Conditions met | 51 / 330 (15.5%) | 69 / 330 (20.9%) |
+| Forbidden-condition violations | 17 / 120 | 21 / 120 |
+| Useful | 2 / 120 | 3 / 120 |
+| Partial | 38 / 120 | 58 / 120 |
+| Unknown | 80 / 120 | 59 / 120 |
+
+Read that table whole: more conditions are met and fewer requests
+come back unknown, but useful answers are still rare (2 to 3 of 120),
+and forbidden-condition violations went up, from 17 to 21. Things you
+said to leave out can still slip in, slightly more often than in v2.0
+on this set.
+
+By pack, conditions met (v2.0 → v2.1) and forbidden violations
+(v2.0 → v2.1):
+
+| Pack | Conditions met | Forbidden violations |
+| --- | --- | --- |
+| Workbench (coding) | 19 → 19 / 75 | 2 → 2 |
+| Inkwell (writing) | 14 → 19 / 63 | 7 → 6 |
+| Passport (English) | 9 → 11 / 64 | 0 → 3 |
+| Groovebox (music) | 5 → 10 / 66 | 5 → 5 |
+| Atlas (study) | 4 → 10 / 62 | 3 → 5 |
+
+By request type, conditions met (v2.0 → v2.1):
+
+| Request type | Conditions met |
+| --- | --- |
+| Many conditions at once | 16 → 20 / 88 |
+| Details given little by little (split) | 8 → 7 / 63 |
+| Follow-up edits (revise) | 7 → 10 / 37 |
+| Things to leave out (negation) | 7 → 12 / 38 |
+| Remember an earlier condition (retention) | 3 → 7 / 36 |
+| Out-of-scope requests | 3 → 10 / 30 |
+| Requests on a strong dedicated path | 7 → 3 / 38 |
+
+Two of those rows went down. Split requests — handing over the
+details little by little and finishing with a short go-ahead — are
+still a weak spot (8 → 7 of 63 conditions), and requests that v2.0
+already handled through a strong dedicated path got worse (7 → 3 of
+38). English also stays weak: Passport met only 11 of 64 conditions,
+and its forbidden violations rose from 0 to 3. Retention is the row
+that moved most clearly in v2.1's favour on this set (3 → 7 of 36),
+which matches what the design-state change was built for, but 7 of 36
+is still low in absolute terms.
+
+See Known Limitations for what this means in practice.
 
 ## Getting Started
 
@@ -130,11 +165,11 @@ Open the [live demo](https://thecomfyproject.github.io/ComfyPrism/) in a modern 
 
 ### Option 2: Download and run locally
 
-Download `ComfyPrism_v2.0.html` from the [v2.0 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.0) and open it in a modern browser. That is the whole install: no server, no account, no API key, no network.
+Download `ComfyPrism_v2.1.html` from the [v2.1 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1) and open it in a modern browser. That is the whole install: no server, no account, no API key, no network.
 
 ### Add a pack
 
-1. Download a `.cpack` file from the table above, from `packs/` in this repository, or from the v2.0 release assets. Already have the v1.2 packs (v1.2.0)? They are unchanged and compatible, so there is no need to download them again.
+1. Download a `.cpack` file from the table above, from `packs/` in this repository, or from the v2.1 release assets. Download the five pack files (v1.6.0) together with the Core.
 2. In the app, open **Select pack** at the bottom and import the `.cpack` file. You can import several at once, or drop `.cpack` files anywhere on the page. Re-importing a pack you already have replaces it with the new copy.
 3. Select the pack to use it, or choose **Core only** for conversation and memory without factual answers.
 
@@ -174,7 +209,7 @@ answer:
 1. **Intent classification.** Naive Bayes plus rules decide whether you are greeting, asking a fact, asking why/how, chatting, teaching, asking for code, and so on.
 2. **Retrieval.** BM25 search over the loaded pack, with a coverage check: weak or unrelated hits produce an honest "I don't know" instead of a confident wrong answer.
 3. **Relational reasoning.** Knowledge entries carry relations; classification and causal chains in the knowledge graph are traversed for explanations and comparisons.
-4. **Generation.** When a pack carries generation patterns, diagnostics, or composition operations, the Core routes your request to them. For app requests, NeuroCore decomposes the request into a design blueprint, picks fields and feature parts for it, assembles a single-file HTML app from those parts rather than a finished template, and checks the result against your conditions, including negated parts. Workbench also execution-verifies generated pure-function JavaScript.
+4. **Generation.** When a pack carries generation patterns, diagnostics, or composition operations, the Core routes your request to them. For app requests, NeuroCore decomposes the request into a design blueprint, picks fields and feature parts for it, assembles a single-file HTML app from those parts rather than a finished template, and checks the result against your conditions, including negated parts. In v2.1, candidates from the generation paths are compared against the conditions extracted from your wording before Prism answers, and conditions handed over across turns accumulate in one design state that is fed to the generators as a whole. Workbench also execution-verifies generated pure-function JavaScript.
 5. **Composition.** Templates and knowledge sentences are composed into the reply, in the language you asked in.
 
 The Core contains no factual knowledge base beyond its 40 self-knowledge
@@ -189,30 +224,30 @@ runs locally, and everything you type stays in your browser unless you
 export a `.prism` backup yourself. Saved data lives in the browser
 (localStorage and IndexedDB), so a `.prism` backup is recommended.
 
-Verification: for v2.0, generated-app totals, group totals, filters,
-search, and sorting are verified in a real browser during
-development, including add, edit, delete, and reload persistence of
-the generated app's data, and multi-turn app requests were measured
-on the sealed set of 30 described above. The earlier 200-question
-first-contact battery remains in the repository and can be re-run.
+Verification: the head-to-head comparison against v2.0 above is the current measurement, printed with the parts that got worse included.
 
 ## Known Limitations
 
-ComfyPrism is not an LLM, and v2.0 does not change that. Please expect:
+ComfyPrism is not an LLM, and v2.1 does not change that. It has no
+trained model weights and never connects to the internet. Please
+expect:
 
-- It cannot answer facts that are not in the loaded pack, and it never connects to the internet, so current information is out of reach. In Core only mode it does not answer factual questions at all
-- Complex paraphrase and free multi-step reasoning are weak points. A dropped document can be summarized extractively and searched, but long-document reading and reasoning over it remain weak
-- First-contact phrasing is measured, not solved: in the first held-out round, 13.3% of questions still got a wrong answer instead of an honest unknown, which is why the standard classes it exposed were fixed and re-measured (see above)
-- Requests that mix in something a single file cannot do, such as bank account sync or push notifications to everyone's phone, can still lose the app on the final turn instead of explaining the limit
-- Some split requests where you hand over the details little by little and finish with "leave the rest to you" still end with a plan instead of an app
-- Short English confirmations like "please" after an app request can still be treated as small talk instead of a go-ahead
-- A date field is sometimes dropped from a generated app, and field extraction still depends on keywords, so unusual field names may need one follow-up correction
+- Most multi-condition requests still do not come back fully useful. On the 120 unseen multi-turn requests in the comparison above, v2.1 scored useful on 3, partial on 58, and unknown on 59. Partial means some of your conditions were met and some were not; unknown means it could not produce a usable result at all. Expect to rephrase, split the request, or finish the result by hand
+- Split requests are a known weak spot. If you hand over the details little by little and finish with a short go-ahead, the final confirmation can still fail to assemble the finished thing and return a plan, a question back, or an honest unknown instead (8 → 7 of 63 conditions against v2.0 on the set above, i.e. no improvement)
+- Remembering conditions across turns improved but is still weak. When you state a condition early and expect it to hold later, it is often dropped (7 of 36 retention conditions met on the set above)
+- English requests are weaker than Japanese ones, and free-form translation in Passport is weak. Set phrases, vocabulary, grammar, and scene expressions are covered, but translating an arbitrary Japanese passage into natural English, or the reverse, often comes back partial or not at all (11 of 64 English conditions met on the set above)
+- Things you said to leave out can still slip in, and on the set above this got slightly worse than v2.0 (forbidden violations 17 → 21 of 120 checks). Always check the result for the parts you banned
+- Requests that v2.0 handled through a strong dedicated path can come back worse in v2.1 (7 → 3 of 38 conditions on the set above). If a simple, standard request regresses, that is a known cost of the new candidate comparison, not your mistake
+- Long-form writing in Inkwell is weak. Short templates such as business email are its home ground; long structured pieces can lose conditions you specified, come back thinner than asked, or miss the requested length and tone
+- In Atlas, one blueprint move (`material.select`) is kept when a pack is imported but is not interpreted by the Core yet, so pack material that relies on it has no effect. Importing such a pack shows a warning; the rest of the pack still loads
+- The Core is about 2.3 MB as a single HTML file, up from about 1.6 MB in v2.0, and the five packs are separate downloads on top of that. There is no smaller edition
+- There is no update check. The app never tells you a newer version exists, and an old copy keeps behaving like an old copy until you download the new file yourself
+- Saved data lives in your browser and has a capacity ceiling. Chats, settings, learned facts, and imported packs are stored locally; long chats with generated apps can fill the browser storage, and history is trimmed to a size budget with a warning when trimming or a save failure happens, but trimmed history is still lost after reload. Export a `.prism` backup if the data matters, and expect data loss if you clear browser data without one
+- Generated app previews run generated code. The preview is sandboxed away from the Prism page itself, but that protection ends when you download the .html and open it yourself, and it is not a guarantee about what the generated code does. Treat generated HTML like code from an untrusted source: read it before you keep, share, or run it elsewhere
+- Pack knowledge has a freshness date and then stops. Facts come from the loaded pack as it was when the pack was made; current events, prices, and anything that changed since are out of reach, and in Core only mode factual questions are not answered at all
+- Complex paraphrase and free multi-step reasoning remain weak, code generation is declarative patterns plus assembly rather than free program synthesis, and unknown large specifications are refused as unsupported instead of faked
+- Requests that mix in something a single file cannot do, such as bank account sync, can still lose the result on the final turn instead of explaining the limit, and app assembly covers CRUD-shaped apps: the set of feature parts is a closed set on the Core side, so a pack alone cannot add new part types
 - An in-progress app blueprint does not survive a reload. Reloading the page mid-request means starting that request again
-- Pack content quality is the pack author's responsibility; answers cite the pack and entry they came from
-- App assembly covers CRUD-shaped apps. The set of feature parts is a closed set on the Core side, so a pack alone cannot add new part types
-- Unknown large specifications, such as legal-move judging for shogi, are beyond it. It explicitly says they are unsupported rather than faking an implementation
-- Code generation is declarative patterns plus assembly, not free program synthesis
-- Saved data lives in the browser. Without a `.prism` backup, clearing browser data loses chats, settings, learned facts, and imported packs
 
 ## License
 
