@@ -52,19 +52,20 @@ Japanese and it answers in Japanese.
 
 ### The five packs
 
-All five packs are free and are downloaded together with the Core:
-Workbench (Coding), Inkwell (Writing), Passport (English), Groovebox
-(Music), and Atlas (Study), at v1.6.0. Get them one by one
-from the release, get the zip with the Core and all five packs
-together, or browse `packs/` in this repository.
+All five packs are free: Workbench (Coding), Inkwell (Writing),
+Passport (English), Groovebox (Music), and Atlas (Study), at v1.6.0.
+The release has two downloads: [ComfyPrism-v2.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Complete.zip)
+with the Core and all five packs together, and
+[ComfyPrism-v2.1-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Packs-Only.zip) with the five packs
+alone. Individual pack files also live in `packs/` in this repository.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics | Download |
 | --- | --- | --- | --- |
-| **Workbench** (Coding) v1.6.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,983 · 399 · 199 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Workbench.cpack) |
-| **Inkwell** (Writing) v1.6.0 | Writing templates such as business email, plus keigo correction | 2,153 · 77 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Inkwell.cpack) |
-| **Passport** (English) v1.6.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,545 · 47 · 72 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Passport.cpack) |
-| **Groovebox** (Music) v1.6.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,661 · 45 · 53 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Groovebox.cpack) |
-| **Atlas** (Study) v1.6.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,946 · 44 · 47 | [Download](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Atlas.cpack) |
+| **Workbench** (Coding) v1.6.0 | Bug fixing, code generation, and single-HTML app assembly, PeerJS apps included | 2,983 · 399 · 199 | [Download](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Workbench.cpack) |
+| **Inkwell** (Writing) v1.6.0 | Writing templates such as business email, plus keigo correction | 2,153 · 77 · 72 | [Download](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Inkwell.cpack) |
+| **Passport** (English) v1.6.0 | Words, idioms, grammar, and conversation, with common-mistake diagnostics | 3,545 · 47 · 72 | [Download](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Passport.cpack) |
+| **Groovebox** (Music) v1.6.0 | DTM and DJ know-how, chord progressions, set plans, BPM and Camelot tables | 1,661 · 45 · 53 | [Download](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Groovebox.cpack) |
+| **Atlas** (Study) v1.6.0 | General knowledge, quizzes, memorization sheets, and study plans | 15,946 · 44 · 47 | [Download](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Atlas.cpack) |
 
 Workbench additionally carries 59 composition operations used when
 assembling generated code and apps. The five packs hold 26,288
@@ -89,7 +90,7 @@ the measured numbers as they are, including the parts that got worse.
 - **Arbitration between generation candidates**: app assembly, writing, English, music, and study generation paths now produce candidates that are inspected against typed conditions extracted from your wording, and the winner is picked by condition coverage rather than by layer order
 - **Finishing pass**: after assembly, each condition is checked against the actual text or app. Missing conditions are woven in where they belong, forbidden parts are replaced with alternatives, and a completion that would thin out the existing text is rolled back
 - **One design state for split and remembered conditions**: conditions given across turns, and conditions you explicitly asked Prism to remember, accumulate in a single design state. The generators receive the whole design, not just your last message, and earlier conditions are kept through follow-up edits
-- **Packs**: Workbench, Inkwell, Passport, Groovebox, and Atlas are at v1.6.0 in this release; download the five pack files together with the Core
+- **Packs**: Workbench, Inkwell, Passport, Groovebox, and Atlas are at v1.6.0 in this release; download ComfyPrism-v2.1-Complete.zip for the Core and all five packs together, or ComfyPrism-v2.1-Packs-Only.zip for the packs alone
 - **Size**: the Core grew from about 1.6 MB in v2.0 to about 2.3 MB in v2.1, still a single HTML file that runs offline with no account and no server, with the same pack-swapping cartridge design
 
 ### Head-to-head against v2.0, measured on unseen requests
@@ -165,11 +166,11 @@ Open the [live demo](https://thecomfyproject.github.io/ComfyPrism/) in a modern 
 
 ### Option 2: Download and run locally
 
-Download `ComfyPrism_v2.1.html` from the [v2.1 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1) and open it in a modern browser. That is the whole install: no server, no account, no API key, no network.
+Download [ComfyPrism-v2.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Complete.zip) from the [v2.1 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1), unzip it, and open `ComfyPrism-v2.1-Core.html` in a modern browser. That is the whole install: no server, no account, no API key, no network.
 
 ### Add a pack
 
-1. Download a `.cpack` file from the table above, from `packs/` in this repository, or from the v2.1 release assets. Download the five pack files (v1.6.0) together with the Core.
+1. The five `.cpack` files (v1.6.0) are in the Complete zip next to the Core. To update packs alone, download ComfyPrism-v2.1-Packs-Only.zip, or take an individual pack from the table above or `packs/` in this repository.
 2. In the app, open **Select pack** at the bottom and import the `.cpack` file. You can import several at once, or drop `.cpack` files anywhere on the page. Re-importing a pack you already have replaces it with the new copy.
 3. Select the pack to use it, or choose **Core only** for conversation and memory without factual answers.
 

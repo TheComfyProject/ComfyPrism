@@ -52,17 +52,15 @@ v2.1では、生成候補を依頼文の条件と照らし合わせて比べて�
 
 パックは全て無料で、Coreと一緒にダウンロードする。Workbench（コーディング）、
 Inkwell（文章・メール）、Passport（英語学習）、Groovebox（DTM・DJ）、
-Atlas（学習・教養）の5点で、版はv1.6.0。リリースから1点ずつ
-取るか、Coreと5パック全部入りのzipをまとめて取るか、このリポジトリの
-`packs/` からも取れる。
+Atlas（学習・教養）の5点で、版はv1.6.0。リリースのダウンロードは2点で、Coreと5パック全部入りの [ComfyPrism-v2.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Complete.zip) と、パックだけの [ComfyPrism-v2.1-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Packs-Only.zip)。個別のパックファイルはこのリポジトリの `packs/` にもある。
 
 | パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
 | --- | --- | --- | --- |
-| **Workbench**（コーディング） v1.6.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,983 · 399 · 199 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Workbench.cpack) |
-| **Inkwell**（文章・メール） v1.6.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,153 · 77 · 72 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Inkwell.cpack) |
-| **Passport**（英語学習） v1.6.0 | 単語・イディオム・文法・会話と、よくある間違いの診断 | 3,545 · 47 · 72 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Passport.cpack) |
-| **Groovebox**（DTM・DJ） v1.6.0 | DTMとDJのノウハウ、コード進行、セット計画、BPMとCamelotの表 | 1,661 · 45 · 53 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Groovebox.cpack) |
-| **Atlas**（学習・教養） v1.6.0 | 一般知識、クイズ、暗記シート、学習計画 | 15,946 · 44 · 47 | [ダウンロード](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/Atlas.cpack) |
+| **Workbench**（コーディング） v1.6.0 | バグ修正、コード生成、単一HTMLアプリの組み立て。PeerJSアプリも含む | 2,983 · 399 · 199 | [ダウンロード](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Workbench.cpack) |
+| **Inkwell**（文章・メール） v1.6.0 | 文章テンプレート（ビジネスメールなど）と敬語添削 | 2,153 · 77 · 72 | [ダウンロード](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Inkwell.cpack) |
+| **Passport**（英語学習） v1.6.0 | 単語・イディオム・文法・会話と、よくある間違いの診断 | 3,545 · 47 · 72 | [ダウンロード](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Passport.cpack) |
+| **Groovebox**（DTM・DJ） v1.6.0 | DTMとDJのノウハウ、コード進行、セット計画、BPMとCamelotの表 | 1,661 · 45 · 53 | [ダウンロード](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Groovebox.cpack) |
+| **Atlas**（学習・教養） v1.6.0 | 一般知識、クイズ、暗記シート、学習計画 | 15,946 · 44 · 47 | [ダウンロード](https://raw.githubusercontent.com/TheComfyProject/ComfyPrism/main/packs/Atlas.cpack) |
 
 Workbenchには生成コードとアプリの組み立てに使う合成操作が59件入っている。5パックの知識は合計26,288件。
 
@@ -81,7 +79,7 @@ Workbenchには生成コードとアプリの組み立てに使う合成操作�
 - **生成候補同士の仲裁**: アプリ組み立て・文章・英語・音楽・勉強の生成経路が候補を作り、依頼文から抽出した型付き条件で検品して、層の順番ではなく条件の充足で勝者を選ぶ
 - **仕上げ工程**: 組み立ての後に条件ごとに本文やアプリの実表現と照合し、不足条件をあるべき場所へ織り込み、禁止部分を代替表現へ置き換える。補完で本文が痩せる場合は取り消す歯止め付き
 - **分割依頼と保持条件の単一の設計状態**: ターンを跨いで渡された条件と、明示的に覚えるよう言われた条件を1つの設計状態に蓄積する。生成側は直前のメッセージだけでなく設計全体を受け取り、追撃修正でも以前の条件を保持する
-- **パック**: Workbench、Inkwell、Passport、Groovebox、Atlasはこの版でv1.6.0。Coreと一緒に5点のパックファイルをダウンロードしてほしい
+- **パック**: Workbench、Inkwell、Passport、Groovebox、Atlasはこの版でv1.6.0。Coreと5パック全部入りはComfyPrism-v2.1-Complete.zip、パックだけはComfyPrism-v2.1-Packs-Only.zip
 - **サイズ**: Coreはv2.0の約1.6MBからv2.1の約2.3MBへ増えた。アカウントもサーバもなしでオフラインで動く単一HTMLファイルと、パックを差し替えるカートリッジ方式はそのまま
 
 ### v2.0とのガチ比較テスト（見たことのない依頼120件）
@@ -148,11 +146,11 @@ Workbenchには生成コードとアプリの組み立てに使う合成操作�
 
 ### 方法2: ダウンロードしてローカルで使う
 
-[v2.1リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1)から `ComfyPrism_v2.1.html` をダウンロードして、モダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
+[v2.1リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.1)から [ComfyPrism-v2.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.1/ComfyPrism-v2.1-Complete.zip) をダウンロードして解凍し、`ComfyPrism-v2.1-Core.html` をモダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
 
 ### パックを追加する
 
-1. 上の表、このリポジトリの `packs/`、またはv2.1リリース資産から `.cpack` ファイルをダウンロードする。Coreと一緒に5点のパックファイル（v1.6.0）をダウンロードしてほしい。
+1. 5点の `.cpack` ファイル（v1.6.0）はCompleteのzipの中でCoreの隣に入っている。パックだけ更新する場合はComfyPrism-v2.1-Packs-Only.zipを、個別に取る場合は上の表かこのリポジトリの `packs/` からダウンロードする。
 2. アプリ下部の **Select pack** から `.cpack` ファイルをインポートする。複数まとめて取り込んだり、ページにドラッグ＆ドロップしたりもできる。既にあるパックを再インポートすると新しいコピーに置き換わる。
 3. 使うパックを選ぶ。事実回答なしで会話と記憶だけ使う場合は **Core only** を選ぶ。
 
