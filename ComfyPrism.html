@@ -36060,6 +36060,225 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     if (pack) loadedPacks.set(key, pack);
     return pack || null;
   }
+
+  // ---- Try Online: seed the official packs once ----
+  // The downloadable file stays fully offline. Only when this same HTML
+  // is served over http or https does boot fetch the five official packs
+  // from the packs directory next to it, store them through the normal
+  // shelf and IndexedDB path, and remember which packs were seeded.
+  // A pack the visitor later deletes stays deleted, because its id
+  // remains in the seed record. A pack that fails to download is left
+  // out of the record, so a later visit retries just the missing ones.
+  const ONLINE_SEED_KEY = 'comfyprism.onlineSeed.v1';
+  const OFFICIAL_ONLINE_PACKS = [
+    { id: 'coding', file: 'Workbench.cpack', name: 'Workbench', bytes: 2554821 },
+    { id: 'writing', file: 'Inkwell.cpack', name: 'Inkwell', bytes: 1256742 },
+    { id: 'english', file: 'Passport.cpack', name: 'Passport', bytes: 2006968 },
+    { id: 'music', file: 'Groovebox.cpack', name: 'Groovebox', bytes: 1072843 },
+    { id: 'study', file: 'Atlas.cpack', name: 'Atlas', bytes: 7663499 },
+  ];
+  let onlineSeedOverlay = null;
+  let onlineSeedNotice = '';
+  function onlineSeedText(en, ja) {
+    return uiLang() === 'ja' ? ja : en;
+  }
+  function showOnlineSeedOverlay() {
+    const overlay = document.createElement('div');
+    overlay.id = 'online-pack-seed';
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-live', 'polite');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:200;display:flex;' +
+      'align-items:center;justify-content:center;padding:24px;' +
+      'background:var(--scrim);backdrop-filter:blur(6px)';
+    const card = document.createElement('div');
+    card.style.cssText = 'width:min(440px,100%);background:var(--surface);' +
+      'color:var(--ink);border:1px solid var(--line);border-radius:20px;' +
+      'padding:28px;box-shadow:0 24px 64px var(--shadow-strong)';
+    const title = document.createElement('div');
+    title.textContent = onlineSeedText('Loading Official Packs',
+      '公式パックを読み込み中');
+    title.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:8px';
+    const status = document.createElement('div');
+    status.style.cssText = 'color:var(--muted);font-size:14px;line-height:1.6;' +
+      'min-height:44px';
+    const track = document.createElement('div');
+    track.style.cssText = 'height:8px;border-radius:999px;overflow:hidden;' +
+      'background:var(--line-soft);margin:16px 0 12px';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'height:100%;width:0%;border-radius:999px;' +
+      'background:var(--accent);transition:width .25s ease';
+    track.appendChild(bar);
+    const note = document.createElement('div');
+    note.textContent = onlineSeedText(
+      'First visit only. The five official packs are downloaded once ' +
+      'and saved in this browser, so later visits start right away.',
+      '初回だけの読み込みです。公式パック5点を一度だけダウンロードして' +
+      'このブラウザに保存するので、次回からはすぐ使えます。');
+    note.style.cssText = 'color:var(--muted);font-size:13px;line-height:1.6';
+    card.append(title, status, track, note);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    document.body.setAttribute('aria-busy', 'true');
+    onlineSeedOverlay = { overlay, status, bar };
+    return onlineSeedOverlay;
+  }
+  function finishOnlineSeedNotice() {
+    if (onlineSeedOverlay) {
+      onlineSeedOverlay.overlay.remove();
+      onlineSeedOverlay = null;
+      document.body.removeAttribute('aria-busy');
+    }
+    if (onlineSeedNotice) {
+      showToast(onlineSeedNotice);
+      onlineSeedNotice = '';
+    }
+  }
+  async function fetchOfficialPackText(pack, onProgress) {
+    const response = await fetch('packs/' + pack.file, {
+      credentials: 'same-origin',
+    });
+    if (!response.ok)
+      throw new Error('HTTP ' + response.status);
+    if (!response.body || !response.body.getReader) {
+      const text = await response.text();
+      onProgress(pack.bytes, pack.bytes);
+      return text;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      onProgress(received, pack.bytes);
+    }
+    const bytes = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  async function seedOfficialPacksOnline() {
+    const result = { seeded: 0, failed: [] };
+    if (!/^https?:$/.test(window.location.protocol)) return result;
+    let doneIds = new Set();
+    try {
+      const saved = JSON.parse(storage.get(ONLINE_SEED_KEY) || 'null');
+      if (saved && Array.isArray(saved.done))
+        doneIds = new Set(saved.done.filter((id) =>
+          OFFICIAL_ONLINE_PACKS.some((pack) => pack.id === id)));
+    } catch (e) { doneIds = new Set(); }
+    const saveSeedRecord = () => storage.set(ONLINE_SEED_KEY, JSON.stringify({
+      version: 1, packVersion: '1.6.0', done: [...doneIds],
+    }));
+    // Packs already on the shelf, for example imported by hand on an
+    // earlier visit, count as seeded and are never overwritten. The
+    // stored body is checked too, so a shelf entry whose body went
+    // missing is fetched again instead of trusted.
+    for (const pack of OFFICIAL_ONLINE_PACKS) {
+      if (doneIds.has(pack.id)) continue;
+      const key = 'id:' + pack.id;
+      if (!shelf.some((meta) => meta.key === key)) continue;
+      const body = await idb.get('packs', key);
+      if (body) doneIds.add(pack.id);
+    }
+    const missing = OFFICIAL_ONLINE_PACKS.filter((pack) =>
+      !doneIds.has(pack.id));
+    if (!missing.length) {
+      saveSeedRecord();
+      return result;
+    }
+    const ui = showOnlineSeedOverlay();
+    const totalBytes = missing.reduce((sum, pack) => sum + pack.bytes, 0);
+    let completedBytes = 0;
+    const paint = (pack, index, received) => {
+      const fraction = pack.bytes
+        ? Math.min(1, received / pack.bytes) : 0;
+      const overall = totalBytes
+        ? Math.min(100, Math.round(
+            (completedBytes + fraction * pack.bytes) / totalBytes * 100))
+        : 100;
+      ui.bar.style.width = overall + '%';
+      ui.status.textContent = onlineSeedText(
+        'Downloading ' + pack.name + ' (' + (index + 1) + ' of ' +
+          missing.length + ') - ' + overall + '%',
+        pack.name + ' をダウンロード中（' + (index + 1) + ' / ' +
+          missing.length + '）- ' + overall + '%');
+    };
+    for (let index = 0; index < missing.length; index++) {
+      const pack = missing[index];
+      try {
+        paint(pack, index, 0);
+        const text = await fetchOfficialPackText(pack,
+          (received) => paint(pack, index, received));
+        ui.status.textContent = onlineSeedText(
+          'Preparing ' + pack.name + ' (' + (index + 1) + ' of ' +
+            missing.length + ')',
+          pack.name + ' を準備中（' + (index + 1) + ' / ' +
+            missing.length + '）');
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const parsed = ComfyEngine.parseCpack(text);
+        if (!parsed.ok) throw new Error(parsed.error);
+        if (!parsed.pack.manifest || parsed.pack.manifest.id !== pack.id)
+          throw new Error('unexpected pack id');
+        const newPack = { ...parsed.pack, importedAt: Date.now(),
+          fileName: pack.file };
+        const key = packIdentity(newPack);
+        const meta = packMetaOf(newPack);
+        shelf = shelf.some((m) => m.key === key)
+          ? shelf.map((m) => (m.key === key ? meta : m))
+          : [...shelf, meta];
+        loadedPacks.set(key, newPack);
+        const bodySaved = await idb.put('packs', newPack, key);
+        const shelfSaved = await saveShelf();
+        if (!bodySaved || !shelfSaved)
+          throw new Error(onlineSeedText(
+            'could not save in this browser',
+            'このブラウザに保存できませんでした'));
+        doneIds.add(pack.id);
+        saveSeedRecord();
+        result.seeded++;
+      } catch (e) {
+        result.failed.push(pack.name);
+      }
+      completedBytes += pack.bytes;
+      ui.bar.style.width = Math.min(100,
+        Math.round(completedBytes / totalBytes * 100)) + '%';
+    }
+    if (result.seeded && !result.failed.length) {
+      onlineSeedNotice = onlineSeedText(
+        'All five official packs are loaded and saved in this browser.',
+        '公式パック5点を読み込んで、このブラウザに保存しました。');
+    } else if (result.seeded) {
+      onlineSeedNotice = onlineSeedText(
+        'Loaded ' + result.seeded + ' official pack' +
+          (result.seeded === 1 ? '' : 's') + '. Could not download ' +
+          result.failed.join(', ') +
+          '. Reload later to retry the missing packs.',
+        '公式パックを' + result.seeded + '点読み込みました。' +
+          result.failed.join('、') +
+          ' はダウンロードできませんでした。再読み込みで再試行します。');
+    } else if (result.failed.length) {
+      onlineSeedNotice = onlineSeedText(
+        'Could not download the official packs (' +
+          result.failed.join(', ') +
+          '). ComfyPrism will start with what is already here. ' +
+          'Reload later to retry.',
+        '公式パックをダウンロードできませんでした（' +
+          result.failed.join('、') +
+          '）。今ある状態で開始します。再読み込みで再試行します。');
+    }
+    ui.status.textContent = onlineSeedText('Building The Index',
+      '索引を構築中');
+    ui.bar.style.width = '100%';
+    return result;
+  }
+  const onlineSeedResult = await seedOfficialPacksOnline();
+
   let activePackKey = storage.get('comfyprism.activePack');
   if (activePackKey && activePackKey !== '__none__' &&
       activePackKey !== '__all__' &&
@@ -36067,6 +36286,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     // v1.0 stored a name|time|count key; fall back to a sane selection.
     activePackKey = shelf.length === 1 ? shelf[0].key
       : shelf.length ? '__all__' : null;
+  }
+  if (onlineSeedResult.seeded > 0) {
+    // Match the multi-pack import default: newly seeded packs start
+    // inserted together, ready to use on the first screen.
+    activePackKey = '__all__';
+    storage.set('comfyprism.activePack', activePackKey);
   }
   function selectionKeys() {
     if (activePackKey === '__none__') return [];
@@ -37998,6 +38223,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
   renderHistory();
   renderExamples();
   autoResize();
+  finishOnlineSeedNotice();
   input.focus();
 })();
 
