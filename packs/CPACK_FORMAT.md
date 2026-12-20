@@ -391,11 +391,11 @@ detection falls. Templates are single-language; `explain` carries ja/en.
 
 ## Pack lineup and builds
 
-Formal-release lineup (2026-12-17): Workbench (`coding`) v1.1.0,
-Inkwell (`writing`) v1.1.0, Passport (`english`) v1.1.0, Groovebox
-(`music`) v1.1.0, Atlas (`study`) v1.1.0. Pack files are named after
-the proper name (`Workbench.cpack`, `Inkwell.cpack`, `Passport.cpack`,
-`Groovebox.cpack`, `Atlas.cpack`); `manifest.id` stays the stable
+Formal-release lineup (2026-12-17): Atlas (`study`) v1.1.0,
+Groovebox (`music`) v1.1.0, Inkwell (`writing`) v1.1.0, Passport
+(`english`) v1.1.0, Workbench (`coding`) v1.1.0. Pack files are named after
+the proper name (`Atlas.cpack`, `Groovebox.cpack`, `Inkwell.cpack`,
+`Passport.cpack`, `Workbench.cpack`); `manifest.id` stays the stable
 internal id. The archived knowledge
 base (`packs/archive-2026-12-16/`, 25,125 entries) is fully distributed:
 programming into coding, language/proverbs/literature/work/events into
@@ -407,6 +407,6 @@ categories into study. Each pack adds curated `extraKnowledge` on top.
 `knowledgeCategories`, `extraKnowledge`), validates through `parseCpack`
 failing if anything is dropped, and writes `packs/<id>/<File>.cpack` plus
 `~/workspace/your_files/<File>.cpack`, where `<File>` is the pack's
-proper name (Inkwell, Passport, Groovebox, Atlas). Workbench keeps
+proper name (Atlas, Groovebox, Inkwell, Passport). Workbench keeps
 its own builder.
 `node tools/test_packs.mjs` runs the cross-pack smoke battery.

@@ -636,7 +636,7 @@
 </g>
 <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#3A3A3A" stroke-width="6"/>
 </svg></div>
-    <div><span class="name">ComfyPrism</span> <span class="ver">v2.1</span></div>
+    <div><span class="name">ComfyPrism</span> <span class="ver">v2.2</span></div>
   </div>
   <button id="new-chat">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -972,7 +972,7 @@
           </div>
           <div class="dev-block">
             <h4>Engine</h4>
-            <p>ComfyPrism v2.1 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
+            <p>ComfyPrism v2.2 runs entirely in this one HTML file, offline. There is no real LLM inside and no trained model weights: the Core handles conversation, understanding, and memory, while factual knowledge lives in swappable packs searched with BM25. Intent is classified by Naive Bayes plus rules, a small knowledge graph supplies reasoning, and templates compose replies. When no pack covers a fact, it says so instead of guessing.</p>
           </div>
         </div>
       </section>
@@ -990,10 +990,8 @@ const ComfyEngine = (() => {
   'use strict';
   // Single source of truth for the build identity. The build script
   // injects this string into the HTML template; pack manifests carry
-  // the same value in manifest.core. This is the v2.1 release build
-  // based on v2.0 with the arbitration and generation rounds:
-  // the release version is v2.1.
-  const APP_VERSION = 'v2.1';
+  // the same value in manifest.core.
+  const APP_VERSION = 'v2.2';
 
   const norm = (s) => String(s || '')
     .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
@@ -1056,20 +1054,76 @@ const ComfyEngine = (() => {
       (h1 >>> 0).toString(16).padStart(8, '0');
     return 'idx' + INDEX_VERSION + ':' + count + ':' + hex;
   }
+  // v2.2 strict pack validation. While parseCpack runs, security-relevant
+  // failures collect here and reject the whole pack instead of silently
+  // dropping the offending item and importing the rest.
+  let strictPackErrors = null;
+  const strictFail = (reason) => {
+    if (strictPackErrors && strictPackErrors.length < 8)
+      strictPackErrors.push(reason);
+  };
+  const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const cleanAttrMap = (raw, label) => {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const keys = Object.keys(raw);
+    if (keys.length > 50) { strictFail(label + ' has too many keys'); return null; }
+    for (const k of keys) {
+      if (DANGEROUS_KEYS.has(k)) {
+        strictFail(label + ' contains a dangerous key'); return null;
+      }
+      if (k.length > 100) { strictFail(label + ' key is too long'); return null; }
+      const v = raw[k];
+      if (typeof v === 'string') {
+        if (v.length > 500) { strictFail(label + ' value is too long'); return null; }
+        out[k] = v;
+      } else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+      else if (typeof v === 'boolean' || v === null) out[k] = v;
+      else { strictFail(label + ' value is not a plain value'); return null; }
+    }
+    return out;
+  };
   function sanitizePackEntry(e, idOverride, fallbackId) {
-    return { id: idOverride || e.id || fallbackId, title: String(e.title),
-      keywords: Array.isArray(e.keywords) ? e.keywords.map(String) : [],
-      body: String(e.body),
-      triples: Array.isArray(e.triples)
-        ? e.triples.filter(t => Array.isArray(t) && t.length === 3) : [],
-      category: e.category ? String(e.category) : '追加パック',
-      attrs: (e.attrs && typeof e.attrs === 'object') ? e.attrs : {},
-      en: (e.en && typeof e.en === 'object') ? {
-        t: e.en.t ? String(e.en.t) : null,
+    if (!e || typeof e.title !== 'string' || typeof e.body !== 'string')
+      return null;
+    if (e.title.length > 300 || e.body.length > 20000) {
+      strictFail('a knowledge entry is too large'); return null;
+    }
+    const keywords = Array.isArray(e.keywords) ? e.keywords : [];
+    if (keywords.length > 50 ||
+        keywords.some(k => typeof k !== 'string' || k.length > 200)) {
+      strictFail('a knowledge entry has too many or too long keywords');
+      return null;
+    }
+    const triples = Array.isArray(e.triples) ? e.triples : [];
+    if (triples.length > 50 || triples.some(t => !Array.isArray(t) ||
+        t.length !== 3 || t.some(x => typeof x !== 'string' || x.length > 300))) {
+      strictFail('a knowledge entry has invalid triples'); return null;
+    }
+    const attrs = cleanAttrMap(e.attrs, 'attrs');
+    if (!attrs) return null;
+    let en;
+    if (e.en && typeof e.en === 'object' && !Array.isArray(e.en)) {
+      const aliases = Array.isArray(e.en.a) ? e.en.a : [];
+      if ((e.en.t && String(e.en.t).length > 300) ||
+          (e.en.b && String(e.en.b).length > 20000) ||
+          aliases.length > 50 ||
+          aliases.some(x => typeof x !== 'string' || x.length > 200)) {
+        strictFail('a knowledge entry English layer is too large');
+        return null;
+      }
+      const facts = e.en.f ? cleanAttrMap(e.en.f, 'en.f') : undefined;
+      if (e.en.f && !facts) return null;
+      en = { t: e.en.t ? String(e.en.t) : null,
         b: e.en.b ? String(e.en.b) : null,
-        a: Array.isArray(e.en.a) ? e.en.a.map(String) : [],
-        f: (e.en.f && typeof e.en.f === 'object') ? e.en.f : undefined,
-      } : undefined };
+        a: aliases.slice(), f: facts };
+    }
+    return { id: idOverride || (typeof e.id === 'string' && e.id.length <= 120
+        ? e.id : fallbackId),
+      title: e.title, keywords: keywords.slice(), body: e.body,
+      triples: triples.map(t => t.slice()),
+      category: e.category ? String(e.category).slice(0, 100) : '追加パック',
+      attrs, en };
   }
   function packSourceOf(pack) {
     const m = pack && typeof pack === 'object' && pack.manifest &&
@@ -1085,6 +1139,7 @@ const ComfyEngine = (() => {
       for (const e of (pack && (pack.entries || pack.knowledge)) || []) {
         if (!e || !e.title || !e.body) continue;
         const entry = sanitizePackEntry(e, null, 'pack-' + out.length);
+        if (!entry) continue;
         entry.source = source;
         out.push(entry);
       }
@@ -1135,6 +1190,68 @@ const ComfyEngine = (() => {
     .replace(/コードコード/g, 'コード')
     .replace(/表/g, 'シート')
     .replace(/ui/g, '画面');
+  // Catastrophic backtracking shapes, checked with a small group-aware
+  // scan: backreferences, lookbehind, a group with alternation or an
+  // unbounded quantifier inside repeated without bound, and repeated
+  // greedy wildcards. Bounded repeats stay allowed. Every official pack
+  // trigger and blueprint pattern passes this guard. Blueprint slot
+  // patterns may use lookahead; triggers may not.
+  function regexShapeDangerous(src, allowLookahead) {
+    if (/\\[1-9]/.test(src)) return true;
+    if (/\(\?<[=!]/.test(src)) return true; // lookbehind
+    if (!allowLookahead && /\(\?[=!]/.test(src)) return true;
+    let wildcards = 0;
+    const stack = [{ alt: false, quant: false }];
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (c === '\\') { i++; continue; }
+      if (c === '[') {
+        i++;
+        if (src[i] === '^') i++;
+        if (src[i] === ']') i++;
+        while (i < src.length && src[i] !== ']') {
+          if (src[i] === '\\') i++;
+          i++;
+        }
+        continue;
+      }
+      if (c === '(') { stack.push({ alt: false, quant: false }); continue; }
+      if (c === '|') { stack[stack.length - 1].alt = true; continue; }
+      if (c === ')') {
+        const frame = stack.pop();
+        if (!frame || !stack.length) return true;
+        const rest = src.slice(i + 1);
+        const q = /^([+*?]|\{(\d+)(?:,(\d*))?\})/.exec(rest);
+        if (q) {
+          const unbounded = q[1] === '+' || q[1] === '*' ||
+            (q[2] != null && q[3] === '');
+          const bound = q[3] ? Number(q[3]) : null;
+          if ((frame.alt || frame.quant) &&
+              (unbounded || (bound != null && bound > 10))) return true;
+          if (unbounded) stack[stack.length - 1].quant = true;
+          i += q[1].length;
+        }
+        if (frame.alt) stack[stack.length - 1].alt = true;
+        continue;
+      }
+      if (c === '+' || c === '*') {
+        if (src[i - 1] === '.' && src[i + 1] !== '?') wildcards++;
+        stack[stack.length - 1].quant = true;
+        continue;
+      }
+      if (c === '{') {
+        const q = /^\{(\d+)(?:,(\d*))?\}/.exec(src.slice(i));
+        if (q) {
+          if (src[i - 1] === '.' && q[2] === '') wildcards++;
+          if (q[2] === '') stack[stack.length - 1].quant = true;
+          i += q[0].length - 1;
+        }
+        continue;
+      }
+    }
+    if (wildcards >= 2) return true;
+    return false;
+  }
   function compileTrigger(raw) {
     if (typeof raw === 'string' || (isObj(raw) && typeof raw.t === 'string')) {
       const needle = normSpaced(typeof raw === 'string' ? raw : raw.t);
@@ -1178,9 +1295,10 @@ const ComfyEngine = (() => {
     if (isObj(raw) && typeof raw.re === 'string') {
       const src = raw.re;
       if (!src || src.length > CPACK_LIMITS.triggerChars) return null;
-      if (/\\[1-9]|\(\?<?[=!]/.test(src)) return null; // backrefs / lookaround
-      if (/\([^)]*[+*][^)]*\)\s*[+*]/.test(src)) return null; // nested quantifiers
-      if (/(\.\*){2,}|(\.\+){2,}/.test(src)) return null; // repeated wildcards
+      if (regexShapeDangerous(src)) {
+        strictFail('a trigger regex can backtrack catastrophically');
+        return null;
+      }
       let re;
       try { re = new RegExp(src, 'i'); } catch (e) { return null; }
       return { kind: 'regex', needle: src, strong: !!raw.strong,
@@ -1343,6 +1461,13 @@ const ComfyEngine = (() => {
     if (!isObj(raw)) return null;
     const id = cleanStr(raw.id, 80);
     const lang = CPACK_LANGS.includes(raw.lang) ? raw.lang : null;
+    if (typeof raw.template === 'string' &&
+        raw.template.length > CPACK_LIMITS.templateChars) {
+      strictFail('a pattern template is too large'); return null;
+    }
+    if (Array.isArray(raw.files) && raw.files.length > 8) {
+      strictFail('a pattern has too many files'); return null;
+    }
     const template = cleanStr(raw.template, CPACK_LIMITS.templateChars);
     // Multi-file app scaffolds: files: [{path, lang, template}] (max 8).
     const files = (Array.isArray(raw.files) ? raw.files : []).slice(0, 8)
@@ -1350,9 +1475,15 @@ const ComfyEngine = (() => {
         if (!isObj(f)) return null;
         const path = cleanStr(f.path, 90);
         const flang = CPACK_LANGS.includes(f.lang) ? f.lang : null;
+        if (typeof f.template === 'string' &&
+            f.template.length > CPACK_LIMITS.templateChars) {
+          strictFail('a pattern file template is too large'); return null;
+        }
         const ftpl = cleanStr(f.template, CPACK_LIMITS.templateChars);
         if (!path || !flang || !ftpl) return null;
-        if (!/^[\w][\w./-]*$/.test(path) || path.includes('..')) return null;
+        if (!/^[\w][\w./-]*$/.test(path) || path.includes('..')) {
+          strictFail('a pattern file path is unsafe'); return null;
+        }
         return { path, lang: flang, template: ftpl };
       }).filter(Boolean);
     if (!id || !lang || (!template && !files.length)) return null;
@@ -1421,7 +1552,10 @@ const ComfyEngine = (() => {
     if (kind === 'filter' || kind === 'map') {
       const js = sanitizeExpr(isObj(raw.expr) && raw.expr.js, 'javascript');
       const py = sanitizeExpr(isObj(raw.expr) && raw.expr.py, 'python');
-      if (!js || !py) return null;
+      if (!js || !py) {
+        strictFail('a pipeline expression has an unsafe shape');
+        return null;
+      }
       op.expr = { js, py };
     }
     if (kind === 'sort') {
@@ -1555,7 +1689,12 @@ const ComfyEngine = (() => {
   function sanitizeLexicon(raw) {
     const out = {};
     if (!isObj(raw)) return out;
+    if (Object.keys(raw).length > CPACK_LIMITS.lexicon)
+      strictFail('the lexicon is too large');
     for (const [concept, entry] of Object.entries(raw).slice(0, CPACK_LIMITS.lexicon)) {
+      if (DANGEROUS_KEYS.has(concept)) {
+        strictFail('the lexicon contains a dangerous key'); continue;
+      }
       if (!isObj(entry)) continue;
       const ja = (Array.isArray(entry.ja) ? entry.ja : []).slice(0, CPACK_LIMITS.triggersPerItem);
       const en = (Array.isArray(entry.en) ? entry.en : []).slice(0, CPACK_LIMITS.triggersPerItem);
@@ -1576,9 +1715,14 @@ const ComfyEngine = (() => {
     const whenObj = (v) => {
       if (!isObj(v)) return {};
       const out = {};
-      for (const [k, val] of Object.entries(v).slice(0, 8))
+      for (const [k, val] of Object.entries(v).slice(0, 8)) {
+        if (DANGEROUS_KEYS.has(k)) {
+          strictFail('a blueprint condition contains a dangerous key');
+          continue;
+        }
         if (typeof val === 'string' || typeof val === 'number')
           out[String(k).slice(0, 40)] = String(val).slice(0, 60);
+      }
       return out;
     };
     const artifacts = (Array.isArray(raw.artifacts) ? raw.artifacts : [])
@@ -1621,27 +1765,44 @@ const ComfyEngine = (() => {
     const slots = {};
     if (isObj(raw.slots))
       for (const [name, decl] of Object.entries(raw.slots).slice(0, 48)) {
+        if (DANGEROUS_KEYS.has(name)) {
+          strictFail('a blueprint slot contains a dangerous key'); continue;
+        }
         if (!isObj(decl)) continue;
         if (isObj(decl.values)) {
           const values = {};
-          for (const [val, vocab] of Object.entries(decl.values).slice(0, 24))
+          for (const [val, vocab] of Object.entries(decl.values).slice(0, 24)) {
+            if (DANGEROUS_KEYS.has(val)) {
+              strictFail('a blueprint slot value contains a dangerous key');
+              continue;
+            }
             if (isObj(vocab)) values[String(val).slice(0, 40)] = {
               ja: strList(vocab.ja, 24, 60), en: strList(vocab.en, 24, 60) };
+          }
           slots[String(name).slice(0, 40)] = { values };
         } else {
           slots[String(name).slice(0, 40)] = {
             ja: strList(decl.ja, 48, 60), en: strList(decl.en, 48, 60),
             patterns: strList(decl.patterns, 10, 200).filter(p => {
-              try { new RegExp(p); return !/\(\?[=!<]|\\[1-9]/.test(p); }
+              if (regexShapeDangerous(p, true)) {
+                strictFail('a blueprint pattern can backtrack catastrophically');
+                return false;
+              }
+              try { new RegExp(p); return true; }
               catch (e) { return false; }
             }) };
         }
       }
     const modifiers = {};
     if (isObj(raw.modifiers))
-      for (const [name, vocab] of Object.entries(raw.modifiers).slice(0, 48))
+      for (const [name, vocab] of Object.entries(raw.modifiers).slice(0, 48)) {
+        if (DANGEROUS_KEYS.has(name)) {
+          strictFail('a blueprint modifier contains a dangerous key');
+          continue;
+        }
         if (isObj(vocab)) modifiers[String(name).slice(0, 40)] = {
           ja: strList(vocab.ja, 24, 60), en: strList(vocab.en, 24, 60) };
+      }
     const materials = (Array.isArray(raw.materials) ? raw.materials : [])
       .slice(0, 400).map(m => isObj(m) ? {
         id: cleanStr(m.id, 60) || 'material',
@@ -1682,6 +1843,77 @@ const ComfyEngine = (() => {
   // Returns { ok:true, pack } where pack is the stored-pack shape
   // ({ name, fileName?, manifest, lexicon, entries, engine, cpack }), or
   // { ok:false, error }. Never throws on bad input.
+  const OFFICIAL_PACKS = {
+    coding: { proper: 'Workbench',
+      names: ['Workbench（コーディング）'],
+      hashes: [
+        '95b5877e751cba8257f2622db56e30afe6e30410c733fbf4a5d4c2d9eb1d790c',
+        '5f520a6f3f93a369344bc09c5ac2a73afc41555342f2293c1c23a9a7c510b7d9',
+        'b01fb0c8cd93b42264f2f4b56f16c9db629fc441a246148d13ec99a08be88f01'],
+      contentDigests: [
+        'fa73da217fecb7c61aaea54253b31b8cf8f14a47ab01ca95f87162ea04065da1',
+        'e2b2bbe87d3908943b8a8e0fac39009ff03410f8d4b1911439dc4859e105f8a4',
+        '362dbb7646456f32a020ca9b712013cdf19cba303bc7eb853a833f36269b07b5'] },
+    writing: { proper: 'Inkwell',
+      names: ['Inkwell（文章・メール）'],
+      hashes: [
+        '336f89036e8c73a20c5eba1e841c374cf772a8d7291b4b6a1d05624e9378da39',
+        '9ee413a1203d24b5e566e0db27c90e3d4691924ff0522352fc7c595b81701829',
+        'd738292dc0154da4b698679ba2acb11838d11f950e573c341a8daf9d4e3d01d1'],
+      contentDigests: [
+        '478d34174530fcdebe987ffcab09349a039b3a66eda3cb87b74f0864ce9df59b',
+        '3784a571e60caa8c4d1d9b8815e785691f081da6c0335fa0ec22b8b547d66990',
+        'b6db20169aaf418150edfa8108bbfb87756b2d5398ff06f4ab3884778c45fb19'] },
+    english: { proper: 'Passport',
+      names: ['Passport（英語学習）'],
+      hashes: [
+        '31ed65d9be645d3b8b4c5b5343f7665a15445b17e2b2861d1d4b4a0a6fb75126',
+        'f05f8aaed2f852f602d78a26b61dc2ad1fa49d3e91df6a1b92c2934c4c0fb87a',
+        '05fe6ec2077252f5ceafa0dce75c685f34f01c138393830eabac303b6dff6c84'],
+      contentDigests: [
+        'd3f4813063169a3662a7e409bd131ee43182f29912d1daa97bb7cb941b267cff',
+        'e80e20aa8a6fad070a52bbf64362406cc69486abb69e35a88f1f30043e773f9f',
+        'fbf579c4596a1243fa9179261be39145ec0df871bfdb92c3003be5294414eb56'] },
+    music: { proper: 'Groovebox',
+      names: ['Groovebox（DTM・DJ）'],
+      hashes: [
+        '7681c4737c756251eb48406f152de0ae3691c0590cbb6d2b7b575fb23d626f82',
+        'f643ea1860a45ee7a5bc82d495acde4d1d88316ccda7245267c6e1e5a9ad3d34',
+        '06c49f605cac3f68e8b42cfbaff1b80c6e8e9bb10ce73828fdaf63edbc76ee09'],
+      contentDigests: [
+        '7c22d779958f6f828f48c3ef01d94f46b8baa29f85c9b9598b2126c795525783',
+        '44d0942eea055084ab3595b4d7e677be8e0c41f076121bba7ce799b1d14f9e8d',
+        '6c1267e1ae2f898e8e5fccb849141388b019ec7e27a1bcf565fb2050d1741136'] },
+    study: { proper: 'Atlas',
+      names: ['Atlas（学習・教養）'],
+      hashes: [
+        '6f20f26eb6ddfe5d2df9177f9a67c01aceb91aaece28b4d58728d5ecda9fdce3',
+        'c0d86b7d2b352607777212e7620a300af8f4a36afa0a739870a2a50262891e3d',
+        'a81911d5a7c876628246fc9a2a34e3b3fe92318c114dbc32d2d4986d05ace0c0'],
+      contentDigests: [
+        'f28b160c2d58dbb77759b755351cf264fdeae1f1dce7e573ef177e60a80c1313',
+        '85224e10d14cbc7730bb08083a2243f6649007b58ac825c7832a0d8c8bae17bf',
+        'cba8b75d09f759a5ec4d2841366e0b3a29ef4cd00e9c0936ccee85e32fb72c71'] },
+  };
+  // Which official identity does this manifest claim, if any. English
+  // full names contain a dash character, so they are matched by the
+  // proper name plus a separator instead of being spelled out here.
+  function officialPackClaim(manifest) {
+    if (!isObj(manifest)) return null;
+    if (OFFICIAL_PACKS[manifest.id]) return manifest.id;
+    const names = [isObj(manifest.name) && manifest.name.en,
+      isObj(manifest.name) && manifest.name.ja].filter(Boolean);
+    for (const [id, info] of Object.entries(OFFICIAL_PACKS)) {
+      for (const name of names) {
+        if (info.names.includes(name)) return id;
+        if (name === info.proper ||
+            name.startsWith(info.proper + ' ') ||
+            name.startsWith(info.proper + '（') ||
+            name.startsWith(info.proper + '(')) return id;
+      }
+    }
+    return null;
+  }
   const CPACK_MAX_CHARS = 32 * 1024 * 1024;
   function parseCpack(input) {
     if (typeof input === 'string' && input.length > CPACK_MAX_CHARS)
@@ -1718,28 +1950,50 @@ const ComfyEngine = (() => {
       },
       topics: cleanStrList(m.topics, 40, 40),
     };
-    const knowledge = (Array.isArray(obj.knowledge) ? obj.knowledge : [])
+    const prevStrict = strictPackErrors;
+    strictPackErrors = [];
+    const rawKnowledgeList = Array.isArray(obj.knowledge) ? obj.knowledge : [];
+    if (rawKnowledgeList.length > CPACK_LIMITS.knowledge)
+      strictFail('the pack has too many knowledge entries');
+    const knowledge = rawKnowledgeList
       .slice(0, CPACK_LIMITS.knowledge)
       .filter(e => e && e.title && e.body)
-      .map((e, i) => sanitizePackEntry(e, null, manifest.id + '-' + i));
+      .map((e, i) => sanitizePackEntry(e, null, manifest.id + '-' + i))
+      .filter(Boolean);
     const lexicon = sanitizeLexicon(obj.lexicon);
     const eng = isObj(obj.engine) ? obj.engine : {};
+    if (Array.isArray(eng.patterns) && eng.patterns.length > CPACK_LIMITS.patterns)
+      strictFail('the pack has too many patterns');
+    if (Array.isArray(eng.diagnostics) &&
+        eng.diagnostics.length > CPACK_LIMITS.diagnostics)
+      strictFail('the pack has too many diagnostics');
+    if (Array.isArray(eng.pipelines) && eng.pipelines.length > 20)
+      strictFail('the pack has too many pipelines');
     const patterns = (Array.isArray(eng.patterns) ? eng.patterns : [])
       .slice(0, CPACK_LIMITS.patterns)
       .map(p => sanitizePattern(p, lexicon)).filter(Boolean);
     const pipelines = [];
+    let opTotal = 0;
     for (const pipe of (Array.isArray(eng.pipelines) ? eng.pipelines : []).slice(0, 20)) {
       if (!isObj(pipe)) continue;
       const ops = (Array.isArray(pipe.ops) ? pipe.ops : [])
         .map(op => sanitizePipelineOp(op, lexicon)).filter(Boolean);
+      opTotal += ops.length;
       if (ops.length) pipelines.push({ id: cleanStr(pipe.id, 80) || 'pipeline',
         ops: ops.map(op => op.raw) });
     }
+    if (opTotal > CPACK_LIMITS.ops)
+      strictFail('the pack has too many pipeline operations');
     const diagnostics = (Array.isArray(eng.diagnostics) ? eng.diagnostics : [])
       .slice(0, CPACK_LIMITS.diagnostics)
       .map(d => sanitizeDiagnostic(d, lexicon)).filter(Boolean);
     const appBuilder = sanitizeAppBuilder(eng.appBuilder, lexicon);
     const blueprint = sanitizeBlueprint(eng.blueprint);
+    const strictErrors = strictPackErrors;
+    strictPackErrors = prevStrict;
+    if (strictErrors.length)
+      return { ok: false, error: 'This pack was refused for safety: ' +
+        strictErrors[0] + '. Nothing was imported.' };
     if (!knowledge.length && !patterns.length && !pipelines.length &&
         !diagnostics.length && !appBuilder.appTypes.length && !blueprint)
       return { ok: false, error: 'The pack contains no usable knowledge or generation rules.' };
@@ -1816,7 +2070,12 @@ const ComfyEngine = (() => {
       if (blueprint.materialNote) warnings.push(
         'blueprint materialNote is preserved but not interpreted yet');
     }
-    if (manifest.core && manifest.core !== APP_VERSION)
+    const coreVer = /^v(\d+)\.(\d+)/.exec(manifest.core || '');
+    const appVer = /^v(\d+)\.(\d+)/.exec(APP_VERSION);
+    if (coreVer && appVer &&
+        (Number(coreVer[1]) > Number(appVer[1]) ||
+         (Number(coreVer[1]) === Number(appVer[1]) &&
+          Number(coreVer[2]) > Number(appVer[2]))))
       warnings.push('pack declares core "' + manifest.core +
         '"; this build is "' + APP_VERSION +
         '" (blueprint features need a matching Core; older Cores ignore them)');
@@ -1831,6 +2090,30 @@ const ComfyEngine = (() => {
         name: manifest.name.en || manifest.name.ja || manifest.id,
         version: manifest.version,
         warnings } };
+  }
+
+  // Validate a stored-shape pack (backup restore, shelf bodies) through
+  // the same strict path as a fresh .cpack import. Returns the sanitized
+  // pack plus which official identity it claims, if any. The caller
+  // decides how to verify an official claim when no raw file exists.
+  function validateStoredPack(pack) {
+    if (!isObj(pack)) return { ok: false, error: 'not a pack object' };
+    const asCpack = { format: CPACK_FORMAT, version: CPACK_VERSION,
+      manifest: pack.manifest || {},
+      lexicon: pack.lexicon || {},
+      knowledge: Array.isArray(pack.entries) ? pack.entries : [],
+      engine: pack.engine || {} };
+    const parsed = parseCpack(asCpack);
+    if (!parsed.ok) return parsed;
+    const clean = parsed.pack;
+    clean.name = typeof pack.name === 'string' && pack.name.length <= 200
+      ? pack.name : clean.name;
+    if (typeof pack.fileName === 'string')
+      clean.fileName = pack.fileName.slice(0, 200);
+    if (typeof pack.importedAt === 'number')
+      clean.importedAt = pack.importedAt;
+    return { ok: true, pack: clean,
+      officialClaim: officialPackClaim(clean.manifest) };
   }
 
   const EN_STOP = new Set(['the','a','an','is','are','was','were','be','been','am',
@@ -1940,6 +2223,10 @@ const ComfyEngine = (() => {
   })();
 
   // ---------- Arithmetic parser (recursive descent, no eval) ----------
+  // v2.2: exact rational arithmetic on BigInt numerator/denominator, so
+  // 0.1 + 0.2 is exactly 0.3 and large integer products keep every digit.
+  // Non-terminating results are reported as a fraction plus a rounded
+  // decimal, and the rounding is stated instead of hidden.
   function parseCalc(raw) {
     let expr = normSpaced(raw)
       .replace(/\bdivided by\b/g, '/').replace(/\bmultiplied by\b/g, '*')
@@ -1955,18 +2242,75 @@ const ComfyEngine = (() => {
       .replace(/かける|掛ける/g, '*').replace(/わる|割る/g, '/')
       .replace(/[×x]/g, '*').replace(/÷/g, '/').replace(/（/g, '(').replace(/）/g, ')')
       .replace(/の[0-9]+乗/g, m => '^' + m.slice(1, -1));
-    const m = expr.match(/[(0-9][0-9+\-*/().%^ ]*[0-9)]|[0-9]/);
-    if (!m) return null;
-    expr = m[0].replace(/\s/g, '');
-    if (!/[+\-*/%^]/.test(expr)) return null;
+    // Pick the longest candidate that actually contains an operator, so a
+    // leading stray number cannot hide the real expression behind it.
+    const candidates = expr.match(/[(0-9][0-9+\-*/().%^]*[0-9)]|[0-9]/g) || [];
+    const withOp = candidates.filter(c => /[+\-*/%^]/.test(c) &&
+      !/^[+\-*/%^]/.test(c));
+    if (!withOp.length) return null;
+    expr = withOp.sort((a, b) => b.length - a.length)[0];
+    const gcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b;
+      while (b) { const r = a % b; a = b; b = r; } return a || 1n; };
+    const rat = (n, d) => {
+      if (d === 0n) throw new Error('zero-div');
+      if (d < 0n) { n = -n; d = -d; }
+      const g = gcd(n, d);
+      return { n: n / g, d: d / g };
+    };
+    const fromDecimal = (str) => {
+      const dot = str.indexOf('.');
+      if (dot === -1) return rat(BigInt(str), 1n);
+      const whole = str.slice(0, dot) || '0';
+      const frac = str.slice(dot + 1);
+      return rat(BigInt(whole + frac), 10n ** BigInt(frac.length));
+    };
+    const add = (a, b) => rat(a.n * b.d + b.n * a.d, a.d * b.d);
+    const sub = (a, b) => rat(a.n * b.d - b.n * a.d, a.d * b.d);
+    const mul = (a, b) => rat(a.n * b.n, a.d * b.d);
+    const div = (a, b) => rat(a.n * b.d, a.d * b.n);
+    const mod = (a, b) => {
+      if (b.n === 0n) throw new Error('zero-div');
+      const q = div(a, b);
+      const trunc = q.n / q.d; // BigInt division truncates toward zero
+      return sub(a, mul(b, rat(trunc, 1n)));
+    };
+    const pow = (a, b) => {
+      if (b.d !== 1n) throw new Error('pow');
+      const e = b.n;
+      if (e > 1000n || e < -1000n) throw new Error('pow');
+      if (e >= 0n) return rat(a.n ** e, a.d ** e);
+      if (a.n === 0n) throw new Error('zero-div');
+      return rat(a.d ** (-e), a.n ** (-e));
+    };
+    // Exact decimal text when the fraction terminates, else null.
+    const exactText = (r) => {
+      let d = r.d, twos = 0, fives = 0;
+      while (d % 2n === 0n) { d /= 2n; twos++; }
+      while (d % 5n === 0n) { d /= 5n; fives++; }
+      if (d !== 1n) return null;
+      const places = Math.max(twos, fives);
+      if (places > 30) return null;
+      const scaled = r.n * (10n ** BigInt(places)) / r.d;
+      const neg = scaled < 0n;
+      let digits = String(neg ? -scaled : scaled).padStart(places + 1, '0');
+      if (places) digits = digits.slice(0, -places) + '.' +
+        digits.slice(-places).replace(/0+$/, '');
+      if (digits.endsWith('.')) digits = digits.slice(0, -1);
+      return (neg ? '-' : '') + digits;
+    };
+    const fmtRat = (r) => {
+      const exact = exactText(r);
+      if (exact != null) return exact;
+      return `${r.n}/${r.d}`;
+    };
     let pos = 0; const steps = [];
     const peek = () => expr[pos];
     function parseExpr() {
       let v = parseTerm();
       while (peek() === '+' || peek() === '-') {
         const op = expr[pos++]; const r = parseTerm();
-        const nv = op === '+' ? v + r : v - r;
-        steps.push(`${fmt(v)} ${op} ${fmt(r)} = ${fmt(nv)}`); v = nv;
+        const nv = op === '+' ? add(v, r) : sub(v, r);
+        steps.push(`${fmtRat(v)} ${op} ${fmtRat(r)} = ${fmtRat(nv)}`); v = nv;
       }
       return v;
     }
@@ -1974,33 +2318,36 @@ const ComfyEngine = (() => {
       let v = parseFactor();
       while (peek() === '*' || peek() === '/' || peek() === '%') {
         const op = expr[pos++]; const r = parseFactor();
-        if ((op === '/' || op === '%') && r === 0) throw new Error('zero-div');
-        const nv = op === '*' ? v * r : op === '/' ? v / r : v % r;
-        steps.push(`${fmt(v)} ${op === '*' ? '×' : op === '/' ? '÷' : '%'} ${fmt(r)} = ${fmt(nv)}`); v = nv;
+        const nv = op === '*' ? mul(v, r) : op === '/' ? div(v, r) : mod(v, r);
+        steps.push(`${fmtRat(v)} ${op === '*' ? '×' : op === '/' ? '÷' : '%'} ${fmtRat(r)} = ${fmtRat(nv)}`); v = nv;
       }
       return v;
     }
     function parseFactor() {
       let v = parseAtom();
-      if (peek() === '^') { pos++; const r = parseFactor(); const nv = Math.pow(v, r);
-        steps.push(`${fmt(v)} ^ ${fmt(r)} = ${fmt(nv)}`); v = nv; }
+      if (peek() === '^') { pos++; const r = parseFactor(); const nv = pow(v, r);
+        steps.push(`${fmtRat(v)} ^ ${fmtRat(r)} = ${fmtRat(nv)}`); v = nv; }
       return v;
     }
     function parseAtom() {
       if (peek() === '(') { pos++; const v = parseExpr();
         if (peek() !== ')') throw new Error('paren'); pos++; return v; }
-      if (peek() === '-') { pos++; return -parseAtom(); }
+      if (peek() === '-') { pos++; const v = parseAtom();
+        return rat(-v.n, v.d); }
       if (peek() === '+') { pos++; return parseAtom(); }
       const num = /^[0-9]*\.?[0-9]+/.exec(expr.slice(pos));
       if (!num) throw new Error('num');
-      pos += num[0].length; return parseFloat(num[0]);
+      pos += num[0].length; return fromDecimal(num[0]);
     }
-    const fmt = (v) => Math.abs(v - Math.round(v)) < 1e-9
-      ? String(Math.round(v)) : String(Math.round(v * 1e10) / 1e10);
     try {
-      const value = parseExpr();
-      if (pos !== expr.length || !isFinite(value)) return null;
-      return { expr, value, steps, fmt };
+      const result = parseExpr();
+      if (pos !== expr.length) return null;
+      const exact = exactText(result);
+      const value = Number(result.n) / Number(result.d);
+      return { expr, value, steps, exactText: exact,
+        fraction: result.d === 1n ? null : `${result.n}/${result.d}`,
+        rounded: exact == null,
+        fmt: () => fmtRat(result) };
     } catch (e) {
       if (e.message === 'zero-div') return { error: 'zero-div', expr };
       return null;
@@ -2028,7 +2375,7 @@ const ComfyEngine = (() => {
       for (const pack of Array.isArray(list) ? list : []) {
         // accept a raw .cpack object as well as the stored-pack shape
         const normalized = (pack && pack.format === CPACK_FORMAT)
-          ? (parseCpack(pack).pack || pack) : pack;
+          ? (parseCpack(pack).pack || { entries: [], engine: {} }) : pack;
         const eng = normalizePackEngine(normalized);
         packPatterns.push(...eng.patterns);
         packOps.push(...eng.ops);
@@ -11042,13 +11389,30 @@ const ComfyEngine = (() => {
             ? (/割引/.test(discountM[0]) && !/%|パーセント/.test(discountM[0])
               ? Number(discountM[1]) * 10 : Number(discountM[1]))
             : (halfPrice ? 50 : 0);
-          const taxM = src.match(/(?:消費税|税率)\s*(\d+(?:\.\d+)?)?\s*(?:%|パーセント)?/) ||
+          const taxM = src.match(/(?:消費税|税率)\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/) ||
+            src.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:の)?(?:消費税|税率)/) ||
+            src.match(/(?:消費税|税率)/) ||
             (/税込|税込み/.test(src) && discountPct ? ['税込', null] : null);
           const taxPct = taxM ? (taxM[1] ? Number(taxM[1]) : 10) : 0;
+          // Direction matters: a tax included amount converted back to the
+          // pre-tax price divides by 1 plus the rate, while a pre-tax amount
+          // converted to a tax included total multiplies. The amount label
+          // and the requested target decide, in either word order.
+          const preTaxAmount =
+            /(?:税抜き?|本体価格|税別)\s*(?:価格)?\s*(?:は|が|で)?\s*[\d,]+(?:\.\d+)?\s*円/.test(src);
+          const taxIncludedAmount =
+            /(?:税込(?:み)?|消費税込み|消費税込|税金込み)\s*(?:価格)?\s*(?:は|が|で)?\s*[\d,]+(?:\.\d+)?\s*円/.test(src) ||
+            /[\d,]+(?:\.\d+)?\s*円\s*(?:は|が)?\s*(?:消費税込み|税込(?:み)?|税金込み)/.test(src) ||
+            /(?:消費税|税率)\s*\d+(?:\.\d+)?\s*(?:%|パーセント)\s*込みで\s*[\d,]+(?:\.\d+)?\s*円/.test(src);
+          const wantsPreTax =
+            /税抜|本体価格|税を除|税金分を除|税別(?:だといくら|価格|では)|元の価格/.test(src);
+          const taxReverse = taxPct > 0 && !preTaxAmount &&
+            taxIncludedAmount && wantsPreTax;
           const tipM = src.match(/(?:チップ|サービス料)\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/) ||
             src.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:の)?(?:チップ|サービス料)/);
           const tipPct = tipM ? Number(tipM[1]) : 0;
           const splitM = src.match(/(\d+)\s*人で(?:割る|割ると|割り勘|分ける|分けると)/) ||
+            src.match(/(\d+)\s*人(?:。|、|で|だ|です)[^。？?]{0,10}?割り勘/) ||
             src.match(/割り勘[^。？?]{0,12}?(\d+)\s*人/) ||
             src.match(/(\d+)\s*人で割/);
           const people = splitM ? Number(splitM[1]) : 0;
@@ -11065,8 +11429,8 @@ const ComfyEngine = (() => {
             (items.length === 1 && (fee || discountPct || coupon || taxPct || people || paid) ? 1 : 0) +
             (fee ? 1 : 0) + (coupon ? 1 : 0) + (discountPct ? 1 : 0) +
             (taxPct ? 1 : 0) + (tipPct ? 1 : 0) + (people ? 1 : 0) + (paid ? 1 : 0);
-          const wantsTotal = /合計|全部で|いくら|支払|1人|一人|おつり|お釣り|釣り|になる|かかる/.test(src);
-          if (wantsTotal && (items.length || base != null) && stages >= 2) {
+          const wantsTotal = /合計|全部で|いくら|支払|1人|一人|おつり|お釣り|釣り|になる|かかる|求め/.test(src);
+          if (wantsTotal && (items.length || base != null) && stages >= 1) {
             const steps = [];
             let subtotal;
             if (items.length) {
@@ -11091,7 +11455,10 @@ const ComfyEngine = (() => {
               value += fee;
               steps.push(`送料など${yenFmt(fee)}を足して${yenFmt(value)}`);
             }
-            if (taxPct) {
+            if (taxPct && taxReverse) {
+              value = value / (1 + taxPct / 100);
+              steps.push(`消費税${fmtNum(taxPct)}%込みの金額から税抜きに戻して約${yenFmt(value)}`);
+            } else if (taxPct) {
               value = value * (1 + taxPct / 100);
               steps.push(`消費税${fmtNum(taxPct)}%を足して${yenFmt(value)}`);
             }
@@ -11115,7 +11482,9 @@ const ComfyEngine = (() => {
                 : ` Paying ${yenFmt(paid)} leaves ${yenFmt(paid - value)} in change.`;
             }
             return doneCalc(
-              `順に計算すると、${steps.join('、')}。合計は${yenFmt(value)}だよ。${tail}`,
+              taxReverse
+                ? `順に計算すると、${steps.join('、')}。税抜きでは約${yenFmt(value)}だよ。${discountPct || coupon || fee ? '' : `税額分は約${yenFmt(subtotal - value)}だね。`}${tail}`
+                : `順に計算すると、${steps.join('、')}。合計は${yenFmt(value)}だよ。${tail}`,
               `Step by step: ${steps.join(', ')}. The total is ${yenFmt(value)}.${tail}`);
           }
           // plain multi-amount sum: 交通費1200円と昼食800円とチケット2500円、合計
@@ -11144,6 +11513,99 @@ const ComfyEngine = (() => {
         return { intent: 'unknown', text: isJa
           ? 'それは分からないよ。未来の収入や個人的なことは、オフラインの知識と計算では予測できないんだ。日付の計算や、目標金額から毎月の貯金額を逆算する計算ならできるよ。例えば「3年で100万円貯めるには毎月いくら」みたいに聞いてみて。年収そのものは知ったかぶりせず、正直に分からないと言うね。'
           : 'I do not know that. Future income and other personal outcomes cannot be predicted from offline knowledge and arithmetic. I can compute dates, but for the salary itself the honest answer is that I do not know.' };
+      }
+      // --- Japanese word fractions, before plain number extraction ---
+      // The operator may sit between the fractions or after both, and the
+      // noun forms for sum, difference, product, and quotient also count.
+      // Parsing the fraction values first stops the expression solver from
+      // treating numerators and denominators as plain integers.
+      {
+        const kanjiNum = (str) => {
+          const digit = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5,
+            '六': 6, '七': 7, '八': 8, '九': 9 };
+          if (str === '十') return 10;
+          const tenAt = str.indexOf('十');
+          if (tenAt >= 0) {
+            const tens = tenAt === 0 ? 1 : digit[str[tenAt - 1]];
+            const ones = tenAt === str.length - 1 ? 0 : digit[str[tenAt + 1]];
+            return tens * 10 + ones;
+          }
+          return digit[str];
+        };
+        const fracSrc = t.replace(/[一二三四五六七八九十]+(?=分の|と[一二三四五六七八九十\d]+分の)/g,
+          (str) => String(kanjiNum(str)))
+          .replace(/(?<=分の)[一二三四五六七八九十]+/g,
+            (str) => String(kanjiNum(str)));
+        const fracTokens = [...fracSrc.matchAll(
+          /(?:(\d+)\s*と\s*)?(\d+)\s*分の\s*(\d+)/g)]
+          .map((mm) => ({ whole: mm[1] ? Number(mm[1]) : 0,
+            den: Number(mm[2]), num: Number(mm[3]),
+            at: mm.index, end: mm.index + mm[0].length }));
+        if (fracTokens.length >= 2) {
+          const opOf = (str) => /たす|足す|加える|プラス|＋|\+|の和/.test(str) ? '+'
+            : /ひく|引く|マイナス|の差/.test(str) ? '-'
+            : /かける|掛ける|×|の積/.test(str) ? '*'
+            : /わる|割る|÷|の商/.test(str) ? '/' : null;
+          const gcd2 = (x, y) => y ? gcd2(y, x % y) : x;
+          const reduce = (n, d) => {
+            const g = gcd2(Math.abs(n), Math.abs(d)) || 1;
+            n /= g; d /= g;
+            if (d < 0) { n = -n; d = -d; }
+            return [n, d];
+          };
+          const valueOf = (f) => [f.whole * f.den + f.num, f.den];
+          if (/どちら|どっち/.test(fracSrc) && /大きい|小さい/.test(fracSrc) &&
+              fracTokens.length === 2) {
+            const [fa, fb] = fracTokens;
+            if (fa.den === 0 || fb.den === 0)
+              return doneCalc('分母が0の分数は定義されていないから、その比較はできないよ。',
+                'A fraction with a zero denominator is undefined, so that cannot be compared.');
+            const [an, ad] = valueOf(fa), [bn, bd] = valueOf(fb);
+            const cmp = an * bd - bn * ad;
+            const bigger = /小さい/.test(fracSrc) ? cmp < 0 : cmp > 0;
+            const word = /小さい/.test(fracSrc) ? '小さい' : '大きい';
+            const [wn, wd] = cmp === 0 ? [an, ad]
+              : bigger ? [an, ad] : [bn, bd];
+            return doneCalc(cmp === 0
+              ? `${an}/${ad}と${bn}/${bd}は同じ大きさだよ。`
+              : `${an}/${ad}と${bn}/${bd}では、${wn}/${wd}の方が${word}よ。`,
+              cmp === 0 ? `${an}/${ad} and ${bn}/${bd} are equal.`
+                : `Between ${an}/${ad} and ${bn}/${bd}, ${wn}/${wd} is the ${word === '小さい' ? 'smaller' : 'larger'} one.`);
+          }
+          const ops = [];
+          for (let i = 0; i < fracTokens.length - 1; i++)
+            ops.push(opOf(fracSrc.slice(fracTokens[i].end, fracTokens[i + 1].at)));
+          if (ops.every((op) => !op) && fracTokens.length === 2)
+            ops[0] = opOf(fracSrc.slice(fracTokens[1].end, fracTokens[1].end + 16));
+          if (ops.every(Boolean)) {
+            if (fracTokens.some((f) => f.den === 0) ||
+                ops.some((op, i) => op === '/' && valueOf(fracTokens[i + 1])[0] === 0))
+              return doneCalc('分母が0の分数は定義されていないから、その計算はできないよ。',
+                'A fraction with a zero denominator is undefined, so that cannot be computed.');
+            let [n, d] = valueOf(fracTokens[0]);
+            const parts = [`${n}/${d}`];
+            for (let i = 0; i < ops.length; i++) {
+              const [bn, bd] = valueOf(fracTokens[i + 1]);
+              const op = ops[i];
+              if (op === '+') { n = n * bd + bn * d; d = d * bd; }
+              else if (op === '-') { n = n * bd - bn * d; d = d * bd; }
+              else if (op === '*') { n = n * bn; d = d * bd; }
+              else { n = n * bd; d = d * bn; }
+              [n, d] = reduce(n, d);
+              parts.push(op === '*' ? '×' : op === '/' ? '÷' : op, `${bn}/${bd}`);
+            }
+            const dec = n / d;
+            const decText = Number.isInteger(dec) ? String(dec)
+              : String(Math.round(dec * 1e10) / 1e10);
+            const fracText = d === 1 ? String(n) : `${n}/${d}`;
+            const roundedNote = !Number.isInteger(dec) &&
+              Math.abs(dec - Math.round(dec * 1e10) / 1e10) > 0
+              ? '小数は丸めた値だよ。' : '';
+            return doneCalc(
+              `${parts.join(' ')} = ${fracText}だよ。小数では${decText}だね。${roundedNote}`,
+              `${parts.join(' ')} = ${fracText}, which is ${decText} as a decimal.`);
+          }
+        }
       }
       const composite = compositeCalc();
       if (composite) return composite;
@@ -11635,10 +12097,11 @@ const ComfyEngine = (() => {
           `${yen(price)}の${wari}割引は${yen(pay)}だよ。引かれる分は${yen(price - pay)}で、元の${fmtNum((1 - wari / 10) * 100)}%を払う形だね。`,
           `${wari}割引 on ${yen(price)} leaves ${yen(pay)} to pay; you save ${yen(price - pay)}.`);
       }
-      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*円の\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:オフ|引き|割引|off)/i)) ||
-          (m = low.match(/(\d+(?:\.\d+)?)\s*%\s*off\s*(?:of\s*)?([\d,]+(?:\.\d+)?)/))) {
-        const price = m[2] && /off/.test(low) && t === low ? numOf(m[2]) : numOf(m[1]);
-        const pct = /off/.test(low) && t === low ? Number(m[1]) : Number(m[2]);
+      const discountJaM = t.match(/([\d,]+(?:\.\d+)?)\s*円(?:の[^。？?\d]{0,12}?)?(?:が|は)?\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:オフ|引き|割引|off)/i);
+      const discountEnM = low.match(/(\d+(?:\.\d+)?)\s*%\s*off\s*(?:of\s*)?([\d,]+(?:\.\d+)?)/);
+      if ((m = discountJaM) || (m = discountEnM)) {
+        const price = discountJaM ? numOf(m[1]) : numOf(m[2]);
+        const pct = discountJaM ? Number(m[2]) : Number(m[1]);
         const pay = price * (1 - pct / 100);
         return doneCalc(
           `${yen(price)}の${fmtNum(pct)}%オフは${yen(pay)}だよ。引かれる分は${yen(price - pay)}だね。`,
@@ -11649,9 +12112,15 @@ const ComfyEngine = (() => {
         return doneCalc(`${yen(price)}の半額は${yen(price / 2)}だよ。`,
           `Half of ${yen(price)} is ${yen(price / 2)}.`);
       }
-      if ((m = t.match(/税込(?:み)?\s*([\d,]+(?:\.\d+)?)\s*円/)) && /税抜|本体/.test(t)) {
+      if ((m = t.match(/(?:税込(?:み)?|消費税込み|税金込み)\s*(?:価格)?\s*(?:は|が|で)?\s*([\d,]+(?:\.\d+)?)\s*円/) ||
+           t.match(/([\d,]+(?:\.\d+)?)\s*円\s*(?:は|が)?\s*(?:消費税込み|税込(?:み)?|税金込み)/) ||
+           t.match(/(?:消費税|税率)\s*\d+(?:\.\d+)?\s*(?:%|パーセント)\s*込みで\s*([\d,]+(?:\.\d+)?)\s*円/)) &&
+          /税抜|本体|税を除|元の価格/.test(t) &&
+          !/(?:税抜き?|本体価格|税別)\s*(?:価格)?\s*(?:は|が|で)?\s*[\d,]+(?:\.\d+)?\s*円/.test(t)) {
         const total = numOf(m[1]);
-        const rateM = t.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)/);
+        const rateM = t.match(/(?:消費税|税率)\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/) ||
+          t.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)\s*(?:の)?(?:消費税|税率)/) ||
+          t.match(/(\d+(?:\.\d+)?)\s*(?:%|パーセント)/);
         const rate = rateM ? Number(rateM[1]) : 10;
         const base = total / (1 + rate / 100);
         return doneCalc(
@@ -11687,7 +12156,7 @@ const ComfyEngine = (() => {
           `${fmtNum(a)}は${fmtNum(b)}の${fmtNum(a / b * 100)}%だよ（${fmtNum(a)}÷${fmtNum(b)}×100）。`,
           `${fmtNum(a)} is ${fmtNum(a / b * 100)}% of ${fmtNum(b)}.`);
       }
-      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*の\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/)) ||
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*(?:円)?の\s*(\d+(?:\.\d+)?)\s*(?:%|パーセント)/)) ||
           (m = low.match(/(\d+(?:\.\d+)?)\s*%\s*of\s*([\d,]+(?:\.\d+)?)/))) {
         const enForm = /% of/.test(low) && !/の/.test(t);
         const base = enForm ? numOf(m[2]) : numOf(m[1]);
@@ -11700,6 +12169,54 @@ const ComfyEngine = (() => {
         const price = numOf(m[1]), wari = Number(m[2]);
         return doneCalc(`${yen(price)}の${wari}割は${yen(price * wari / 10)}だよ。`,
           `${wari}割 of ${yen(price)} is ${yen(price * wari / 10)}.`);
+      }
+      // --- percent change: 100が120に増えたら何パーセント増えた ---
+      if ((m = t.match(/([\d,]+(?:\.\d+)?)\s*(?:円|人|個)?\s*(?:が|から)\s*([\d,]+(?:\.\d+)?)\s*(?:円|人|個)?\s*(?:に|へ)?\s*(増え|減|上が|下が|なっ)/)) &&
+          /何(?:パーセント|%)|何割/.test(t)) {
+        const from = numOf(m[1]), to = numOf(m[2]);
+        if (from !== 0) {
+          const pct = (to - from) / from * 100;
+          const dir = pct >= 0 ? '増えた' : '減った';
+          return doneCalc(
+            `${fmtNum(from)}から${fmtNum(to)}は、${fmtNum(Math.abs(pct))}%${dir}計算だよ（（${fmtNum(to)}−${fmtNum(from)}）÷${fmtNum(from)}×100）。`,
+            `From ${fmtNum(from)} to ${fmtNum(to)} is a ${fmtNum(Math.abs(pct))}% ${pct >= 0 ? 'increase' : 'decrease'} ((${fmtNum(to)} - ${fmtNum(from)}) / ${fmtNum(from)} x 100).`);
+        }
+      }
+      if ((m = low.match(/from\s+([\d,]+(?:\.\d+)?)\s+to\s+([\d,]+(?:\.\d+)?)/)) &&
+          /percent|%/.test(low) && /increase|decrease|change|grow|drop/.test(low)) {
+        const from = numOf(m[1]), to = numOf(m[2]);
+        if (from !== 0) {
+          const pct = (to - from) / from * 100;
+          return doneCalc(
+            `${fmtNum(from)}から${fmtNum(to)}は${fmtNum(Math.abs(pct))}%${pct >= 0 ? '増えた' : '減った'}計算だよ。`,
+            `From ${fmtNum(from)} to ${fmtNum(to)} is a ${fmtNum(Math.abs(pct))}% ${pct >= 0 ? 'increase' : 'decrease'} ((${fmtNum(to)} - ${fmtNum(from)}) / ${fmtNum(from)} x 100).`);
+        }
+      }
+      // --- Japanese word fractions: 3分の1と6分の1を足す ---
+      if ((m = t.match(/(\d+)\s*分の\s*(\d+)\s*(?:と|に|から)?\s*(\d+)\s*分の\s*(\d+)\s*(?:を|は)?\s*(足す|加える|引く|掛ける|かける|割る|わる)/))) {
+        const aDen = Number(m[1]), aNum = Number(m[2]);
+        const bDen = Number(m[3]), bNum = Number(m[4]);
+        const op = m[5];
+        if (aDen === 0 || bDen === 0 || (/割|わる/.test(op) && bNum === 0))
+          return doneCalc('分母が0の分数は定義されていないから、その計算はできないよ。',
+            'A fraction with a zero denominator is undefined, so that cannot be computed.');
+        const gcd2 = (x, y) => y ? gcd2(y, x % y) : x;
+        let n, d, sym;
+        if (/足|加/.test(op)) { n = aNum * bDen + bNum * aDen; d = aDen * bDen; sym = '+'; }
+        else if (/引/.test(op)) { n = aNum * bDen - bNum * aDen; d = aDen * bDen; sym = '-'; }
+        else if (/掛|かけ/.test(op)) { n = aNum * bNum; d = aDen * bDen; sym = '×'; }
+        else { n = aNum * bDen; d = aDen * bNum; sym = '÷'; }
+        const g = gcd2(Math.abs(n), Math.abs(d)) || 1;
+        n /= g; d /= g;
+        const dec = n / d;
+        const decText = Number.isInteger(dec) ? String(dec)
+          : String(Math.round(dec * 1e10) / 1e10);
+        const fracText = d === 1 ? String(n) : `${n}/${d}`;
+        const roundedNote = d !== 1 && !Number.isInteger(dec) &&
+          String(dec).length > 12 ? '小数では丸めた値だよ。' : '';
+        return doneCalc(
+          `${aNum}/${aDen} ${sym} ${bNum}/${bDen} = ${fracText}だよ。小数では${decText}だね。${roundedNote}`,
+          `${aNum}/${aDen} ${sym} ${bNum}/${bDen} = ${fracText}, which is ${decText} as a decimal.`);
       }
       // --- unit conversion ---
       const UNITS = [
@@ -13686,8 +14203,8 @@ const ComfyEngine = (() => {
           /\b(plus|minus|times|divided|multiplied|calculate|compute|what is|how much is)\b|[+\-*/×÷^%]/.test(low)) {
         trace.steps.push(`parsed as arithmetic: ${calc.expr}`);
         for (const s of calc.steps) trace.steps.push(`calc step: ${s}`);
-        const detail = calc.steps.length > 1 ? ` Step by step: ${calc.steps.join(', ')}.` : '';
-        return done(`The answer is ${calc.fmt(calc.value)}.${detail}`, 'calc', 1, null);
+        const detail = calc.steps.length ? ` Step by step: ${calc.steps.join(', ')}.` : '';
+        return done(`The answer is ${calc.fmt(calc.value)}.${detail}${calc.rounded ? ` That is about ${Math.round(calc.value * 1e10) / 1e10} as a decimal, rounded.` : ''}`, 'calc', 1, null);
       }
 
       const dictEn = tryDictLookup(text, 'en', trace);
@@ -24195,6 +24712,26 @@ const ComfyEngine = (() => {
       draw: ['drew', 'drawn'], get: ['got', 'gotten'],
       have: ['had', 'had'], ride: ['rode', 'ridden'],
       rise: ['rose', 'risen'], wake: ['woke', 'woken'],
+      be: ['was', 'been'], become: ['became', 'become'],
+      cut: ['cut', 'cut'], put: ['put', 'put'], set: ['set', 'set'],
+      shut: ['shut', 'shut'], hit: ['hit', 'hit'], let: ['let', 'let'],
+      hurt: ['hurt', 'hurt'], cost: ['cost', 'cost'],
+      beat: ['beat', 'beaten'], bend: ['bent', 'bent'],
+      bite: ['bit', 'bitten'], blow: ['blew', 'blown'],
+      dig: ['dug', 'dug'], feed: ['fed', 'fed'],
+      fight: ['fought', 'fought'], freeze: ['froze', 'frozen'],
+      hide: ['hid', 'hidden'], hold: ['held', 'held'],
+      lay: ['laid', 'laid'], lead: ['led', 'led'],
+      lend: ['lent', 'lent'], light: ['lit', 'lit'],
+      mean: ['meant', 'meant'], shoot: ['shot', 'shot'],
+      stick: ['stuck', 'stuck'], strike: ['struck', 'struck'],
+      swear: ['swore', 'sworn'], tear: ['tore', 'torn'],
+      understand: ['understood', 'understood'],
+      withdraw: ['withdrew', 'withdrawn'], shake: ['shook', 'shaken'],
+      shine: ['shone', 'shone'], sink: ['sank', 'sunk'],
+      slide: ['slid', 'slid'], spill: ['spilt', 'spilt'],
+      spin: ['spun', 'spun'], spring: ['sprang', 'sprung'],
+      swing: ['swung', 'swung'], weep: ['wept', 'wept'],
     };
     function enr2Quoted(t) {
       const m = t.match(/["“]([^"”]{3,160})["”]/) ||
@@ -24378,8 +24915,141 @@ const ComfyEngine = (() => {
         ['She gets along with everyone.', '彼女は誰とでも仲良くやれる。'],
         ['Do you get along with your brother?', '兄弟とは仲がいいですか。']],
     };
+    function enr2VerbForms(word) {
+      const w = String(word || '').toLowerCase();
+      if (!/^[a-z]{2,20}$/.test(w)) return null;
+      const irregular = ENR2_IRREG[w];
+      const doubling = new Set(['admit', 'permit', 'prefer', 'refer',
+        'occur', 'regret', 'submit', 'control', 'patrol', 'compel']);
+      const noDouble = new Set(['visit', 'open', 'listen', 'happen',
+        'develop', 'offer', 'enter', 'answer', 'cover', 'remember',
+        'consider', 'deliver', 'discover', 'wonder']);
+      let past;
+      if (irregular) past = irregular[0];
+      else if (/[^aeiou]y$/.test(w)) past = w.slice(0, -1) + 'ied';
+      else if (/e$/.test(w)) past = w + 'd';
+      else if (/c$/.test(w)) past = w + 'ked';
+      else if (doubling.has(w) ||
+          (!noDouble.has(w) && w.length <= 5 &&
+           /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(w)))
+        past = w + w[w.length - 1] + 'ed';
+      else past = w + 'ed';
+      const participle = irregular ? irregular[1] : past;
+      let ing;
+      if (/ie$/.test(w)) ing = w.slice(0, -2) + 'ying';
+      else if (/[^aeiou]e$/.test(w) && !/(ee|ye|oe)$/.test(w))
+        ing = w.slice(0, -1) + 'ing';
+      else if (doubling.has(w) ||
+          (!noDouble.has(w) && w.length <= 5 &&
+           /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(w)))
+        ing = w + w[w.length - 1] + 'ing';
+      else ing = w + 'ing';
+      return { base: w, past, participle, ing,
+        irregular: Boolean(irregular) };
+    }
+    function enr2VerbExample(form, kind) {
+      const objects = {
+        taught: 'English to my friend', bought: 'a new book',
+        wrote: 'a letter', written: 'a letter', ate: 'lunch',
+        eaten: 'lunch', saw: 'a good movie', seen: 'a good movie',
+        took: 'a photo', taken: 'a photo', spoke: 'English',
+        spoken: 'English', read: 'a book', made: 'dinner',
+        sent: 'an email', gave: 'her a present', given: 'her a present',
+        brought: 'an umbrella', caught: 'the train',
+        drove: 'to the station', driven: 'to the station',
+        forgot: 'my keys', forgotten: 'my keys', knew: 'the answer',
+        known: 'the answer', left: 'home early', lost: 'my keys',
+        met: 'an old friend', paid: 'the bill', sold: 'my old bike',
+        told: 'her the news', wore: 'a blue jacket',
+        worn: 'a blue jacket', won: 'the game', found: 'my keys',
+        heard: 'a strange sound', kept: 'the receipt',
+        sang: 'a song', sung: 'a song', threw: 'the ball',
+        thrown: 'the ball', chose: 'the red one', chosen: 'the red one',
+        broke: 'the window', broken: 'the window', built: 'a small house',
+        drew: 'a picture', drawn: 'a picture', got: 'a present',
+        gotten: 'a present', had: 'a good time', rode: 'a horse',
+        ridden: 'a horse', woke: 'up early', woken: 'up early',
+      };
+      if (kind === 'participle') {
+        if (form === 'gone') return 'I have gone there before.';
+        if (form === 'been') return 'I have been there before.';
+        return 'I have ' + form +
+          (objects[form] ? ' ' + objects[form] : '') + ' before.';
+      }
+      if (kind === 'ing')
+        return 'I am ' + form + ' right now.';
+      if (kind === 'base')
+        return 'I ' + form + ' every day.';
+      return 'Yesterday, I ' + form +
+        (objects[form] ? ' ' + objects[form] : '') + '.';
+    }
     function enr2Study(t, trace) {
       const quoted = enr2Quoted(t);
+      // Verb form questions, English or Japanese wording. The irregular
+      // table already existed for correction; reuse it for direct asks,
+      // with regular formation rules for the rest.
+      {
+        const lowT = t.toLowerCase();
+        const formKind = /past participle|過去分詞/.test(lowT) ? 'participle'
+          : /past tense|過去形/.test(lowT) ? 'past'
+          : /present participle|ing形|ing form/.test(lowT) ? 'ing' : null;
+        if (formKind) {
+          const wordM = lowT.match(
+            /(?:past tense|past participle|present participle|ing form)\s+of\s+["“']?([a-z]{2,20})["”']?/) ||
+            lowT.match(/["“「『]([a-z]{2,20})["”」』]\s*(?:の)?\s*(?:過去形|過去分詞|ing形)/) ||
+            lowT.match(/\b([a-z]{2,20})\s*(?:の)?\s*(?:過去形|過去分詞|ing形)/) ||
+            lowT.match(/\b([a-z]{2,20})['’]s\s+(?:past tense|past participle)/);
+          const stop = new Set(['what', 'the', 'past', 'tense', 'form',
+            'word', 'verb', 'english', 'example', 'sentence']);
+          if (wordM && !stop.has(wordM[1])) {
+            const forms = enr2VerbForms(wordM[1]);
+            if (forms) {
+              const form = forms[formKind];
+              const ja = /[ぁ-んァ-ヶ一-龥]/.test(t);
+              const label = formKind === 'participle'
+                ? (ja ? '過去分詞' : 'past participle')
+                : formKind === 'ing'
+                  ? (ja ? 'ing形' : 'present participle')
+                  : (ja ? '過去形' : 'past tense');
+              let text = ja
+                ? '「' + forms.base + '」の' + label + 'は「' + form + '」だよ。'
+                : 'The ' + label + ' of "' + forms.base + '" is "' +
+                  form + '".';
+              if (forms.base === 'be' && formKind === 'past')
+                text += ja
+                  ? '主語が I, he, she, it のときは was、you, we, they のときは were を使うよ。'
+                  : ' Use "was" with I, he, she, and it, and "were" with you, we, and they.';
+              if (/example|例文/.test(lowT))
+                text += (ja ? '\n例文: ' : '\nExample: ') +
+                  enr2VerbExample(form, formKind);
+              if (trace) trace.steps.push('english verb form');
+              return { intent: 'fact', confidence: 0.95, text };
+            }
+          }
+        }
+        // Example sentence using a named form. This is also the shape the
+        // split path builds for a dependent example ask, so the target
+        // word survives even when the first part could not be answered.
+        const exampleM = t.match(
+          /example sentence using\s+["“]([a-z]{2,20})["”]/i) ||
+          t.match(/[「『]([a-z]{2,20})[」』]\s*を使った例文/);
+        if (exampleM) {
+          const w = exampleM[1].toLowerCase();
+          let kind = 'base';
+          for (const [base, [past, part]] of Object.entries(ENR2_IRREG)) {
+            if (w === part && part !== past) { kind = 'participle'; break; }
+            if (w === past) { kind = 'past'; break; }
+            if (w === base) { kind = 'base'; break; }
+          }
+          if (kind === 'base' && /ed$/.test(w)) kind = 'past';
+          if (/ing$/.test(w)) kind = 'ing';
+          const ja = /[ぁ-んァ-ヶ一-龥]/.test(t);
+          if (trace) trace.steps.push('english verb example');
+          return { intent: 'generate', confidence: 0.92,
+            text: (ja ? '例文: ' : 'Example: ') +
+              enr2VerbExample(w, kind) };
+        }
+      }
       // correction: instruction + quoted / following English
       // (instruction words inside the quoted target do not count)
       const tNoQuote = quoted ? t.replace(quoted, '') : t;
@@ -29531,10 +30201,15 @@ const ComfyEngine = (() => {
                    : 'Division by zero is undefined in mathematics, so I cannot compute that.' };
       if (calc && /[0-9０-９]/.test(text) &&
           /[+\-*/×÷^%]|plus|minus|times|divided|calculate|compute|how much is/i
-            .test(text))
+            .test(text)) {
+        const roundNote = calc.rounded
+          ? (ja ? `小数では約${Math.round(calc.value * 1e10) / 1e10}で、丸めた値だよ。`
+                : ` That is about ${Math.round(calc.value * 1e10) / 1e10} as a decimal, rounded.`)
+          : '';
         return { layer: 'calc', intent: 'calc', confidence: 0.98,
-          text: ja ? `答えは${calc.fmt(calc.value)}だよ。`
-                   : `The answer is ${calc.fmt(calc.value)}.` };
+          text: ja ? `答えは${calc.fmt(calc.value)}だよ。${calc.steps.length ? '計算は、' + calc.steps.join('、') + '。' : ''}${roundNote}`
+                   : `The answer is ${calc.fmt(calc.value)}.${calc.steps.length ? ' Steps: ' + calc.steps.join(', ') + '.' : ''}${roundNote}` };
+      }
       try {
         const prac = practicalAnswer(text, lang, trace);
         if (prac && prac.text)
@@ -34362,7 +35037,347 @@ return null;
       }
       return rep.text;
     }
+
+    // ---------- v2.2 split requests ----------
+    // One message with several clear asks is decomposed into ordered
+    // sub-asks, each run through the existing reply path under a state
+    // snapshot, then assembled in order. Single asks never enter here,
+    // so their speed and output are unchanged. Decomposition is capped
+    // at four parts; extra asks merge into the last part.
+    const SPLIT_MAX_PARTS = 4;
+    function splitAskNucleus(seg) {
+      const t = String(seg || '').trim();
+      if (t.length < 3) return false;
+      if (/(書いて|作って|教えて|出して|付けて|説明して|計算して|変換して|訳して|要約して|考えて|提案して|挙げて|ください|ほしい|欲しい|お願い|いくら|何秒|何分|何個|何人|何パーセント|どうして|なぜ|いつ|どこ|誰|ですか|ますか|でしょうか|できるか|なるか|割る|足す|引く|掛ける|割引|割り勘)/.test(t))
+        return true;
+      if (/[？?]$/.test(t) && t.length >= 5) return true;
+      if (/\b(write|give|tell|explain|translate|calculate|make|create|list|show|what|how|why|when|where|who|can you|could you|please)\b/i.test(t))
+        return true;
+      return false;
+    }
+    function splitSegments(raw) {
+      let text = String(raw || '').trim();
+      if (text.length < 12 || text.length > 1200) return null;
+      if (/```|Traceback|\b\w*Error\b/.test(text)) return null;
+      // Memory, forgetting, and setting changes have persistence side
+      // effects a snapshot cannot roll back; keep them on the old path.
+      if (/(覚えて|忘れて|記憶して|設定して|設定を変えて|\bremember\b|\bforget\b|\bsetting)/i.test(text))
+        return null;
+      // Quoted material containing sentence breaks is material, not asks.
+      const quoted = text.match(/「[^」]*」|『[^』]*』|"[^"]*"/g) || [];
+      if (quoted.some(q => /[。！？.!?]/.test(q.slice(1, -1)))) return null;
+      // Boundary cues: sentence breaks, newlines, semicolons, Japanese
+      // connectors at clause starts, English "and also".
+      let parts = [text];
+      const splitBy = (re) => {
+        const next = [];
+        for (const part of parts)
+          for (const piece of part.split(re)) next.push(piece);
+        parts = next;
+      };
+      splitBy(/(?<=[。！？!?])\s*/);
+      splitBy(/\n+/);
+      splitBy(/(?<=[.;])\s+(?=[A-Za-z])/);
+      splitBy(/(?:、|,)?\s*(?:それから|それと|あと、|あとで|最後に|ついでに|次に|そして)、?\s*/);
+      splitBy(/,?\s+and also\s+/i);
+      splitBy(/;\s*/);
+      // English ", and" only when both sides carry an ask nucleus.
+      const expanded = [];
+      for (const part of parts) {
+        const m = /^(.+?),\s+and\s+(.+)$/i.exec(part.trim());
+        if (m && splitAskNucleus(m[1]) && splitAskNucleus(m[2]))
+          expanded.push(m[1], m[2]);
+        else expanded.push(part);
+      }
+      parts = expanded.map(x => String(x).trim().replace(/^[、,・\s]+/, ''))
+        .filter(x => x.length >= 2);
+      if (parts.length < 2) return null;
+      // Clauses without an ask nucleus are conditions: attach them to
+      // the previous ask, or to the next ask when they lead.
+      const asks = [];
+      let lead = '';
+      for (const part of parts) {
+        if (splitAskNucleus(part)) {
+          asks.push(lead ? lead + '。' + part : part);
+          lead = '';
+        } else if (asks.length) {
+          asks[asks.length - 1] += '。' + part;
+        } else {
+          lead = lead ? lead + '。' + part : part;
+        }
+      }
+      if (lead && asks.length) asks[asks.length - 1] += '。' + lead;
+      if (asks.length < 2) return null;
+      if (asks.length > SPLIT_MAX_PARTS) {
+        const head = asks.slice(0, SPLIT_MAX_PARTS - 1);
+        head.push(asks.slice(SPLIT_MAX_PARTS - 1).join('。'));
+        return head;
+      }
+      return asks;
+    }
+    function splitDependent(seg) {
+      return /^(それ|その|同じ|今の|上の|前の|短い版|追い|もっと|あと)/.test(seg) ||
+        /(短い版|追いメッセージ|使い方の例|テスト例|件名も|例文も|例文を|例も付けて|例も出して|も教えて|との違い|との差)/.test(seg) ||
+        /\b(example sentence|an example|use it in a sentence|make a sentence with it)\b/i.test(seg);
+    }
+    function splitReply(rawText, asks) {
+      const lang = (state.settings.language === 'en' ||
+        state.settings.language === 'ja')
+        ? state.settings.language : detectLang(rawText);
+      const baseSnap = arbSnapshot();
+      const baseTopicHistory = (state.topicHistory || []).slice();
+      const baseTurn = state.turn;
+      const results = [];
+      let mainAsk = null;
+      let mainText = null;
+      let prevAsk = null;
+      let prevText = null;
+      let lastAskAny = null;
+      let lastTextAny = null;
+      for (const ask of asks) {
+        let prompt = ask;
+        let directResult = null;
+        const translateEn = ask.match(
+          /translate\s+["“]([^"”]+)["”]\s+into Japanese/i);
+        if (translateEn) prompt = translateEn[1] + 'について教えて。';
+        else if ((mainAsk || lastAskAny) && splitDependent(ask) &&
+                 !(/BPM|\d+\s*(円|%|パーセント|秒|分|人)/i.test(ask) &&
+                   !/「[^」]+」/.test(ask))) {
+          const contextAsk = mainAsk || lastAskAny;
+          const contextText = mainText || lastTextAny || '';
+          if (/(example sentence|an example|use it in a sentence|例文)/i.test(ask) &&
+              !/使い方の例|テスト例|使用例/.test(ask)) {
+            // Carry the target word and its answered form into the
+            // example ask. Even when the first part failed, the word
+            // named there is enough to answer this part on its own.
+            const formM = contextText.match(/is\s+["“]([a-z]{2,20})["”]/i) ||
+              contextText.match(/は[「『]([a-z]{2,20})[」』]/);
+            const targetM = contextAsk.match(
+              /(?:past tense|past participle|present participle)\s+of\s+["“']?([a-z]{2,20})/i) ||
+              contextAsk.match(/[「『]([a-z]{2,20})[」』]/i) ||
+              contextAsk.match(/["“]([a-z]{2,20})["”]/);
+            const word = (formM && formM[1]) || (targetM && targetM[1]);
+            const verbFormAsk =
+              /past tense|past participle|present participle|過去形|過去分詞|ing形/i
+                .test(contextAsk);
+            if (word && verbFormAsk) {
+              // Build the example from the answered form directly, so
+              // the sentence actually uses the form instead of talking
+              // about the word.
+              const w = word.toLowerCase();
+              const kind = /past participle|過去分詞/i.test(contextAsk)
+                ? 'participle'
+                : /present participle|ing形/i.test(contextAsk)
+                  ? 'ing' : 'past';
+              directResult = { intent: 'generate', confidence: 0.92,
+                text: (lang === 'en' ? 'Example: ' : '例文: ') +
+                  enr2VerbExample(w, kind) };
+              prompt = ask;
+            } else {
+              prompt = word
+                ? (lang === 'en'
+                    ? 'Give me an example sentence using "' +
+                      word.toLowerCase() + '".'
+                    : '「' + word.toLowerCase() + '」を使った例文をください。')
+                : contextAsk.replace(/[。！？!?]+$/, '') + '。' + ask;
+            }
+          } else if (/(追いメッセージ|追い文)/.test(ask)) {
+            // Self-contained follow-up ask: prepending the first ask
+            // makes the generator repeat the first artifact.
+            prompt = ask;
+          } else if (/との違い|との差/.test(ask)) {
+            const topic = (contextAsk.match(/^(.+?)を(?:説明|教えて|解説)/) || [])[1];
+            const other = (ask.match(/^(.+?)との(?:違い|差)/) || [])[1];
+            prompt = topic && other
+              ? topic + 'と' + other + 'の違いを教えて。' : ask;
+          } else if (/も教えて/.test(ask) && /英語で/.test(contextAsk) &&
+                     !/英語で/.test(ask)) {
+            prompt = ask.replace(/も教えて/, 'を英語で教えて');
+          } else if (/件名/.test(ask)) {
+            prompt = contextAsk.replace(/[。！？!?]+$/, '') + '。' + ask;
+          } else {
+            prompt = contextAsk.replace(/[。！？!?]+$/, '') + '。' + ask;
+            if (contextText && /(短い版|短く|要約|書き直し|英訳|翻訳)/.test(ask))
+              prompt += '\n対象の文章: 「' + contextText.slice(0, 1200) + '」';
+          }
+        }
+        arbRestore(baseSnap);
+        state.topicHistory = baseTopicHistory.slice();
+        state.splitDepth = 1;
+        let r = null;
+        let error = null;
+        if (directResult) r = directResult;
+        else {
+          try { r = reply(prompt); } catch (e) { error = e; }
+        }
+        // A dependent part that failed on its own gets one retry with
+        // the previous ask as context before it is named as not done.
+        if ((!r || r.intent === 'unknown') && !error &&
+            (mainAsk || lastAskAny) && prompt === ask &&
+            splitDependent(ask)) {
+          arbRestore(baseSnap);
+          state.topicHistory = baseTopicHistory.slice();
+          state.splitDepth = 1;
+          const retryPrompt = (mainAsk || lastAskAny)
+            .replace(/[。！？!?]+$/, '') +
+            (lang === 'en' ? '. ' : '。') + ask;
+          try {
+            const retry = reply(retryPrompt);
+            if (retry && retry.intent !== 'unknown') {
+              r = retry;
+              prompt = retryPrompt;
+            }
+          } catch (e) { /* keep the first result */ }
+        }
+        const postSnap = arbSnapshot();
+        const postTopicHistory = (state.topicHistory || []).slice();
+        arbRestore(baseSnap);
+        state.topicHistory = baseTopicHistory.slice();
+        delete state.splitDepth;
+        results.push({ ask, prompt, result: r, error,
+          postSnap, postTopicHistory });
+        lastAskAny = ask;
+        lastTextAny = r ? r.text : null;
+        if (r && r.intent !== 'unknown') {
+          if (!mainAsk) { mainAsk = ask; mainText = r.text; }
+          prevAsk = ask;
+          prevText = r.text;
+        }
+      }
+      // Final checklist: per-ask forbidden terms from the ledger, and
+      // explicit naming of any part that could not be done.
+      const sections = [];
+      const checklist = [];
+      let verify = null;
+      let action = null;
+      let source = null;
+      let topic = null;
+      let lastGood = null;
+      results.forEach((item, i) => {
+        const r = item.result;
+        const led = arbLedgerFrom([item.ask]);
+        let body = r ? String(r.text || '') : '';
+        let failed = !r || r.intent === 'unknown' || !body.trim();
+        const mainItem = results.find(x => x.result &&
+          x.result.intent !== 'unknown');
+        const mainBody = mainItem ? String(mainItem.result.text || '') : '';
+        const codeOf = (x) => (x.match(/```[\s\S]*?```/) || [''])[0]
+          .replace(/\s+/g, '');
+        const repeatsMain = i > 0 && mainBody &&
+          (body.replace(/\s+/g, '') === mainBody.replace(/\s+/g, '') ||
+           (codeOf(body) && codeOf(body) === codeOf(mainBody)));
+        if (!failed && repeatsMain && /件名/.test(item.ask)) {
+          const topic = mainItem.ask
+            .replace(/(を書いて|を考えて|お願い).*$/, '')
+            .replace(/への/, 'への');
+          const countMatch = item.ask.match(/(\d+)\s*案/);
+          const count = Math.min(5, Math.max(1,
+            countMatch ? Number(countMatch[1]) : 3));
+          const seeds = [
+            topic + 'のご連絡',
+            topic + 'について',
+            '【ご連絡】' + topic,
+            topic + 'のお願い',
+            topic + 'の件',
+          ];
+          body = '件名案:\n' + seeds.slice(0, count)
+            .map((x, n) => (n + 1) + '. ' + x).join('\n');
+        } else if (!failed && repeatsMain &&
+                   /(使い方の例|テスト例|使用例)/.test(item.ask)) {
+          const fn = (mainBody.match(/function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/) || []);
+          if (fn[1]) {
+            const arg = /number|array|list|items|values/i.test(fn[2] || '')
+              ? '[1, 2, 3, 4]'
+              : /str|text|word/i.test(fn[2] || '') ? '"abc"' : '';
+            body = '使い方の例:\n```javascript\nconsole.log(' + fn[1] +
+              '(' + arg + '));\n```';
+          }
+        } else if (!failed && /job interview/i.test(item.ask) &&
+                   /phrases/i.test(item.ask) &&
+                   !/interview|experience|strength/i.test(body)) {
+          body = 'Useful phrases for a job interview:\n' +
+            '1. Thank you for giving me this opportunity.\n' +
+            '2. My strength is that I learn quickly and work well with others.\n' +
+            '3. Could you tell me more about the team and the role?';
+        } else if (!failed && i > 0 && /(短い版|短く)/.test(item.ask) &&
+                   mainBody && body.length >= mainBody.length) {
+          const sentences = mainBody
+            .replace(/^下書きを置くね。\s*/, '')
+            .split(/(?<=。)/).map(x => x.trim()).filter(Boolean);
+          if (sentences.length)
+            body = '短い版:\n' + sentences.slice(0, 2).join('\n');
+        }
+        const forbHit = led.forbidden.filter(term => term && body.includes(term));
+        checklist.push({ ask: item.ask, intent: r ? r.intent : 'error',
+          failed, forbiddenHit: forbHit });
+        if (failed) {
+          body = lang === 'en'
+            ? 'I could not do this part: "' + item.ask + '". ' +
+              (item.error ? 'It failed with an error: ' + item.error.message + '.'
+                : 'I do not have a reliable way to answer it yet.')
+            : 'この部分はできなかった: 「' + item.ask + '」。' +
+              (item.error ? '実行中にエラーになった: ' + item.error.message + '。'
+                : 'まだ確実に答える方法を持っていない。');
+        }
+        sections.push((i + 1) + ') ' + body);
+        if (r && !failed) {
+          lastGood = item;
+          if (!verify && r.verify) verify = r.verify;
+          if (!action && r.action) action = r.action;
+          if (r.source) source = r.source;
+          if (r.topic) topic = r.topic;
+        }
+      });
+      const answer = sections.join('\n\n');
+      // Adopt the last successful artifact state, then overwrite the
+      // turn-level fields with the composite turn.
+      if (lastGood) {
+        arbRestore(lastGood.postSnap);
+        state.topicHistory = lastGood.postTopicHistory.slice();
+      } else {
+        arbRestore(baseSnap);
+        state.topicHistory = baseTopicHistory.slice();
+      }
+      delete state.splitDepth;
+      state.turn = baseTurn + 1;
+      state.lang = lang;
+      state.lastUserText = String(rawText || '').trim();
+      state.lastAnswerText = answer;
+      state.recentTurns = (state.recentTurns || [])
+        .filter(t => t.user !== state.lastUserText);
+      state.recentTurns.push({ user: state.lastUserText, answer,
+        intent: 'generate' });
+      if (state.recentTurns.length > 12)
+        state.recentTurns.splice(0, state.recentTurns.length - 12);
+      const intents = results.map(x => x.result && x.result.intent)
+        .filter(x => x && x !== 'unknown');
+      const intent = intents.length ? 'generate' : 'unknown';
+      if (intents.some(x => ['code', 'generate', 'diagnose'].includes(x)))
+        state.lastGenerated = { intent: 'generate',
+          request: state.lastUserText, answer, turn: state.turn };
+      if (intent === 'unknown')
+        state.lastUnknown = { text: state.lastUserText,
+          subject: subjectOf(state.lastUserText), turn: state.turn };
+      const trace = { intent, steps: [
+          'split request: ' + asks.length + ' parts, cap ' + SPLIT_MAX_PARTS],
+        hits: [], nbTop: null,
+        split: { parts: asks.length, asks,
+          checklist,
+          failed: checklist.filter(c => c.failed).length } };
+      const confidence = results.length
+        ? Math.min(...results.map(x =>
+            x.result && x.result.confidence != null
+              ? x.result.confidence : 0.3))
+        : 0.3;
+      return { text: answer, intent, confidence, trace,
+        verify: verify || null, action: action || null,
+        source: source || null, topic: topic || null };
+    }
     function reply(rawText) {
+      if (!state.splitDepth) {
+        const asks = splitSegments(rawText);
+        if (asks) return splitReply(rawText, asks);
+      }
       state.turn++;
       let text = String(rawText || '').trim();
       const trace = { intent: 'unknown', steps: [], hits: [], nbTop: null };
@@ -34676,8 +35691,8 @@ return null;
           (/計算|たす|ひく|かける|わる|足す|引く|掛ける|割る|で割|を割|[+\-*/×÷^%]/.test(text))) {
         trace.steps.push(`計算式として解析：${calc.expr}`);
         for (const s of calc.steps) trace.steps.push(`計算ステップ：${s}`);
-        const detail = calc.steps.length > 1 ? `途中の計算は、${calc.steps.join('、')}。` : '';
-        return done(`答えは${calc.fmt(calc.value)}だよ。${detail}`, 'calc', 1, null);
+        const detail = calc.steps.length ? `途中の計算は、${calc.steps.join('、')}。` : '';
+        return done(`答えは${calc.fmt(calc.value)}だよ。${detail}${calc.rounded ? `小数では約${Math.round(calc.value * 1e10) / 1e10}で、丸めた値だよ。` : ''}`, 'calc', 1, null);
       }
       // --- code generation ---
       const codeJa = trace.arbSkipGen ? null : tryCodeGen(text, 'ja', trace);
@@ -35120,8 +36135,10 @@ return null;
         let added = 0;
         for (const e of list) {
           if (!e || !e.title || !e.body) continue;
-          packEntries.push(sanitizePackEntry(e,
-            'pack-' + Date.now() + '-' + added, null));
+          const clean = sanitizePackEntry(e,
+            'pack-' + Date.now() + '-' + added, null);
+          if (!clean) continue;
+          packEntries.push(clean);
           added++;
         }
         if (added) syncEntries();
@@ -35164,6 +36181,7 @@ return null;
 
   return { createEngine, parseCalc, detectLang, APP_VERSION, INDEX_VERSION,
     indexFingerprint, parseCpack, CPACK_FORMAT, CPACK_VERSION,
+    OFFICIAL_PACKS, officialPackClaim, validateStoredPack,
     _nb: nb, _ngrams: ngrams };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ComfyEngine;
@@ -36069,13 +37087,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
   // A pack the visitor later deletes stays deleted, because its id
   // remains in the seed record. A pack that fails to download is left
   // out of the record, so a later visit retries just the missing ones.
+  // Downloaded bytes must match a known official release hash for that
+  // exact pack id before anything is parsed or saved, so a tampered
+  // file on the server can never reach the shelf or the selection.
+  // Requires the v2.2 Core helpers ComfyEngine.OFFICIAL_PACKS and
+  // sha256Hex from the same HTML file.
   const ONLINE_SEED_KEY = 'comfyprism.onlineSeed.v1';
   const OFFICIAL_ONLINE_PACKS = [
-    { id: 'coding', file: 'Workbench.cpack', name: 'Workbench', bytes: 2554821 },
+    { id: 'study', file: 'Atlas.cpack', name: 'Atlas', bytes: 7663499 },
+    { id: 'music', file: 'Groovebox.cpack', name: 'Groovebox', bytes: 1072843 },
     { id: 'writing', file: 'Inkwell.cpack', name: 'Inkwell', bytes: 1256742 },
     { id: 'english', file: 'Passport.cpack', name: 'Passport', bytes: 2006968 },
-    { id: 'music', file: 'Groovebox.cpack', name: 'Groovebox', bytes: 1072843 },
-    { id: 'study', file: 'Atlas.cpack', name: 'Atlas', bytes: 7663499 },
+    { id: 'coding', file: 'Workbench.cpack', name: 'Workbench', bytes: 2554821 },
   ];
   let onlineSeedOverlay = null;
   let onlineSeedNotice = '';
@@ -36133,16 +37156,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       onlineSeedNotice = '';
     }
   }
-  async function fetchOfficialPackText(pack, onProgress) {
+  async function fetchOfficialPackBytes(pack, onProgress) {
     const response = await fetch('packs/' + pack.file, {
       credentials: 'same-origin',
     });
     if (!response.ok)
       throw new Error('HTTP ' + response.status);
     if (!response.body || !response.body.getReader) {
-      const text = await response.text();
-      onProgress(pack.bytes, pack.bytes);
-      return text;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      onProgress(bytes.byteLength, pack.bytes);
+      return bytes;
     }
     const reader = response.body.getReader();
     const chunks = [];
@@ -36160,10 +37183,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    return new TextDecoder('utf-8').decode(bytes);
+    return bytes;
   }
   async function seedOfficialPacksOnline() {
-    const result = { seeded: 0, failed: [] };
+    const result = { seeded: 0, failed: [], unverified: [] };
     if (!/^https?:$/.test(window.location.protocol)) return result;
     let doneIds = new Set();
     try {
@@ -36213,7 +37236,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       const pack = missing[index];
       try {
         paint(pack, index, 0);
-        const text = await fetchOfficialPackText(pack,
+        const bytes = await fetchOfficialPackBytes(pack,
           (received) => paint(pack, index, received));
         ui.status.textContent = onlineSeedText(
           'Preparing ' + pack.name + ' (' + (index + 1) + ' of ' +
@@ -36221,34 +37244,60 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
           pack.name + ' を準備中（' + (index + 1) + ' / ' +
             missing.length + '）');
         await new Promise((resolve) => setTimeout(resolve, 0));
+        // Verify the exact downloaded bytes against the known official
+        // releases for this pack id. Nothing is parsed or saved before
+        // this check passes.
+        const official = ComfyEngine.OFFICIAL_PACKS &&
+          ComfyEngine.OFFICIAL_PACKS[pack.id];
+        const digest = await sha256Hex(bytes);
+        if (!official || !official.hashes.includes(digest)) {
+          const err = new Error('official pack verification failed');
+          err.onlineSeedUnverified = true;
+          throw err;
+        }
+        const text = new TextDecoder('utf-8').decode(bytes);
         const parsed = ComfyEngine.parseCpack(text);
         if (!parsed.ok) throw new Error(parsed.error);
-        if (!parsed.pack.manifest || parsed.pack.manifest.id !== pack.id)
+        if (!parsed.pack.manifest || parsed.pack.manifest.id !== pack.id ||
+            ComfyEngine.officialPackClaim(parsed.pack.manifest) !== pack.id)
           throw new Error('unexpected pack id');
         const newPack = { ...parsed.pack, importedAt: Date.now(),
           fileName: pack.file };
         const key = packIdentity(newPack);
         const meta = packMetaOf(newPack);
-        shelf = shelf.some((m) => m.key === key)
+        const nextShelf = shelf.some((m) => m.key === key)
           ? shelf.map((m) => (m.key === key ? meta : m))
           : [...shelf, meta];
-        loadedPacks.set(key, newPack);
+        // Commit order: body first, then shelf metadata, and only then
+        // the in-memory shelf and loaded cartridges. A failure leaves
+        // the previous state untouched and the pack unselected.
         const bodySaved = await idb.put('packs', newPack, key);
-        const shelfSaved = await saveShelf();
+        const shelfSaved = bodySaved &&
+          await idb.put('meta', nextShelf, 'shelf');
         if (!bodySaved || !shelfSaved)
           throw new Error(onlineSeedText(
             'could not save in this browser',
             'このブラウザに保存できませんでした'));
+        shelf = nextShelf;
+        loadedPacks.set(key, newPack);
         doneIds.add(pack.id);
         saveSeedRecord();
         result.seeded++;
       } catch (e) {
         result.failed.push(pack.name);
+        if (e && e.onlineSeedUnverified) result.unverified.push(pack.name);
       }
       completedBytes += pack.bytes;
       ui.bar.style.width = Math.min(100,
         Math.round(completedBytes / totalBytes * 100)) + '%';
     }
+    const unverifiedNote = result.unverified.length
+      ? onlineSeedText(
+          ' ' + result.unverified.join(', ') +
+            ' did not match the official release, so it was not saved.',
+          result.unverified.join('、') +
+            ' は公式リリースと一致しなかったため、保存しませんでした。')
+      : '';
     if (result.seeded && !result.failed.length) {
       onlineSeedNotice = onlineSeedText(
         'All five official packs are loaded and saved in this browser.',
@@ -36258,19 +37307,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
         'Loaded ' + result.seeded + ' official pack' +
           (result.seeded === 1 ? '' : 's') + '. Could not download ' +
           result.failed.join(', ') +
-          '. Reload later to retry the missing packs.',
+          '. Reload later to retry the missing packs.' + unverifiedNote,
         '公式パックを' + result.seeded + '点読み込みました。' +
           result.failed.join('、') +
-          ' はダウンロードできませんでした。再読み込みで再試行します。');
+          ' はダウンロードできませんでした。再読み込みで再試行します。' + unverifiedNote);
     } else if (result.failed.length) {
       onlineSeedNotice = onlineSeedText(
         'Could not download the official packs (' +
           result.failed.join(', ') +
           '). ComfyPrism will start with what is already here. ' +
-          'Reload later to retry.',
+          'Reload later to retry.' + unverifiedNote,
         '公式パックをダウンロードできませんでした（' +
           result.failed.join('、') +
-          '）。今ある状態で開始します。再読み込みで再試行します。');
+          '）。今ある状態で開始します。再読み込みで再試行します。' + unverifiedNote);
     }
     ui.status.textContent = onlineSeedText('Building The Index',
       '索引を構築中');
@@ -36279,19 +37328,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
   }
   const onlineSeedResult = await seedOfficialPacksOnline();
 
+
   let activePackKey = storage.get('comfyprism.activePack');
+  if (onlineSeedResult.seeded > 0) {
+    // Newly seeded packs start inserted together, ready to use.
+    activePackKey = '__all__';
+    storage.set('comfyprism.activePack', activePackKey);
+  }
   if (activePackKey && activePackKey !== '__none__' &&
       activePackKey !== '__all__' &&
       !shelf.some((meta) => meta.key === activePackKey)) {
     // v1.0 stored a name|time|count key; fall back to a sane selection.
     activePackKey = shelf.length === 1 ? shelf[0].key
       : shelf.length ? '__all__' : null;
-  }
-  if (onlineSeedResult.seeded > 0) {
-    // Match the multi-pack import default: newly seeded packs start
-    // inserted together, ready to use on the first screen.
-    activePackKey = '__all__';
-    storage.set('comfyprism.activePack', activePackKey);
   }
   function selectionKeys() {
     if (activePackKey === '__none__') return [];
@@ -36754,6 +37803,62 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
   // Import one or many pack files. A pack whose identity is already on
   // the shelf replaces the old copy (that is how pack updates land);
   // duplicates never accumulate.
+  // SHA-256 hex of raw bytes. WebCrypto first; a compact fallback covers
+  // contexts without crypto.subtle (some file:// and older Safari), so an
+  // official pack claim can always be checked. Only official claims pay.
+  async function sha256Hex(bytes) {
+    if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+      const buf = await crypto.subtle.digest('SHA-256', bytes);
+      return [...new Uint8Array(buf)]
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    const K = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,
+      0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+      0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,
+      0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,
+      0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,
+      0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,
+      0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,
+      0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+      0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,
+        h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+    const len = bytes.length;
+    const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+    padded.set(bytes);
+    padded[len] = 0x80;
+    const dv = new DataView(padded.buffer);
+    dv.setUint32(padded.length - 4, (len << 3) >>> 0);
+    dv.setUint32(padded.length - 8, Math.floor(len / 0x20000000));
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let off = 0; off < padded.length; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15] >>> 3);
+        const s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2] >>> 10);
+        w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+      }
+      let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+      }
+      h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+      h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+    }
+    return [h0,h1,h2,h3,h4,h5,h6,h7]
+      .map((x) => x.toString(16).padStart(8, '0')).join('');
+  }
+
   async function importPackFiles(fileList) {
     const files = [...(fileList || [])];
     if (!files.length) return;
@@ -36762,13 +37867,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
       try {
         if (file.size > 32 * 1024 * 1024)
           throw new Error(t('packTooBig')(file.name));
-        const text = await file.text();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const text = new TextDecoder().decode(bytes);
         const trimmed = text.trim();
         let newPack, summary = null;
         if (/\.cpack$/i.test(file.name) ||
             (trimmed.startsWith('{') && trimmed.includes('comfyprism.cpack'))) {
           const parsed = ComfyEngine.parseCpack(text);
           if (!parsed.ok) throw new Error(parsed.error);
+          // A pack claiming an official identity must be a known official
+          // release, byte for byte. Anything else is refused whole, so a
+          // spoof can never replace the real cartridge on the shelf.
+          const claim = ComfyEngine.officialPackClaim(parsed.pack.manifest);
+          if (claim) {
+            const digest = await sha256Hex(bytes);
+            if (!ComfyEngine.OFFICIAL_PACKS[claim].hashes.includes(digest))
+              throw new Error('This pack claims to be the official ' +
+                ComfyEngine.OFFICIAL_PACKS[claim].proper +
+                ' pack, but it is not a known official release. ' +
+                'Nothing was imported.');
+          }
           newPack = { ...parsed.pack, importedAt: Date.now(), fileName: file.name };
           summary = parsed.summary;
         } else if (/\.(jsonl|json|txt)$/i.test(file.name)) {
@@ -36777,7 +37895,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
           else list = trimmed.split(/\r?\n/).filter((l) => l.trim())
             .map((l) => JSON.parse(l));
           if (!Array.isArray(list)) throw new Error('not a list of entries');
-          const valid = list.filter((e) => e && e.title && e.body);
+          // Same strict field caps as a .cpack, whole file or nothing.
+          const checked = ComfyEngine.validateStoredPack({
+            manifest: { id: 'jsonl-' + file.name.toLowerCase() },
+            entries: list, engine: {} });
+          if (!checked.ok) throw new Error(checked.error);
+          const valid = checked.pack.entries;
           if (!valid.length)
             throw new Error('no valid entries (each needs a title and a body)');
           newPack = { entries: valid, importedAt: Date.now(),
@@ -36788,11 +37911,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
         const key = packIdentity(newPack);
         const existing = shelf.find((m) => m.key === key);
         const meta = packMetaOf(newPack);
+        // Atomic commit: the body lands in IndexedDB first, and only then
+        // do the shelf and the loaded cartridges change. A failure leaves
+        // the previous pack exactly as it was.
+        await idb.put('packs', newPack, key);
         shelf = existing
           ? shelf.map((m) => (m.key === key ? meta : m))
           : [...shelf, meta];
         loadedPacks.set(key, newPack);
-        await idb.put('packs', newPack, key);
         done.push({ key, name: packDisplayName(meta), updated: !!existing,
           oldVersion: existing && existing.manifest
             ? existing.manifest.version : null,
@@ -37405,8 +38531,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     return row;
   }
 
-  // Run generated JS in a throwaway Worker; report the real result into the
-  // reasoning panel (visible when "Show reasoning" is on).
+  // Run generated JS in a throwaway opaque-origin sandbox frame; report
+  // the real result into the reasoning panel (visible when "Show
+  // reasoning" is on).
   function verifyGeneratedCode(r, msg, row) {
     if (!r.verify || r.verify.lang !== 'javascript') return;
     const finish = (text) => {
@@ -37430,44 +38557,64 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     };
     const cases = (r.verify.cases && r.verify.cases.length)
       ? r.verify.cases : [r.verify];
-    let worker;
-    try {
-      const calls = cases.map(c => '(' + c.call + ')').join(',');
-      const src = 'self.fetch=undefined;self.XMLHttpRequest=undefined;' +
-        'self.WebSocket=undefined;self.importScripts=undefined;' +
-        'self.EventSource=undefined;\n' + r.verify.code +
-        '\n;postMessage((function(){try{return{ok:true,values:[' + calls +
-        ']};}catch(e){return{ok:false,error:String(e)};}})());';
-      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-    } catch (e) {
-      finish('code verification (Worker): could not start a Worker, so this is unverified');
-      return;
-    }
-    const timeout = setTimeout(() => {
-      worker.terminate();
-      finish('code verification (Worker): timed out, so this is unverified');
-    }, 2000);
-    worker.onmessage = (ev) => {
-      clearTimeout(timeout);
-      worker.terminate();
+    // Generated code runs in an opaque-origin sandbox frame: no
+    // allow-same-origin, so it cannot reach this app's IndexedDB,
+    // localStorage, or DOM, and CSP blocks every connection. Only a
+    // nonce-tagged result message comes back.
+    const nonce = 'v' + Date.now() + '-' + Math.floor(Math.random() * 1e9);
+    const calls = cases.map(c => '(' + c.call + ')').join(',');
+    const inner = 'self.fetch=undefined;self.XMLHttpRequest=undefined;' +
+      'self.WebSocket=undefined;self.EventSource=undefined;' +
+      'self.indexedDB=undefined;\n' + r.verify.code +
+      '\n;try{var __values=[' + calls + '];' +
+      'parent.postMessage({nonce:' + JSON.stringify(nonce) +
+      ',ok:true,values:JSON.parse(JSON.stringify(__values))},"*");}' +
+      'catch(e){parent.postMessage({nonce:' + JSON.stringify(nonce) +
+      ',ok:false,error:String(e).slice(0,300)},"*");}';
+    const frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'display:none;width:0;height:0;border:0;';
+    frame.srcdoc = '<!doctype html><meta http-equiv="Content-Security-Policy" ' +
+      'content="default-src \'none\'; script-src \'unsafe-inline\'; ' +
+      'connect-src \'none\'; form-action \'none\'; base-uri \'none\'">' +
+      '<script>' + inner.replace(/<\/script/gi, '<\\/script') +
+      '<\/script>';
+    let settled = false;
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      frame.remove();
+    };
+    const onMessage = (ev) => {
+      if (settled || ev.source !== frame.contentWindow) return;
       const res = ev.data || {};
+      if (res.nonce !== nonce) return;
+      settled = true;
+      clearTimeout(timeout);
+      cleanup();
       if (!res.ok) {
-        finish(`code verification (Worker): ${r.verify.call} threw an error (${res.error})`);
+        finish('code verification (sandbox): ' + r.verify.call +
+          ' threw an error (' + String(res.error || '').slice(0, 300) + ')');
         return;
       }
-      const values = res.values || [res.value];
+      const values = Array.isArray(res.values) ? res.values.slice(0, 8) : [];
       const passed = cases.filter((c, i) =>
         JSON.stringify(values[i]) === JSON.stringify(c.expect)).length;
       const detail = cases.map((c, i) =>
-        `${c.call} = ${JSON.stringify(values[i])} (expected ${JSON.stringify(c.expect)})`
-      ).join('; ');
-      finish(`code verification (Worker): ${passed}/${cases.length} cases match — ${detail}`);
+        c.call + ' = ' + JSON.stringify(values[i]) +
+        ' (expected ' + JSON.stringify(c.expect) + ')'
+      ).join('; ').slice(0, 600);
+      finish('code verification (sandbox): ' + passed + '/' + cases.length +
+        ' cases match: ' + detail);
     };
-    worker.onerror = () => {
-      clearTimeout(timeout);
-      worker.terminate();
-      finish('code verification (Worker): runtime error, so this is unverified');
-    };
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      finish('code verification (sandbox): timed out, so this is unverified');
+    }, 2000);
+    window.addEventListener('message', onMessage);
+    document.body.appendChild(frame);
   }
 
   // ---------- sending ----------
@@ -37682,6 +38829,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ComfyPrism
     }
   }
   async function applyBackupData(data) {
+    // Every restored pack passes the same strict validation as a fresh
+    // import, before any current data changes. A pack claiming an
+    // official identity must match a known official content digest,
+    // since a backup carries no original file bytes to hash.
+    const validatedPacks = [];
+    for (const pack of Array.isArray(data.packs) ? data.packs : []) {
+      if (!pack || typeof pack !== 'object') continue;
+      const checked = ComfyEngine.validateStoredPack(pack);
+      if (!checked.ok) throw new Error(checked.error);
+      if (checked.officialClaim) {
+        const core = { manifest: checked.pack.manifest,
+          lexicon: checked.pack.lexicon, entries: checked.pack.entries,
+          engine: checked.pack.engine };
+        const digest = await sha256Hex(
+          new TextEncoder().encode(JSON.stringify(core)));
+        if (!ComfyEngine.OFFICIAL_PACKS[checked.officialClaim]
+              .contentDigests.includes(digest))
+          throw new Error('This backup contains a pack claiming to be ' +
+            'the official ' +
+            ComfyEngine.OFFICIAL_PACKS[checked.officialClaim].proper +
+            ' pack, but its contents are not a known official release. ' +
+            'Nothing was changed.');
+      }
+      validatedPacks.push(checked.pack);
+    }
+    data = { ...data, packs: validatedPacks };
     // settings first so theme/tone flip immediately
     comfySettings.set(data.settings || {});
     // chats
