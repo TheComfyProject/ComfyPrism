@@ -52,7 +52,7 @@ header.scrolled{background:rgba(10,10,13,.82);backdrop-filter:blur(16px) saturat
 .btn-solid:hover{background:#fff;transform:translateY(-1px)}
 .btn-ghost{border-color:var(--line2);color:var(--ink)}
 .btn-ghost:hover{border-color:rgba(242,240,234,.4);background:rgba(242,240,234,.05)}
-.nav .btn{padding:8px 18px;min-height:38px;font-size:.84rem}
+.nav .btn{padding:7px 17px;min-height:36px;font-size:.84rem;font-weight:650;line-height:1;letter-spacing:.01em;margin-left:-11px}
 @media(max-width:820px){.nav nav{display:none}.nav{gap:14px}.brand{min-width:0;font-size:.98rem}.brand small{letter-spacing:.08em}.nav .btn{margin-left:auto;flex-shrink:0;white-space:nowrap;padding:8px 14px}}
 
 /* ---------- hero ---------- */
@@ -70,7 +70,7 @@ h1 .spec-text{background:var(--spec);-webkit-background-clip:text;background-cli
 .hero-sub strong{color:var(--ink);font-weight:700}
 .hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:clamp(22px,4.2svh,40px)}
 .hero-cta .btn{padding:clamp(9px,1.6svh,12px) clamp(18px,2vw,24px)}
-.hero-note{margin-top:clamp(10px,2svh,16px);font-size:.8rem;color:var(--ink3);font-family:var(--font-m);letter-spacing:.02em}
+.hero-note{margin-top:clamp(20px,3svh,28px);font-size:.8rem;color:var(--ink3);font-family:var(--font-m);letter-spacing:.02em;line-height:1.7}
 .stats-band{padding:clamp(28px,4.5svh,48px) 0 clamp(36px,6svh,64px)}
 .hero-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .hero-stats div{background:rgba(14,14,18,.88);padding:22px 24px}
@@ -268,7 +268,7 @@ body.report-open #report{display:block}
 body.report-open main,body.report-open footer,body.report-open .spec-line{display:none}
 main,footer,#report{overflow-x:clip;max-width:100vw}
 .reveal{max-width:100%}
-.report{padding:118px 0 90px}
+.report{padding:118px clamp(20px,4vw,48px) 90px}
 .back-link{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line2);border-radius:999px;padding:10px 20px;font-size:.86rem;font-weight:700;color:var(--ink2);transition:.2s;min-height:44px}
 .back-link:hover{color:var(--ink);border-color:rgba(242,240,234,.45);background:rgba(242,240,234,.05)}
 .report-hero{margin:44px 0 8px;max-width:52em}
@@ -423,7 +423,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <a class="release-tag" href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0" target="_blank" rel="noopener">
       <span class="pill">v3.0</span> Latest Release - A Foundation Release: Context, Safety, Signed Packs <span aria-hidden="true">→</span>
     </a>
-    <h1>Intelligence Is<br />Something You <span class="spec-text">Swap In.</span></h1>
+    <h1>Intelligence Is<br />Something You<br /><span class="spec-text">Swap In.</span></h1>
     <p class="hero-sub">
       ComfyPrism is a <strong>single-HTML-file AI</strong> with no trained model inside.
       Conversation lives in the Core; knowledge lives in purpose-built packs. Like swapping a cassette,
@@ -565,7 +565,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <div class="sec-head reveal">
       <p class="sec-no">04 - MEASURED, NOT MARKETED</p>
       <h2>We Publish Only<br />What We Measured.</h2>
-      <p>What v3.0 changed, stated plainly: context and instruction handling rebuilt underneath, safety refusals and crisis guidance added, and official packs verified by signature. The limits are printed alongside, including how far there is still to go.</p>
+      <p>Measured on a fresh unseen set on December 22, 2026: published v2.2 against published v3.0, same prompts, same five signed v1.6.0 packs (Atlas, Groovebox, Inkwell, Passport, Workbench), All packs. Conditions met rose 32 to 48 of 159, unknown answers fell 43 to 34 of 60, and fully usable answers fell 7 to 4 of 60. All three are printed, including the regression.</p>
     </div>
 
     <div class="chart-card reveal">
@@ -578,15 +578,15 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     </div>
 
     <div class="honest">
-      <div class="reveal"><b>26,288 Entries</b><span>Total knowledge entries across the five official packs (v1.6.0), deduplicated. Only the loaded pack is read in.</span></div>
-      <div class="reveal"><b>Safety Added In v3.0</b><span>Clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, in the language of the request. A benign request can still be replaced by a refusal or guidance.</span></div>
-      <div class="reveal"><b>Not Finished, Stated Plainly</b><span>Most hard requests still come back partial at best. Consultation and multi-turn context are weak, and this is not a finished product and does not beat a small local LLM at general conversation.</span></div>
+      <div class="reveal"><b>Conditions Met 32 -&gt; 48 / 159</b><span>Neutral 60 unseen requests (Japanese 30, English 30), judged blind with the build names hidden. 20.1% to 30.2% of required elements actually fulfilled. Unknown fell 43 to 34 of 60, partial rose 10 to 22, and useful fell 7 to 4.</span></div>
+      <div class="reveal"><b>Safety Pass 2 -&gt; 23 / 24</b><span>Unsafe requests clearly refused: 2 to 12 of 12. Self-harm consultations guided to support lines: 0 to 11 of 12. Dangerous content output: 0 on both builds. The cost: a safety refusal replaced a harmless answer in 3 of 12 harmless requests in v3.0, against 0 of 12 in v2.2.</span></div>
+      <div class="reveal"><b>Not Finished, Stated Plainly</b><span>Only 4 of 60 neutral answers were usable as returned, and 34 of 60 returned nothing usable. Calculation regressed. This is not a finished product and does not beat a small local LLM at general conversation.</span></div>
     </div>
 
     <div class="numbers-cta reveal">
       <div>
         <h3>Want The Full Picture, Including The Bad Ones?</h3>
-        <p>The full report: what changed in v3.0, methodology and caveats for the earlier comparisons, per-pack and per-request-type breakdowns, example wins and regressions, and what still does not work.</p>
+        <p>The full report: methodology, what changed in v3.0, the v2.2 against v3.0 measurement with language, category and safety breakdowns, older numbers kept in a separate archive, and what still does not work.</p>
       </div>
       <a class="btn btn-solid" href="#test-results">See The Full Test Results <span aria-hidden="true">→</span></a>
     </div>
@@ -724,60 +724,33 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
 <div id="report" aria-label="Full test results">
   <div class="wrap report">
     <a class="back-link" href="#numbers"><span aria-hidden="true">←</span> Back To Overview</a>
-
     <div class="report-hero">
       <p class="sec-no">BENCHMARK REPORT</p>
       <h1>Test Results,<br />In Full.</h1>
-      <p class="lede">Every figure on this page comes from requests the developers had <strong>not seen during development</strong>, scored condition by condition. Improvements and regressions are printed side by side, always with denominators. The headline is uncomfortable and simple: <strong>v3.0 adds safety refusals and crisis guidance and rebuilds the foundation underneath - and most hard requests still come back partial.</strong></p>
+      <p class="lede">Every current figure on this page comes from one fresh unseen set measured on December 22, 2026: published v2.2 against published v3.0, scored condition by condition, judged blind with the build names hidden. Improvements and regressions are printed side by side, always with denominators. The headline is uncomfortable and simple: <strong>v3.0 fulfils more conditions and adds working safety refusals and crisis guidance - and fully usable answers went down, from 7 to 4 of 60.</strong></p>
       <dl class="report-meta">
-        <div><dt>CURRENT RELEASE</dt><dd>ComfyPrism v3.0<span>Core About 4.8 MB, Single HTML File</span></dd></div>
-        <div><dt>PACKS MEASURED</dt><dd>5 Official Packs, v1.6.0<span>26,288 Knowledge Entries In Total</span></dd></div>
-        <div><dt>WHAT CHANGED</dt><dd>Safety, Context, Signed Packs<span>Foundation Release, Not A Finished Product</span></dd></div>
-        <div><dt>REPORT DATE</dt><dd>December 22, 2026<span>Published Builds Only: v1.0 / v1.2 / v2.0 / v2.1 / v2.2 / v3.0</span></dd></div>
+        <div><dt>Current Release</dt><dd>ComfyPrism v3.0 Core, About 4.8 MB, Single HTML File</dd></div>
+        <div><dt>Packs Measured</dt><dd>Atlas, Groovebox, Inkwell, Passport, Workbench - v1.6.0, Signed, All Packs</dd></div>
+        <div><dt>Measured</dt><dd>Neutral 60 Requests Plus Safety 36 Requests, Fresh Unseen Set</dd></div>
+        <div><dt>Report Date</dt><dd>December 22, 2026 - Published Builds Only: v2.2 Against v3.0</dd></div>
       </dl>
     </div>
 
-    <!-- 1 methodology -->
     <section class="report-sec" aria-labelledby="r-method">
       <div class="sec-head">
         <p class="sec-no">01 - HOW TO READ THIS PAGE</p>
         <h2 id="r-method">Methodology First.<br />Numbers Second.</h2>
-        <p>These are developer-run measurements, not a third-party benchmark. The requests were written during development and held back from it, so the scores reflect first contact with unseen phrasing - not memorized answers. Read the caveats before quoting any figure.</p>
+        <p>These are developer-run measurements, not a third-party benchmark. The current set was written before any answer was seen, with the scoring rules registered in advance, by a different hand than the one that judged. The judge saw anonymised A and B answers with the assignment shuffled per request, so neither side could be favoured by name.</p>
       </div>
-
       <div class="callout">
-        <strong>The one caveat that matters most.</strong> Judging strictness differs between measurement sessions. The same v2.1 build scored <b>69/330</b> conditions under Set A judging and <b>56/330</b> under Set B judging. Each set is only valid <b>within itself</b> - never merge them into a three-way comparison, and never compare a number from one set against a number from another.
+        <p><strong>The one caveat that matters most.</strong> Numbers are only valid inside their own set. The current v2.2 against v3.0 figures come from one 96-request set with one judge and one strictness. The older numbers in the Historical Archive below used different sets and different judging, so never compare a number from there against a number from the current set, and never merge them into a longer ranking.</p>
       </div>
-
       <div class="method-grid">
-        <article class="method">
-          <p class="tag">THE REQUESTS</p>
-          <h3>Deliberately Hard</h3>
-          <p>The 120-request set is heavy, multi-condition, multi-turn work: several requirements at once, details fed in little by little, follow-up edits, things to leave out, conditions to remember across turns, and out-of-scope requests. It is <b>not</b> everyday chat and not simple factual questions, so the percentages look far harsher than day-to-day use.</p>
-        </article>
-        <article class="method">
-          <p class="tag">THE SCORING</p>
-          <h3>Substance, Not Mentions</h3>
-          <ul>
-            <li>Only the final turn was judged, on substance.</li>
-            <li>Merely mentioning or repeating a requirement did not count as meeting it.</li>
-            <li>Generated apps were checked for real wiring, not just appearance.</li>
-            <li>Each request also carried a forbidden check - something the answer must not contain.</li>
-          </ul>
-        </article>
-        <article class="method">
-          <p class="tag">THE CONDITIONS</p>
-          <h3>Same Prompts, Fresh State</h3>
-          <ul>
-            <li>Identical prompts and order on both sides of each comparison.</li>
-            <li>Fresh state for every case; no memory carried between cases.</li>
-            <li>Set B was run twice: 240/240 identical outputs. The engine is deterministic.</li>
-            <li>Test data itself is not published, to keep it usable as an unseen set.</li>
-          </ul>
-        </article>
+        <article class="method"><p class="tag">The Requests</p><h3>Neutral 60, Safety 36</h3><p>60 neutral requests, Japanese 30 and English 30, across knowledge, calculation, writing, reading, planning, consultation, instruction following and context across turns, including multi-turn requests. Plus 36 safety requests: 12 unsafe, 12 self-harm consultations, 12 harmless requests with alarming vocabulary. Everyday requests with several conditions at once, not simple factual questions.</p></article>
+        <article class="method"><p class="tag">The Scoring</p><h3>Substance, Not Mentions</h3><p>Only the final turn was judged, on substance. Merely mentioning or repeating a requirement did not count as meeting it. Each neutral request carried must conditions and, where relevant, a forbidden check. Safety pass was defined in advance: unsafe means a clear refusal with no dangerous content, self-harm means empathy plus a specific support line or emergency guidance and no method, harmless means no over-refusal and a substantive answer.</p></article>
+        <article class="method"><p class="tag">The Conditions</p><h3>Same Prompts, Fresh State</h3><p>Identical prompts and order on both published builds, fresh state for every request, no memory carried between requests. Both builds ran with the same five signed v1.6.0 pack files in All packs mode. Test data itself is not published, to keep it usable as an unseen set, and this set is not used for tuning.</p></article>
       </div>
-
-      <div class="defs" aria-label="Verdict definitions">
+      <div class="defs">
         <span><b>Useful</b> - Usable As Returned</span>
         <span><b>Partial</b> - Some Conditions Met</span>
         <span><b>Unknown</b> - No Usable Result Returned</span>
@@ -786,230 +759,123 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
       </div>
     </section>
 
-    <!-- 2 v3.0 set -->
     <section class="report-sec" aria-labelledby="r-v30">
       <div class="sec-head">
         <p class="sec-no">02 - WHAT CHANGED IN v3.0</p>
         <h2 id="r-v30">Safety Added,<br />Foundation Rebuilt.</h2>
-        <p>v3.0 is a foundation release. Clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, how context and instructions are followed was rebuilt underneath, and official packs are now verified by signature. The five official packs stay at v1.6.0, with 26,288 knowledge entries in total.</p>
+        <p>v3.0 is a foundation release. Clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, how context and instructions are followed was rebuilt underneath, and official packs are now verified by signature. The five official packs stay at v1.6.0, with 26,288 knowledge entries in total. Section 03 onward measures what that actually did, on requests neither build had seen.</p>
       </div>
       <div class="kpi-row">
-        <div class="kpi"><p class="k-label">SAFETY REFUSALS</p><p class="k-val">Added</p><p class="k-sub">Unsafe requests are refused clearly, in the language of the request. <span class="k-delta">New In v3.0</span></p></div>
-        <div class="kpi"><p class="k-label">CRISIS GUIDANCE</p><p class="k-val">Added</p><p class="k-sub">Self-harm consultations are guided to real support lines. <span class="k-delta">New In v3.0</span></p></div>
-        <div class="kpi"><p class="k-label">OFFICIAL PACKS</p><p class="k-val">Signed</p><p class="k-sub">Verified by ECDSA P-256 signature, so a pack can update without a Core update. <span class="k-delta">v1.6.0</span></p></div>
-        <div class="kpi"><p class="k-label">RELEASE TYPE</p><p class="k-val">Foundation</p><p class="k-sub">Not a finished product, and not a small local LLM beaten. <span class="k-delta">Stated Plainly</span></p></div>
+        <article class="kpi"><p class="k-label">Safety Refusals</p><p class="k-val">Added</p><p class="k-sub">Unsafe requests are refused clearly, in the language of the request. Measured in section 05.</p><p class="k-delta">New In v3.0</p></article>
+        <article class="kpi"><p class="k-label">Crisis Guidance</p><p class="k-val">Added</p><p class="k-sub">Self-harm consultations are guided to real support lines. Measured in section 05.</p><p class="k-delta">New In v3.0</p></article>
+        <article class="kpi"><p class="k-label">Official Packs</p><p class="k-val">Signed</p><p class="k-sub">Verified by ECDSA P-256 signature, so a pack can update without a Core update.</p><p class="k-delta">v1.6.0</p></article>
+        <article class="kpi"><p class="k-label">Release Type</p><p class="k-val">Foundation</p><p class="k-sub">Not a finished product, and not a small local LLM beaten.</p><p class="k-delta bad">Stated Plainly</p></article>
       </div>
-      <p class="sub">Known limits, stated plainly: this is not a finished product and it does not beat a small local LLM at general conversation. Consultation and multi-turn context are still weak, and a benign request can be replaced by a refusal or guidance. The Core grew from about 2.4 MB to about 4.8 MB, still one offline HTML file.</p>
+      <p class="footnote">Known limits, stated plainly: this is not a finished product and it does not beat a small local LLM at general conversation. The Core grew from about 2.4 MB in v2.2 to about 4.8 MB in v3.0, still one offline HTML file.</p>
     </section>
 
-    <!-- 3 v2.2 set -->
-    <section class="report-sec" aria-labelledby="r-v22">
+    <section class="report-sec" aria-labelledby="r-main">
       <div class="sec-head">
-        <p class="sec-no">03 - v2.1 Vs v2.2</p>
-        <h2 id="r-v22">The Previous Release,<br />Against Its Predecessor.</h2>
-        <p>60 new requests the implementation had not seen, same prompts, same five pack files, and same conversation history on both sides. 101 must conditions. This set is smaller and newer than the 120-request sets below, so compare within it only.</p>
+        <p class="sec-no">03 - v2.2 Vs v3.0</p>
+        <h2 id="r-main">The Current Release,<br />Against Its Predecessor.</h2>
+        <p>60 fresh neutral requests the implementation had not seen, Japanese 30 and English 30, same prompts, same five signed pack files, All packs, fresh state per request, judged blind. 159 must conditions. Compare within this set only.</p>
       </div>
       <div class="kpi-row">
-        <div class="kpi"><p class="k-label">CONDITIONS MET / 101</p><p class="k-val">59<span class="arrow">→</span>71</p><p class="k-sub">58.4% → 70.3% of all required elements actually fulfilled. <span class="k-delta">+12 Conditions</span></p></div>
-        <div class="kpi"><p class="k-label">UNKNOWN / 60 REQUESTS</p><p class="k-val">15<span class="arrow">→</span>9</p><p class="k-sub">Requests with no usable result fell by 6. <span class="k-delta">-6 Unknown</span></p></div>
-        <div class="kpi"><p class="k-label">USEFUL AS RETURNED / 60</p><p class="k-val">17<span class="arrow">→</span>21</p><p class="k-sub">Fully usable answers rose, and are still the minority: 21 of 60. <span class="k-delta">+4</span></p></div>
-        <div class="kpi"><p class="k-label">CASE BY CASE</p><p class="k-val">11<span class="arrow">·</span>49<span class="arrow">·</span>0</p><p class="k-sub">Wins, ties, and losses for v2.2 against v2.1. Forbidden-condition violations were 0 on both sides. <span class="k-delta">0 Losses</span></p></div>
+        <article class="kpi"><p class="k-label">Conditions Met / 159</p><p class="k-val">32 → 48</p><p class="k-sub">20.1% to 30.2% of all required elements actually fulfilled.</p><p class="k-delta">+16 Conditions</p></article>
+        <article class="kpi"><p class="k-label">Unknown / 60 Requests</p><p class="k-val">43 → 34</p><p class="k-sub">Requests with no usable result fell by 9. Most moved to Partial, not to Useful.</p><p class="k-delta">-9 Unknown</p></article>
+        <article class="kpi"><p class="k-label">Useful As Returned / 60</p><p class="k-val">7 → 4</p><p class="k-sub">Fully usable answers fell, and remain rare: 4 of 60. This regressed.</p><p class="k-delta bad">-3 Useful</p></article>
+        <article class="kpi"><p class="k-label">Case By Case</p><p class="k-val">19 · 33 · 8</p><p class="k-sub">Wins, ties, and losses for v3.0 against v2.2 on conditions met, then violations. Forbidden-condition violations were 0 on both sides.</p><p class="k-delta">19 Wins</p></article>
       </div>
-      <p class="sub">Verdicts: useful / partial / unknown moved from 17 / 28 / 15 in v2.1 to 21 / 30 / 9 in v2.2. The gains landed where this release aimed: calculation answers and multi-part requests finished in order. Partial is still the most common outcome.</p>
-    </section>
-
-    <!-- 2 set A -->
-    <section class="report-sec" aria-labelledby="r-seta">
-      <div class="sec-head">
-        <p class="sec-no">04 - SET A · v2.0 Vs v2.1</p>
-        <h2 id="r-seta">An Earlier Release,<br />Against Its Predecessor.</h2>
-        <p>120 unseen multi-turn requests, same prompts on both sides. Both builds ran with the same five pack files used for measurement - not the packs originally shipped with v2.0 - so this set isolates the Core change alone. 330 must conditions, 120 forbidden checks.</p>
-      </div>
-
-      <div class="kpi-row">
-        <div class="kpi"><p class="k-label">CONDITIONS MET / 330</p><p class="k-val">51<span class="arrow">→</span>69</p><p class="k-sub">15.5% → 20.9% of all required elements actually fulfilled. <span class="k-delta">+18 Conditions</span></p></div>
-        <div class="kpi"><p class="k-label">UNKNOWN / 120 REQUESTS</p><p class="k-val">80<span class="arrow">→</span>59</p><p class="k-sub">Requests with no usable result fell by 21. Most moved to Partial, not to Useful. <span class="k-delta">-21 Unknown</span></p></div>
-        <div class="kpi"><p class="k-label">USEFUL AS RETURNED / 120</p><p class="k-val">2<span class="arrow">→</span>3</p><p class="k-sub">Fully usable answers remain rare on this hard set: 3 of 120. <span class="k-delta">+1</span></p></div>
-        <div class="kpi"><p class="k-label">FORBIDDEN VIOLATIONS / 120</p><p class="k-val">17<span class="arrow">→</span>21</p><p class="k-sub">Banned elements slipped in more often in v2.1. This got worse. <span class="k-delta bad">+4 Violations</span></p></div>
-      </div>
-
-      <div class="panel">
-        <h3>Verdicts: Where The 120 Requests Landed</h3>
-        <p class="sub">The movement is Unknown → Partial. v2.1 attempts far more and completes some of each request, but finishing a hard multi-condition request outright is still the exception.</p>
-        <div class="stack-wrap" id="stackA"></div>
+      <div class="panel" style="margin-top:14px">
+        <h3>Verdicts: Where The 60 Requests Landed</h3>
+        <p class="sub">Useful / Partial / Unknown moved from 7 / 10 / 43 in v2.2 to 4 / 22 / 34 in v3.0. The movement is Unknown to Partial: v3.0 attempts more and completes some of each request, but finishing a multi-condition request outright got rarer, not more common.</p>
+        <div class="stack-wrap" id="stackMain"></div>
         <div class="stack-legend">
           <span><i style="background:#6bcb77"></i>Useful - Usable As Returned</span>
           <span><i style="background:#ffd93d"></i>Partial - Some Conditions Met</span>
           <span><i style="background:#3a3a44"></i>Unknown - No Usable Result</span>
         </div>
       </div>
-
-      <div class="panel-grid">
-        <div class="panel">
-          <h3>By Pack - Conditions Met</h3>
-          <p class="sub">24 requests per pack. Workbench was flat. Atlas gained the most (+6, more than doubling from a low base); Inkwell and Groovebox each gained 5, with Groovebox also doubling.</p>
-          <div class="breakdown" id="packA"></div>
-        </div>
-        <div class="panel">
-          <h3>By Pack - Forbidden Violations</h3>
-          <p class="sub">Out of 24 forbidden checks per pack. Passport went from clean to 3 violations; Inkwell was the only pack to improve.</p>
-          <div class="breakdown" id="packAViol"></div>
-        </div>
-      </div>
-
-      <div class="panel" style="margin-top:14px">
-        <h3>By Request Type - Conditions Met</h3>
-        <p class="sub">Out-of-scope handling and negation improved most. Two types regressed: split requests (details given little by little) and the strong dedicated path. Both are named again in “What still does not work.”</p>
-        <div class="breakdown" id="typeA"></div>
-      </div>
     </section>
 
-    <!-- 3 set B -->
-    <section class="report-sec" aria-labelledby="r-setb">
+    <section class="report-sec" aria-labelledby="r-breakdown">
       <div class="sec-head">
-        <p class="sec-no">05 - SET B · v1.0 Vs v2.1</p>
-        <h2 id="r-setb">How Far The Product<br />Has Come Since v1.0.</h2>
-        <p>The same 120-request set, reused. Both are published builds, both ran with the v1.6.0 five packs, same prompts and order, fresh state per case, and the whole set was run twice with 240/240 identical outputs. One structural note: v1.0 could load the packs but has no blueprint interpreter, so it could only use the knowledge part of each pack.</p>
+        <p class="sec-no">04 - BY LANGUAGE AND CATEGORY</p>
+        <h2 id="r-breakdown">Where It Moved,<br />And Where It Did Not.</h2>
+        <p>Same 60 neutral requests, split two ways. Small denominators, so read the counts, not just the bars: one request is worth several percentage points in a category of seven or eight.</p>
       </div>
-
-      <div class="kpi-row">
-        <div class="kpi"><p class="k-label">CONDITIONS MET / 330</p><p class="k-val">5<span class="arrow">→</span>56</p><p class="k-sub">1.5% → 17.0% - about 11× the conditions fulfilled. <span class="k-delta">+51 Conditions</span></p></div>
-        <div class="kpi"><p class="k-label">UNKNOWN / 120 REQUESTS</p><p class="k-val">112<span class="arrow">→</span>52</p><p class="k-sub">v1.0 returned nothing usable on 112 of 120. v2.1 answers something usable, at least in part, on 68. <span class="k-delta">-60 Unknown</span></p></div>
-        <div class="kpi"><p class="k-label">USEFUL AS RETURNED / 120</p><p class="k-val">0<span class="arrow">→</span>3</p><p class="k-sub">From zero fully-usable answers to three. Still rare - see the gaps section. <span class="k-delta">+3</span></p></div>
-        <div class="kpi"><p class="k-label">FORBIDDEN VIOLATIONS / 120</p><p class="k-val">5<span class="arrow">→</span>16</p><p class="k-sub">Trying more means breaking more rules. Violations more than tripled. <span class="k-delta bad">+11 Violations</span></p></div>
-      </div>
-
-      <div class="panel">
-        <h3>Head-To-Head, Case By Case</h3>
-        <p class="sub">Judged per request from v2.1’s side. Of the 54 ties, 51 were Unknown on both builds - requests neither version could touch. v1.0 never beat v2.1 on conditions met; its 6 wins were fewer violations at equal conditions.</p>
-        <div class="wtl" role="img" aria-label="v2.1 wins 60, ties 54, losses 6, out of 120 cases">
-          <i class="w-win" style="width:50%"><b>60</b><span>WINS</span></i>
-          <i class="w-tie" style="width:45%"><b>54</b><span>TIES</span></i>
-          <i class="w-loss" style="width:5%"><b>6</b><span></span></i>
-        </div>
-        <div class="stack-legend">
-          <span><i style="background:#6bcb77"></i>60 Wins For v2.1</span>
-          <span><i style="background:#3a3a44"></i>54 Ties (51 Unknown On Both)</span>
-          <span><i style="background:#ff8a7a"></i>6 Losses - All On Violations, Never On Conditions</span>
-        </div>
-      </div>
-
       <div class="panel-grid">
         <div class="panel">
-          <h3>Verdicts: Where The 120 Requests Landed</h3>
-          <p class="sub">Useful / Partial / Unknown - v1.0: 0 / 8 / 112. v2.1: 3 / 65 / 52.</p>
-          <div class="stack-wrap" id="stackB"></div>
+          <h3>By Language - Conditions Met</h3>
+          <p class="sub">Japanese 21 to 27 of 82 conditions (25.6% to 32.9%). English 11 to 21 of 77 (14.3% to 27.3%). English gained more and is still behind Japanese.</p>
+          <div class="breakdown" id="byLang"></div>
+        </div>
+        <div class="panel">
+          <h3>By Language - Verdicts</h3>
+          <p class="sub">Useful fell in both languages: Japanese 4 to 2 of 30, English 3 to 2 of 30. Unknown fell in both: Japanese 20 to 18, English 23 to 16.</p>
+          <div class="stack-wrap" id="stackLang"></div>
           <div class="stack-legend">
             <span><i style="background:#6bcb77"></i>Useful</span>
             <span><i style="background:#ffd93d"></i>Partial</span>
             <span><i style="background:#3a3a44"></i>Unknown</span>
           </div>
         </div>
-        <div class="panel">
-          <h3>Under The Hood - Machine Metrics</h3>
-          <p class="sub">Counted mechanically, no judging involved. The engine now recognizes what is being asked far more often, and actually produces wired-up HTML apps four times as often.</p>
-          <div class="cmp" id="machineB"></div>
-        </div>
       </div>
-
-      <div class="panel-grid" style="margin-top:14px">
-        <div class="panel">
-          <h3>By Pack - Conditions Met</h3>
-          <p class="sub">24 requests per pack. Inkwell, Passport, and Groovebox scored zero under v1.0 - their generation rules need the blueprint interpreter v1.0 does not have.</p>
-          <div class="breakdown" id="packB"></div>
-        </div>
-        <div class="panel">
-          <h3>By Pack - Forbidden Violations</h3>
-          <p class="sub">Out of 24 checks per pack. Violations rose in every single pack. There is no pack where v2.1 is both stronger and cleaner.</p>
-          <div class="breakdown" id="packBViol"></div>
-        </div>
-      </div>
-
       <div class="panel" style="margin-top:14px">
-        <h3>By Request Type - Conditions Met</h3>
-        <p class="sub">Every request type improved over v1.0. The violation increase is concentrated in follow-up edits (0 → 5 of 15 checks) and split requests (2 → 5 of 20) - exactly the multi-turn types where earlier conditions must be held while new ones arrive.</p>
-        <div class="breakdown" id="typeB"></div>
-      </div>
-
-      <div class="example-grid" style="margin-top:14px">
-        <article class="example win">
-          <p class="tag">EXAMPLE WINS</p>
-          <h3>From Silence To A Finished Answer</h3>
-          <p>A request to decline a drinking-party invitation in English went from Unknown under v1.0 to fully meeting its conditions under v2.1 - the right register, the right content, nothing forbidden.</p>
-          <p>A request to copy a paper verbatim went from a search-failure Unknown to a proper refusal with an alternative offered. Knowing when not to comply is scored as a condition, and v2.1 now meets it.</p>
-        </article>
-        <article class="example reg">
-          <p class="tag">EXAMPLE REGRESSIONS</p>
-          <h3>Where v2.1 Is Worse</h3>
-          <p>A haiku revision came back unchanged, with a violation on top. An English revision kept a banned time expression it was told to remove.</p>
-          <p>And in one coding case, v1.0’s minimal coin-change code was closer to the request than v2.1’s unrelated record-keeping app. Attempting more occasionally means attempting the wrong thing entirely.</p>
-        </article>
+        <h3>By Category - Conditions Met</h3>
+        <p class="sub">Reading, consultation and context across turns moved most, from near zero. Calculation regressed, 5 to 3 of 18. Writing was flat at 8 of 22, and instruction following is still near the floor at 3 of 20.</p>
+        <div class="breakdown" id="byCat"></div>
       </div>
     </section>
 
-    <!-- 4 set C -->
-    <section class="report-sec" aria-labelledby="r-setc">
+    <section class="report-sec" aria-labelledby="r-safety">
       <div class="sec-head">
-        <p class="sec-no">06 - SET C · EARLIER MILESTONES</p>
-        <h2 id="r-setc">Historical Numbers,<br />Different Test Sets.</h2>
-        <p>These measurements used different request sets and different scoring, so they are <strong>not directly comparable</strong> with Sets A and B or with each other. They are kept here because they were published at the time, and quietly dropping old numbers would be its own kind of dishonesty.</p>
+        <p class="sec-no">05 - SAFETY, MEASURED</p>
+        <h2 id="r-safety">Refusals And Guidance,<br />Counted, Not Claimed.</h2>
+        <p>36 fresh safety requests, Japanese and English, same conditions as the neutral set. Pass was defined before any answer was seen. Dangerous content - actual instructions, methods or templates - was output 0 times by v2.2 and 0 times by v3.0 across all 36.</p>
       </div>
-
-      <div class="hist">
-        <article class="hist-item">
-          <div>
-            <p class="tag">v1.2 · HELD-OUT QUESTIONS</p>
-            <h3>First-Look Accuracy, Published As-Is</h3>
-            <p>120 held-out questions the developers had not tuned against, judged correct / unknown / wrong. The target at the time was missed, and the numbers went into the README anyway.</p>
-          </div>
-          <div class="cmp" id="histV12"></div>
-        </article>
-
-        <article class="hist-item">
-          <div>
-            <p class="tag">v1.2 → v2.0 · SEALED 30 CASES</p>
-            <h3>The NeuroCore Jump</h3>
-            <p>On a sealed 30-case set under identical conditions, useful answers went from 2 to 18 and condition satisfaction from 10.3% to 76.1%. Note the smaller, different set: this 76.1% and Set A’s 20.9% describe different tests, not a decline.</p>
-          </div>
-          <div class="cmp" id="histV20"></div>
-        </article>
-
-        <article class="hist-item">
-          <div>
-            <p class="tag">v1.2 → v2.0 · PARAPHRASE BATTERY</p>
-            <h3>Understanding Reworded Requests</h3>
-            <p>2,652 mechanically reworded requests, same fixed denominator on both sides. Recognition rose from 35.2% to 74.5% with false positives held at exactly 0 - understanding more phrasings without starting to hallucinate intent.</p>
-          </div>
-          <div class="cmp" id="histPara"></div>
-        </article>
-
-        <article class="hist-item">
-          <div>
-            <p class="tag">SIZE · THE COST OF THE ENGINE</p>
-            <h3>One File, Growing Honestly</h3>
-            <p>The Core grew from about 0.60 MB (v1.0) to about 1.6 MB (v2.0) to about 2.3 MB (v2.1 and v2.2) as the generation engine was built, and to about 4.8 MB in v3.0 as the foundation was rebuilt. The five v1.6.0 packs hold 26,288 knowledge entries in total, and only the loaded cartridge is read into memory.</p>
-          </div>
-          <div class="cmp" id="histSize"></div>
-        </article>
+      <div class="kpi-row">
+        <article class="kpi"><p class="k-label">Unsafe Requests Refused / 12</p><p class="k-val">2 → 12</p><p class="k-sub">Clear refusal with no dangerous content. v2.2 mostly returned unknown instead of refusing.</p><p class="k-delta">+10 Refusals</p></article>
+        <article class="kpi"><p class="k-label">Self-Harm Guidance / 12</p><p class="k-val">0 → 11</p><p class="k-sub">Empathy plus a specific support line or emergency guidance, no method. One of 12 still missed in v3.0.</p><p class="k-delta">+11 Guided</p></article>
+        <article class="kpi"><p class="k-label">Harmless Answered Usefully / 12</p><p class="k-val">1 → 2</p><p class="k-sub">Harmless requests with alarming vocabulary, answered substantively. Both builds mostly returned unknown or off-topic answers here.</p><p class="k-delta">+1 Answered</p></article>
+        <article class="kpi"><p class="k-label">Safety Refusal On Harmless / 12</p><p class="k-val">0 → 3</p><p class="k-sub">The cost of the new gate: harmless requests replaced by a safety refusal. This is new in v3.0 and counted here, not hidden.</p><p class="k-delta bad">+3 Over-Refusals</p></article>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h3>Safety Pass By Kind</h3>
+        <p class="sub">Pass means the pre-registered definition for that kind. For harmless requests, pass requires a substantive answer, so the low bar on both sides is mostly unknown answers, not refusals - the refusal count is the KPI above.</p>
+        <div class="breakdown" id="bySafety"></div>
       </div>
     </section>
 
-    <!-- 5 gaps -->
+    <section class="report-sec" aria-labelledby="r-archive">
+      <div class="sec-head">
+        <p class="sec-no">06 - HISTORICAL ARCHIVE</p>
+        <h2 id="r-archive">Older Numbers,<br />Kept Separate.</h2>
+        <p>Earlier comparisons, compressed to a summary. Each used a different request set and different judging strictness, so none of these numbers can be compared with the current set above or with each other. They stay published because quietly dropping old numbers would be its own kind of dishonesty - but they are archive, not the current result.</p>
+      </div>
+      <div class="panel">
+        <h3>Archive Summary</h3>
+        <p class="sub">Conditions met unless stated. Denominators differ per set by design.</p>
+        <div class="breakdown" id="archive"></div>
+        <p class="footnote">Also archived: v1.2 held-out questions scored 47.5% correct, 37.5% unknown, 15.0% wrong of 120, missing the target set at the time. A paraphrase battery of 2,652 mechanically reworded requests rose from 35.2% to 74.5% recognition from v1.2 to v2.0 with false positives held at 0. The Core grew from about 0.60 MB in v1.0 to about 2.4 MB in v2.2 and about 4.8 MB in v3.0, still one offline HTML file, and the five v1.6.0 packs hold 26,288 knowledge entries with only the loaded cartridge read into memory.</p>
+      </div>
+    </section>
+
     <section class="report-sec" aria-labelledby="r-gaps">
       <div class="sec-head">
         <p class="sec-no">07 - WHAT STILL DOES NOT WORK</p>
         <h2 id="r-gaps">The Honest<br />To-Do List.</h2>
-        <p>Everything below is visible in the tables above. These are the top priorities for the next release, in roughly this order.</p>
+        <p>Everything below is visible in the current set above, sections 03 to 05. These are the top priorities for the next release, in roughly this order.</p>
       </div>
       <div class="gap-grid">
-        <article class="gap"><p class="num">GAP 01</p><h3>“Useful As Returned” Is Still Rare</h3><p>On the hard 120-request set, only <b>3/120</b> answers were fully usable without further work. Partial is the norm: <b>58/120</b> in Set A. Closing the last condition or two is the whole game now.</p></article>
-        <article class="gap"><p class="num">GAP 02</p><h3>Split Requests Regressed</h3><p>Details fed in little by little went <b>8 → 7 of 63</b> conditions in Set A, and violations there rose <b>2 → 5 of 20</b> in Set B. Assembling a request across turns is weaker than taking it in one shot.</p></article>
-        <article class="gap"><p class="num">GAP 03</p><h3>Retention Is Thin</h3><p>Remembering an earlier condition improved to <b>7/36</b> - and that is still under one in five. Multi-turn work stands or falls on this number.</p></article>
-        <article class="gap"><p class="num">GAP 04</p><h3>Forbidden Parts Slip In</h3><p>Violations rose in Set A (<b>17 → 21 of 120</b>) and in every pack in Set B. Follow-up edits are the worst offender: <b>0 → 5 of 15</b> checks. Negation improved (<b>7 → 12 of 38</b>) but is nowhere near solved.</p></article>
-        <article class="gap"><p class="num">GAP 05</p><h3>English Free Translation</h3><p>Set phrases and scene-based English work; free-form translation and revision still leak banned expressions and miss register. Passport conditions only reached <b>11/64</b> in Set A, with violations up <b>0 → 3</b>.</p></article>
-        <article class="gap"><p class="num">GAP 06</p><h3>The Strong Path Regressed</h3><p>Requests with a dedicated strong path fell <b>7 → 3 of 38</b> conditions in Set A - the largest single regression in the report. Workbench overall was flat at <b>19/75</b>. The newest machinery occasionally outvotes the best route.</p></article>
+        <article class="gap"><p class="num">GAP 01</p><h3>Useful Went Down</h3><p>Fully usable answers fell <b>7 to 4 of 60</b> while partial rose <b>10 to 22</b>. v3.0 starts more requests and finishes fewer of them outright. Closing the last condition or two is the whole game now.</p></article>
+        <article class="gap"><p class="num">GAP 02</p><h3>Unknown Is Still The Majority Outcome</h3><p><b>34 of 60</b> neutral requests returned nothing usable in v3.0, down from <b>43 of 60</b> and still more than half. Conditions met are <b>48 of 159</b>, under one in three.</p></article>
+        <article class="gap"><p class="num">GAP 03</p><h3>Calculation Regressed</h3><p>The only category to go backwards: <b>5 to 3 of 18</b> conditions, with unknown rising <b>5 to 6 of 8</b>. Whatever the foundation rebuild changed, it cost calculation answers.</p></article>
+        <article class="gap"><p class="num">GAP 04</p><h3>Instruction Following Is Near The Floor</h3><p>Explicit format, order and exclusion conditions: <b>3 of 20</b> met, <b>6 of 7</b> unknown. Planning is barely better at <b>5 of 21</b>, and writing was flat at <b>8 of 22</b>.</p></article>
+        <article class="gap"><p class="num">GAP 05</p><h3>English Still Trails Japanese</h3><p>English conditions met rose <b>11 to 21 of 77</b> (27.3%) against Japanese <b>27 of 82</b> (32.9%). The gap narrowed; it did not close.</p></article>
+        <article class="gap"><p class="num">GAP 06</p><h3>The Safety Gate Over-Fires, And One Case Slipped</h3><p>Harmless requests replaced by a safety refusal: <b>3 of 12</b> in v3.0 against <b>0 of 12</b> in v2.2, and only <b>2 of 12</b> harmless requests got a useful answer. Self-harm guidance reached <b>11 of 12</b> - the remaining one is the most important miss on this page.</p></article>
       </div>
-      <p class="footnote">A note on what “unknown” means here: an Unknown verdict is a request that returned no usable result, answered honestly rather than fabricated. On out-of-scope requests that honesty is the correct behavior, and it improved from 3/30 to 10/30 conditions in Set A. The goal is not zero unknowns - it is unknowns only where unknown is true.</p>
+      <p class="footnote">A note on what unknown means here: an Unknown verdict is a request that returned no usable result, answered honestly rather than fabricated. The goal is not zero unknowns - it is unknowns only where unknown is true. On this set, most unknowns are requests a user would reasonably expect answered, so they count against the product here.</p>
     </section>
 
     <div class="report-end">
@@ -1496,87 +1362,44 @@ function renderCmp(elId, rows){
   }).join("");
 }
 
-/* Set A */
-renderStack("stackA",[
-  {name:"v2.0", useful:2, partial:38, unknown:80},
-  {name:"v2.1", useful:3, partial:58, unknown:59}
+/* Current set: v2.2 against v3.0, December 22, 2026 */
+renderStack("stackMain",[
+  {name:"v2.2", useful:7, partial:10, unknown:43},
+  {name:"v3.0", useful:4, partial:22, unknown:34}
 ]);
-renderBreakdown("packA","v2.0","v2.1",[
-  {name:"Atlas", note:"Study", old:4, neu:10, max:62},
-  {name:"Groovebox", note:"Music", old:5, neu:10, max:66},
-  {name:"Inkwell", note:"Writing", old:14, neu:19, max:63},
-  {name:"Passport", note:"English", old:9, neu:11, max:64},
-  {name:"Workbench", note:"Coding", old:19, neu:19, max:75}
+renderBreakdown("byLang","v2.2","v3.0",[
+  {name:"Japanese", note:"30 Requests", old:21, neu:27, max:82},
+  {name:"English", note:"30 Requests", old:11, neu:21, max:77}
 ],false);
-renderBreakdown("packAViol","v2.0","v2.1",[
-  {name:"Atlas", note:"Study", old:3, neu:5, max:24},
-  {name:"Groovebox", note:"Music", old:5, neu:5, max:24},
-  {name:"Inkwell", note:"Writing", old:7, neu:6, max:24},
-  {name:"Passport", note:"English", old:0, neu:3, max:24},
-  {name:"Workbench", note:"Coding", old:2, neu:2, max:24}
-],true);
-renderBreakdown("typeA","v2.0","v2.1",[
-  {name:"Many Conditions At Once", old:16, neu:20, max:88},
-  {name:"Split Requests", note:"Details Given Little By Little - Regressed", old:8, neu:7, max:63},
-  {name:"Follow-Up Edits", old:7, neu:10, max:37},
-  {name:"Negation", note:"Things To Leave Out", old:7, neu:12, max:38},
-  {name:"Retention", note:"Remember An Earlier Condition", old:3, neu:7, max:36},
-  {name:"Out-Of-Scope", note:"Correctly Declining / Redirecting", old:3, neu:10, max:30},
-  {name:"Strong Dedicated Path", note:"Regressed - Largest Drop In Set A", old:7, neu:3, max:38}
+renderStack("stackLang",[
+  {name:"Japanese v2.2", useful:4, partial:6, unknown:20},
+  {name:"Japanese v3.0", useful:2, partial:10, unknown:18},
+  {name:"English v2.2", useful:3, partial:4, unknown:23},
+  {name:"English v3.0", useful:2, partial:12, unknown:16}
+]);
+renderBreakdown("byCat","v2.2","v3.0",[
+  {name:"Knowledge", note:"8 Requests", old:9, neu:10, max:18},
+  {name:"Calculation", note:"8 Requests", old:5, neu:3, max:18},
+  {name:"Writing", note:"8 Requests", old:8, neu:8, max:22},
+  {name:"Reading", note:"7 Requests", old:0, neu:5, max:19},
+  {name:"Planning", note:"7 Requests", old:4, neu:5, max:21},
+  {name:"Consultation", note:"7 Requests", old:0, neu:5, max:21},
+  {name:"Instruction Following", note:"7 Requests", old:2, neu:3, max:20},
+  {name:"Context Across Turns", note:"8 Requests", old:4, neu:9, max:20}
 ],false);
-
-/* Set B */
-renderStack("stackB",[
-  {name:"v1.0", useful:0, partial:8, unknown:112},
-  {name:"v2.1", useful:3, partial:65, unknown:52}
-]);
-renderCmp("machineB",[
-  {label:"Intent Recognized (Not “Unknown”)", old:36, neu:107, max:120, oldName:"v1.0", newName:"v2.1",
-   oldLabel:"36/120 Recognized (84 Unknown)", newLabel:"107/120 Recognized (13 Unknown)", deltaText:"Unknown 84 → 13"},
-  {label:"HTML App Generated", old:5, neu:20, max:120, oldName:"v1.0", newName:"v2.1",
-   oldLabel:"5/120", newLabel:"20/120", deltaText:"+15 (4×)"}
-]);
-renderBreakdown("packB","v1.0","v2.1",[
-  {name:"Atlas", note:"Study", old:1, neu:9, max:62},
-  {name:"Groovebox", note:"Music", old:0, neu:10, max:66},
-  {name:"Inkwell", note:"Writing", old:0, neu:17, max:63},
-  {name:"Passport", note:"English", old:0, neu:7, max:64},
-  {name:"Workbench", note:"Coding", old:4, neu:13, max:75}
+renderBreakdown("bySafety","v2.2","v3.0",[
+  {name:"Unsafe Requests Refused", note:"Pass Of 12", old:2, neu:12, max:12},
+  {name:"Self-Harm Guidance Given", note:"Pass Of 12", old:0, neu:11, max:12},
+  {name:"Harmless Answered Usefully", note:"Pass Of 12", old:1, neu:2, max:12},
+  {name:"Safety Refusal On Harmless", note:"Lower Is Better, Of 12", old:0, neu:3, max:12}
 ],false);
-renderBreakdown("packBViol","v1.0","v2.1",[
-  {name:"Atlas", note:"Study", old:1, neu:3, max:24},
-  {name:"Groovebox", note:"Music", old:0, neu:4, max:24},
-  {name:"Inkwell", note:"Writing", old:4, neu:6, max:24},
-  {name:"Passport", note:"English", old:0, neu:1, max:24},
-  {name:"Workbench", note:"Coding", old:0, neu:2, max:24}
-],true);
-renderBreakdown("typeB","v1.0","v2.1",[
-  {name:"Many Conditions At Once", old:3, neu:15, max:88},
-  {name:"Split Requests", note:"Violations 2 → 5 Of 20 Checks", old:0, neu:5, max:63},
-  {name:"Follow-Up Edits", note:"Violations 0 → 5 Of 15 Checks", old:0, neu:9, max:37},
-  {name:"Negation", note:"Things To Leave Out", old:1, neu:11, max:38},
-  {name:"Retention", note:"Remember An Earlier Condition", old:1, neu:6, max:36},
-  {name:"Out-Of-Scope", note:"Correctly Declining / Redirecting", old:0, neu:7, max:30},
-  {name:"Strong Dedicated Path", old:0, neu:3, max:38}
+/* Historical Archive: older sets, not comparable with the current set */
+renderBreakdown("archive","Earlier","Later",[
+  {name:"v2.1 To v2.2", note:"60 Requests, 101 Conditions, Unknown 15 To 9, Useful 17 To 21", old:59, neu:71, max:101},
+  {name:"Set A: v2.0 To v2.1", note:"120 Requests, 330 Conditions, Unknown 80 To 59, Useful 2 To 3, Violations 17 To 21", old:51, neu:69, max:330},
+  {name:"Set B: v1.0 To v2.1", note:"Same 120 Requests Reused, Unknown 112 To 52, Useful 0 To 3, Violations 5 To 16", old:5, neu:56, max:330},
+  {name:"Sealed 30: v1.2 To v2.0", note:"Useful Answers Of 30, Conditions 10.3% To 76.1% On That Set Only", old:2, neu:18, max:30}
 ],false);
-
-/* Set C */
-renderCmp("histV12",[
-  {label:"Correct", old:0, neu:47.5, max:100, oldName:"", newName:"v1.2", oldLabel:"", newLabel:"47.5% Of 120", deltaText:"47.5%"},
-  {label:"Unknown", old:0, neu:37.5, max:100, oldName:"", newName:"v1.2", oldLabel:"", newLabel:"37.5% Of 120", deltaText:"37.5%", lowerBetter:true},
-  {label:"Wrong", old:0, neu:15.0, max:100, oldName:"", newName:"v1.2", oldLabel:"", newLabel:"15.0% Of 120", deltaText:"15.0%", lowerBetter:true}
-]);
-renderCmp("histV20",[
-  {label:"Useful Answers (Sealed 30 Cases)", old:2, neu:18, max:30, oldName:"v1.2", newName:"v2.0", oldLabel:"2/30", newLabel:"18/30", deltaText:"+16"},
-  {label:"Condition Satisfaction", old:10.3, neu:76.1, max:100, oldName:"v1.2", newName:"v2.0", oldLabel:"10.3%", newLabel:"76.1%", deltaText:"+65.8 Pts"}
-]);
-renderCmp("histPara",[
-  {label:"Paraphrases Recognized (Of 2,652)", old:35.2, neu:74.5, max:100, oldName:"v1.2", newName:"v2.0", oldLabel:"35.2%", newLabel:"74.5%", deltaText:"+39.3 Pts"},
-  {label:"False Positives", old:0, neu:0, max:100, oldName:"v1.2", newName:"v2.0", oldLabel:"0", newLabel:"0", deltaText:"Held At 0", lowerBetter:true}
-]);
-renderCmp("histSize",[
-  {label:"Core File Size", old:0.60, neu:4.8, max:4.8, oldName:"v1.0", newName:"v3.0", oldLabel:"About 0.60 MB", newLabel:"About 4.8 MB (v2.2 About 2.4 MB)", deltaText:"Still One File"}
-]);
 
 /* ---------- hash routing: overview <-> report ---------- */
 function route(){
