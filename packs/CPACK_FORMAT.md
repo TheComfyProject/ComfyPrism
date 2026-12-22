@@ -26,7 +26,8 @@ which domain words mean what, in both languages.
   "manifest": { ... },
   "lexicon": { ... },
   "knowledge": [ ... ],
-  "engine": { "patterns": [ ... ], "pipelines": [ ... ] }
+  "engine": { "patterns": [ ... ], "pipelines": [ ... ] },
+  "signature": { "alg": "ECDSA-P256-SHA256", "keyId": "official-...", "value": "..." }
 }
 ```
 
@@ -40,12 +41,52 @@ which domain words mean what, in both languages.
 - `lexicon`, `knowledge`, `engine`: optional sections; a pack must contain
   at least one usable knowledge entry or generation rule.
 
+### signature (official packs)
+
+Official packs carry a top-level `signature` object. User packs do not
+need one and keep loading without it. A pack that claims an official
+identity (an official `manifest.id`, or a name starting with an official
+proper name) must either carry a valid official signature or, during
+the migration period only, match a known pre-signature official release
+hash embedded in the Core. Anything else claiming an official identity
+is refused whole at import, at shelf reload, at backup restore and in
+the Try Online seed.
+
+- `alg`: exactly `ECDSA-P256-SHA256` (ECDSA on the P-256 curve with
+  SHA-256, verified in the browser with WebCrypto `crypto.subtle.verify`).
+- `keyId`: identifies the official signing key. The Core embeds only the
+  public key and its keyId. The private key never ships in a pack, in
+  the Core, or in this document.
+- `value`: the raw ECDSA signature (r and s concatenated, 64 bytes),
+  base64url without padding.
+
+Signed payload: the normalized pack content after the Core validation
+path (`parseCpack` for a file, `validateStoredPack` for a stored body),
+namely `format`, `version`, `manifest`, `lexicon`, `entries` and
+`engine`, with the `signature` field itself excluded. Object keys are
+sorted at every level, the text is UTF-8, and a fixed prefix naming the
+payload type is prepended. Whitespace changes and fields that validation
+drops do not affect the signature. Any change to the content that is
+actually used does.
+
+The stored pack shape keeps the `signature` object next to `manifest`,
+`lexicon`, `entries` and `engine`, so shelf reloads and backup restores
+re-verify the same payload. Signing is done with the official signing
+tool, which parses and validates the pack through the Core engine,
+signs the canonical payload, and self-checks through the same
+verification path before writing the signed file.
+
+Fallback: where `crypto.subtle` is unavailable, only known
+pre-signature official releases pass, by the legacy hash lists. A signed
+newer official pack is refused with the existing error display in that
+environment rather than trusted unverified.
+
 ### manifest
 
 ```json
 {
   "id": "coding",
-  "name": { "ja": "Workbench（コーディング）", "en": "Workbench — Coding" },
+  "name": { "ja": "Workbench（コーディング）", "en": "Workbench - Coding" },
   "version": "1.0.0",
   "kind": "coding",
   "languages": ["ja", "en"],
@@ -82,11 +123,11 @@ concept, and Core merges these triggers into the operation.
 
 Trigger forms (used in lexicon, patterns, and operations):
 
-- `"偶数"` — literal substring, case-insensitive, matched on
+- `"偶数"` - literal substring, case-insensitive, matched on
   whitespace-normalized text.
-- `{ "t": "降順", "strong": true }` — literal, marked *strong*.
-- `{ "re": "\\beven\\b" }` — regular expression source (case-insensitive).
-- `{ "re": "\\bdescending\\b", "strong": true }` — regex, marked strong.
+- `{ "t": "降順", "strong": true }` - literal, marked *strong*.
+- `{ "re": "\\beven\\b" }` - regular expression source (case-insensitive).
+- `{ "re": "\\bdescending\\b", "strong": true }` - regex, marked strong.
 
 *Strong* means direction-specific wording. When a request seems to mention
 both sort directions (「降順に並べる」 contains a generic sort word and an
@@ -151,8 +192,8 @@ is inserted and leave when it is removed (Core only).
 - `explain.ja` / `explain.en`: shown under the code, in the reply language.
 - `verify` (optional): `{ call, expect }`. `call` must be exactly one plain
   function call whose arguments are literals only (numbers, strings,
-  booleans, null, arrays/objects of literals). Anything else — extra
-  statements, arrows, `fetch`, property access, template literals — is
+  booleans, null, arrays/objects of literals). Anything else - extra
+  statements, arrows, `fetch`, property access, template literals - is
   rejected and the pattern ships without verification. For JavaScript the
   UI runs `template + call` in a throwaway Worker and reports the real
   result; the filled call is re-checked after slot substitution.
@@ -391,11 +432,13 @@ detection falls. Templates are single-language; `explain` carries ja/en.
 
 ## Pack lineup and builds
 
-Formal-release lineup (2026-12-17): Atlas (`study`) v1.1.0,
-Groovebox (`music`) v1.1.0, Inkwell (`writing`) v1.1.0, Passport
-(`english`) v1.1.0, Workbench (`coding`) v1.1.0. Pack files are named after
-the proper name (`Atlas.cpack`, `Groovebox.cpack`, `Inkwell.cpack`,
-`Passport.cpack`, `Workbench.cpack`); `manifest.id` stays the stable
+Official packs, listed alphabetically: Atlas (`study`), Groovebox
+(`music`), Inkwell (`writing`), Passport (`english`), Workbench
+(`coding`), at v1.6.0 in ComfyPrism v3.0 and redistributed with official
+signatures (see the `signature` section above). Pack files are named
+after the proper name (`Atlas.cpack`, `Groovebox.cpack`,
+`Inkwell.cpack`, `Passport.cpack`, `Workbench.cpack`); `manifest.id`
+stays the stable
 internal id. The archived knowledge
 base (`packs/archive-2026-12-16/`, 25,125 entries) is fully distributed:
 programming into coding, language/proverbs/literature/work/events into

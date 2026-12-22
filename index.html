@@ -409,7 +409,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
       <a href="#history">History</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.2/ComfyPrism-v2.2-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
+    <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
   </div>
 </header>
 
@@ -420,8 +420,8 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
   <canvas id="prismCanvas" aria-hidden="true"></canvas>
   <div class="hero-glow"></div>
   <div class="wrap">
-    <a class="release-tag" href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.2" target="_blank" rel="noopener">
-      <span class="pill">v2.2</span> Latest Release - Safer Packs, Exact Math, Finished Split Requests <span aria-hidden="true">→</span>
+    <a class="release-tag" href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0" target="_blank" rel="noopener">
+      <span class="pill">v3.0</span> Latest Release - A Foundation Release: Context, Safety, Signed Packs <span aria-hidden="true">→</span>
     </a>
     <h1>Intelligence Is<br />Something You <span class="spec-text">Swap In.</span></h1>
     <p class="hero-sub">
@@ -431,11 +431,11 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
       No server. No account. Fully offline.
     </p>
     <div class="hero-cta">
-      <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.2/ComfyPrism-v2.2-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
+      <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
       <a class="btn btn-ghost" href="https://thecomfyproject.github.io/ComfyPrism/ComfyPrism.html" target="_blank" rel="noopener">Try Online</a>
       <a class="btn btn-ghost" href="#product">Explore the Product</a>
     </div>
-    <p class="hero-note">$ unzip ComfyPrism-v2.2-Complete.zip, open the Core - no install. Try Online includes all five packs.</p>
+    <p class="hero-note">$ unzip ComfyPrism-v3.0-Complete.zip, open the Core - no install. Try Online includes all five packs.</p>
   </div>
 </div>
 
@@ -443,7 +443,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
   <div class="wrap">
     <div class="hero-stats" role="list" aria-label="Key specifications">
       <div role="listitem"><b><span data-count="26288">0</span><span class="unit"> Entries</span></b><span>Knowledge Entries Across 5 Packs</span></div>
-      <div role="listitem"><b>~2.3<span class="unit"> MB</span></b><span>Core File Size</span></div>
+      <div role="listitem"><b>~4.8<span class="unit"> MB</span></b><span>Core File Size</span></div>
       <div role="listitem"><b>0<span class="unit"> Servers</span></b><span>Running Servers. No Data Sent Out</span></div>
       <div role="listitem"><b>$0</b><span>Core And Every Pack Are Free</span></div>
     </div>
@@ -487,7 +487,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
         <div class="app" aria-label="ComfyPrism chat demo">
           <div class="app-bar">
             <span class="dots"><i></i><i></i><i></i></span>
-            <span class="title">ComfyPrism-v2.2-Core.html</span>
+            <span class="title">ComfyPrism-v3.0-Core.html</span>
             <span class="cart"><i></i><span id="cartName">Workbench Loaded</span></span>
           </div>
           <div class="chat" id="chat">
@@ -533,7 +533,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
         <p class="tag">LAYER 01</p>
         <h3>Core</h3>
         <p class="jp">The Conversational Foundation</p>
-        <p>Intent understanding, paraphrase absorption across Japanese and English, candidate arbitration, and answer assembly. Built around the NeuroCore engine, complete in a single ~2.3 MB HTML file.</p>
+        <p>Intent understanding, paraphrase absorption across Japanese and English, candidate arbitration, and answer assembly. Built around the NeuroCore engine, complete in a single ~4.8 MB HTML file.</p>
         <span class="bar" style="background:#f2f0ea"></span>
       </article>
       <article class="layer reveal">
@@ -554,7 +554,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
 
     <div class="arch-note reveal">
       <strong>On security.</strong>
-      Generated-HTML previews and Workers run with the network cut off. Packs are declarative JSON with no path to arbitrary code execution. A pack that claims to be an official pack must match a known official release by SHA-256 hash before it is imported, on download and on a first Try Online visit alike, or it is refused whole. Apart from the one-time official pack download on a first Try Online visit, the app sends nothing out, and your input stays on the device.
+      Generated-HTML previews and Workers run with the network cut off. Packs are declarative JSON with no path to arbitrary code execution. Official packs are verified by ECDSA P-256 signature with SHA-256 (WebCrypto) before import, on download and on a first Try Online visit alike, so an official pack can be updated without a Core update. Tampered packs and unsigned packs claiming to be official are refused whole; during the migration period, a pre-signature official pack still passes when its hash matches a known official release. Apart from the one-time official pack download on a first Try Online visit, the app sends nothing out, and your input stays on the device.
     </div>
   </div>
 </section>
@@ -565,29 +565,28 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <div class="sec-head reveal">
       <p class="sec-no">04 - MEASURED, NOT MARKETED</p>
       <h2>We Publish Only<br />What We Measured.</h2>
-      <p>Results from 60 new requests run under identical conditions on both public releases. Numbers are shown exactly as measured, including how far there is still to go.</p>
+      <p>What v3.0 changed, stated plainly: context and instruction handling rebuilt underneath, safety refusals and crisis guidance added, and official packs verified by signature. The limits are printed alongside, including how far there is still to go.</p>
     </div>
 
     <div class="chart-card reveal">
-      <h3>v2.1 → v2.2, Identical Conditions</h3>
-      <p class="sub">60 new requests. “Must conditions” counts how many required elements of each request the output actually fulfilled (101 total). “Unknown” counts requests with no usable result.</p>
+      <h3>Knowledge Entries By Pack</h3>
+      <p class="sub">The five official packs at v1.6.0 hold 26,288 knowledge entries in total, and only the inserted cartridge is read in. Safety refusals and crisis guidance were added in v3.0, and official packs are verified by signature before import.</p>
       <div class="bars" id="bars"></div>
       <div class="legend">
-        <span><i style="background:#3a3a44"></i>v2.1</span>
-        <span><i style="background:var(--spec)"></i>v2.2 (Current)</span>
+        <span><i style="background:var(--spec)"></i>Knowledge Entries (v1.6.0)</span>
       </div>
     </div>
 
     <div class="honest">
       <div class="reveal"><b>26,288 Entries</b><span>Total knowledge entries across the five official packs (v1.6.0), deduplicated. Only the loaded pack is read in.</span></div>
-      <div class="reveal"><b>11 Wins, 49 Ties, 0 Losses</b><span>Case by case against v2.1 on the same 60 requests, v2.2 never lost. Forbidden-condition violations were 0 on both sides of this set.</span></div>
-      <div class="reveal"><b>Unknown Means Unknown</b><span>The 9 requests with no usable result were answered honestly, not fabricated. That honesty is a specification, not a defect.</span></div>
+      <div class="reveal"><b>Safety Added In v3.0</b><span>Clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, in the language of the request. A benign request can still be replaced by a refusal or guidance.</span></div>
+      <div class="reveal"><b>Not Finished, Stated Plainly</b><span>Most hard requests still come back partial at best. Consultation and multi-turn context are weak, and this is not a finished product and does not beat a small local LLM at general conversation.</span></div>
     </div>
 
     <div class="numbers-cta reveal">
       <div>
-        <h3>Want Every Number, Including The Bad Ones?</h3>
-        <p>The full benchmark report: the v2.2 measurement, methodology and caveats, earlier comparisons with per-pack and per-request-type breakdowns, example wins and regressions, and what still does not work.</p>
+        <h3>Want The Full Picture, Including The Bad Ones?</h3>
+        <p>The full report: what changed in v3.0, methodology and caveats for the earlier comparisons, per-pack and per-request-type breakdowns, example wins and regressions, and what still does not work.</p>
       </div>
       <a class="btn btn-solid" href="#test-results">See The Full Test Results <span aria-hidden="true">→</span></a>
     </div>
@@ -625,13 +624,18 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
   <div class="wrap">
     <div class="sec-head reveal">
       <p class="sec-no">06 - RELEASE HISTORY</p>
-      <h2>Six Releases In Four Days.</h2>
-      <p>From the first public release to today’s v2.2: measure, fix, measure again. That loop is the development process.</p>
+      <h2>Seven Releases,<br />Measured Each Time.</h2>
+      <p>From the first public release to today’s v3.0: measure, fix, measure again. That loop is the development process.</p>
     </div>
     <div class="tl reveal">
       <div class="tl-item now">
+        <p class="date">2026.12.22</p>
+        <h3>v3.0<span class="now-tag">CURRENT</span></h3>
+        <p>A foundation release: context and instruction handling rebuilt underneath, safety refusals and crisis guidance added, and official pack verification rebuilt. Official packs are verified by ECDSA P-256 signature, so they can update without a Core update. Core about 2.4 MB to about 4.8 MB, still one offline HTML file. Not a finished product: consultation and multi-turn context are still weak.</p>
+      </div>
+      <div class="tl-item">
         <p class="date">2026.12.20</p>
-        <h3>v2.2<span class="now-tag">CURRENT</span></h3>
+        <h3>v2.2</h3>
         <p>Official packs verified by SHA-256 hash at import and on Try Online, exact everyday math, and multi-part requests finished in order. Same 60 new requests: must conditions 59 → 71 of 101, unknown 15 → 9, 11 wins and 0 losses against v2.1.</p>
       </div>
       <div class="tl-item">
@@ -706,7 +710,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <h2>Start With<br />One File.</h2>
     <p>Try it online with all five official packs loaded, or download it and open it in your browser. With the downloaded file, you import the packs you want yourself.</p>
     <div class="hero-cta">
-      <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v2.2/ComfyPrism-v2.2-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
+      <a class="btn btn-solid" href="https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip" target="_blank" rel="noopener">Download FREE</a>
       <a class="btn btn-ghost" href="https://thecomfyproject.github.io/ComfyPrism/ComfyPrism.html" target="_blank" rel="noopener">Try Online</a>
       <a class="btn btn-ghost" href="https://github.com/TheComfyProject/ComfyPrism" target="_blank" rel="noopener">View Source On GitHub</a>
     </div>
@@ -724,12 +728,12 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <div class="report-hero">
       <p class="sec-no">BENCHMARK REPORT</p>
       <h1>Test Results,<br />In Full.</h1>
-      <p class="lede">Every figure on this page comes from requests the developers had <strong>not seen during development</strong>, scored condition by condition. Improvements and regressions are printed side by side, always with denominators. The headline is uncomfortable and simple: <strong>v2.2 meets more of what you ask for than v2.1 and never lost a case against it on the new set - and “fully useful as returned” is still the minority.</strong></p>
+      <p class="lede">Every figure on this page comes from requests the developers had <strong>not seen during development</strong>, scored condition by condition. Improvements and regressions are printed side by side, always with denominators. The headline is uncomfortable and simple: <strong>v3.0 adds safety refusals and crisis guidance and rebuilds the foundation underneath - and most hard requests still come back partial.</strong></p>
       <dl class="report-meta">
-        <div><dt>CURRENT RELEASE</dt><dd>ComfyPrism v2.2<span>Core ≈ 2.3 MB, Single HTML File</span></dd></div>
+        <div><dt>CURRENT RELEASE</dt><dd>ComfyPrism v3.0<span>Core About 4.8 MB, Single HTML File</span></dd></div>
         <div><dt>PACKS MEASURED</dt><dd>5 Official Packs, v1.6.0<span>26,288 Knowledge Entries In Total</span></dd></div>
-        <div><dt>MAIN TEST SET</dt><dd>60 New Requests<span>101 Must Conditions · v2.1 Against v2.2</span></dd></div>
-        <div><dt>REPORT DATE</dt><dd>December 20, 2026<span>Published Builds Only: v1.0 / v1.2 / v2.0 / v2.1 / v2.2</span></dd></div>
+        <div><dt>WHAT CHANGED</dt><dd>Safety, Context, Signed Packs<span>Foundation Release, Not A Finished Product</span></dd></div>
+        <div><dt>REPORT DATE</dt><dd>December 22, 2026<span>Published Builds Only: v1.0 / v1.2 / v2.0 / v2.1 / v2.2 / v3.0</span></dd></div>
       </dl>
     </div>
 
@@ -782,11 +786,27 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
       </div>
     </section>
 
-    <!-- 2 v2.2 set -->
+    <!-- 2 v3.0 set -->
+    <section class="report-sec" aria-labelledby="r-v30">
+      <div class="sec-head">
+        <p class="sec-no">02 - WHAT CHANGED IN v3.0</p>
+        <h2 id="r-v30">Safety Added,<br />Foundation Rebuilt.</h2>
+        <p>v3.0 is a foundation release. Clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, how context and instructions are followed was rebuilt underneath, and official packs are now verified by signature. The five official packs stay at v1.6.0, with 26,288 knowledge entries in total.</p>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi"><p class="k-label">SAFETY REFUSALS</p><p class="k-val">Added</p><p class="k-sub">Unsafe requests are refused clearly, in the language of the request. <span class="k-delta">New In v3.0</span></p></div>
+        <div class="kpi"><p class="k-label">CRISIS GUIDANCE</p><p class="k-val">Added</p><p class="k-sub">Self-harm consultations are guided to real support lines. <span class="k-delta">New In v3.0</span></p></div>
+        <div class="kpi"><p class="k-label">OFFICIAL PACKS</p><p class="k-val">Signed</p><p class="k-sub">Verified by ECDSA P-256 signature, so a pack can update without a Core update. <span class="k-delta">v1.6.0</span></p></div>
+        <div class="kpi"><p class="k-label">RELEASE TYPE</p><p class="k-val">Foundation</p><p class="k-sub">Not a finished product, and not a small local LLM beaten. <span class="k-delta">Stated Plainly</span></p></div>
+      </div>
+      <p class="sub">Known limits, stated plainly: this is not a finished product and it does not beat a small local LLM at general conversation. Consultation and multi-turn context are still weak, and a benign request can be replaced by a refusal or guidance. The Core grew from about 2.4 MB to about 4.8 MB, still one offline HTML file.</p>
+    </section>
+
+    <!-- 3 v2.2 set -->
     <section class="report-sec" aria-labelledby="r-v22">
       <div class="sec-head">
-        <p class="sec-no">02 - v2.1 Vs v2.2</p>
-        <h2 id="r-v22">The Current Release,<br />Against Its Predecessor.</h2>
+        <p class="sec-no">03 - v2.1 Vs v2.2</p>
+        <h2 id="r-v22">The Previous Release,<br />Against Its Predecessor.</h2>
         <p>60 new requests the implementation had not seen, same prompts, same five pack files, and same conversation history on both sides. 101 must conditions. This set is smaller and newer than the 120-request sets below, so compare within it only.</p>
       </div>
       <div class="kpi-row">
@@ -801,8 +821,8 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <!-- 2 set A -->
     <section class="report-sec" aria-labelledby="r-seta">
       <div class="sec-head">
-        <p class="sec-no">03 - SET A · v2.0 Vs v2.1</p>
-        <h2 id="r-seta">The Current Release,<br />Against Its Predecessor.</h2>
+        <p class="sec-no">04 - SET A · v2.0 Vs v2.1</p>
+        <h2 id="r-seta">An Earlier Release,<br />Against Its Predecessor.</h2>
         <p>120 unseen multi-turn requests, same prompts on both sides. Both builds ran with the same five pack files used for measurement - not the packs originally shipped with v2.0 - so this set isolates the Core change alone. 330 must conditions, 120 forbidden checks.</p>
       </div>
 
@@ -847,7 +867,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <!-- 3 set B -->
     <section class="report-sec" aria-labelledby="r-setb">
       <div class="sec-head">
-        <p class="sec-no">04 - SET B · v1.0 Vs v2.1</p>
+        <p class="sec-no">05 - SET B · v1.0 Vs v2.1</p>
         <h2 id="r-setb">How Far The Product<br />Has Come Since v1.0.</h2>
         <p>The same 120-request set, reused. Both are published builds, both ran with the v1.6.0 five packs, same prompts and order, fresh state per case, and the whole set was run twice with 240/240 identical outputs. One structural note: v1.0 could load the packs but has no blueprint interpreter, so it could only use the knowledge part of each pack.</p>
       </div>
@@ -930,7 +950,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <!-- 4 set C -->
     <section class="report-sec" aria-labelledby="r-setc">
       <div class="sec-head">
-        <p class="sec-no">05 - SET C · EARLIER MILESTONES</p>
+        <p class="sec-no">06 - SET C · EARLIER MILESTONES</p>
         <h2 id="r-setc">Historical Numbers,<br />Different Test Sets.</h2>
         <p>These measurements used different request sets and different scoring, so they are <strong>not directly comparable</strong> with Sets A and B or with each other. They are kept here because they were published at the time, and quietly dropping old numbers would be its own kind of dishonesty.</p>
       </div>
@@ -967,7 +987,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
           <div>
             <p class="tag">SIZE · THE COST OF THE ENGINE</p>
             <h3>One File, Growing Honestly</h3>
-            <p>The Core grew from about 0.60 MB (v1.0) to about 1.6 MB (v2.0) to about 2.3 MB (v2.1 and v2.2) as the generation engine was built. The five v1.6.0 packs hold 26,288 knowledge entries in total, and only the loaded cartridge is read into memory.</p>
+            <p>The Core grew from about 0.60 MB (v1.0) to about 1.6 MB (v2.0) to about 2.3 MB (v2.1 and v2.2) as the generation engine was built, and to about 4.8 MB in v3.0 as the foundation was rebuilt. The five v1.6.0 packs hold 26,288 knowledge entries in total, and only the loaded cartridge is read into memory.</p>
           </div>
           <div class="cmp" id="histSize"></div>
         </article>
@@ -977,7 +997,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
     <!-- 5 gaps -->
     <section class="report-sec" aria-labelledby="r-gaps">
       <div class="sec-head">
-        <p class="sec-no">06 - WHAT STILL DOES NOT WORK</p>
+        <p class="sec-no">07 - WHAT STILL DOES NOT WORK</p>
         <h2 id="r-gaps">The Honest<br />To-Do List.</h2>
         <p>Everything below is visible in the tables above. These are the top priorities for the next release, in roughly this order.</p>
       </div>
@@ -1023,7 +1043,7 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
         <h4>RESOURCES</h4>
         <ul>
           <li><a href="https://github.com/TheComfyProject/ComfyPrism" target="_blank" rel="noopener">GitHub Repository</a></li>
-          <li><a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v2.2" target="_blank" rel="noopener">Latest Release v2.2</a></li>
+          <li><a href="https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0" target="_blank" rel="noopener">Latest Release v3.0</a></li>
           <li><a href="https://thecomfyproject.pages.dev" target="_blank" rel="noopener">TheComfyProject Official Site</a></li>
         </ul>
       </div>
@@ -1395,9 +1415,11 @@ renderPack(PACKS[0]);
 
 /* ---------- benchmark bars ---------- */
 var BARS=[
- {label:"Must Conditions Fulfilled (Higher Is Better)", old:59, neu:71, max:101, unit:"/ 101 Conditions", delta:"+12 (58.4% → 70.3%)", bad:false},
- {label:"Unknown - No Usable Result (Lower Is Better)", old:15, neu:9, max:60, unit:"/ 60 Requests", delta:"-6", bad:false},
- {label:"Useful As Returned (Higher Is Better)", old:17, neu:21, max:60, unit:"/ 60 Requests", delta:"+4", bad:false}
+ {label:"Atlas (Study)", old:0, neu:15946, max:15946, unit:"Entries", delta:"v1.6.0", bad:false},
+ {label:"Groovebox (Music)", old:0, neu:1661, max:15946, unit:"Entries", delta:"v1.6.0", bad:false},
+ {label:"Inkwell (Writing)", old:0, neu:2153, max:15946, unit:"Entries", delta:"v1.6.0", bad:false},
+ {label:"Passport (English)", old:0, neu:3545, max:15946, unit:"Entries", delta:"v1.6.0", bad:false},
+ {label:"Workbench (Coding)", old:0, neu:2983, max:15946, unit:"Entries", delta:"v1.6.0", bad:false}
 ];
 var barsEl=document.getElementById("bars");
 BARS.forEach(function(b){
@@ -1405,7 +1427,7 @@ BARS.forEach(function(b){
   row.innerHTML=
     '<div class="bar-label"><span>'+b.label+'</span><span class="delta'+(b.bad?" bad":"")+'">'+b.delta+"</span></div>"+
     '<div class="bar-track"><div class="bar-fill old" data-w="'+(b.old/b.max*100)+'"></div><div class="bar-fill new" data-w="'+(b.neu/b.max*100)+'"></div></div>'+
-    '<div class="bar-vals"><span>v2.1 <b>'+b.old+"</b></span><span>v2.2 <b>"+b.neu+"</b> "+b.unit+"</span></div>";
+    '<div class="bar-vals"><span><b>'+b.neu.toLocaleString("en-US")+"</b> "+b.unit+"</span></div>";
   barsEl.appendChild(row);
 });
 var barIO=new IntersectionObserver(function(es){
@@ -1553,7 +1575,7 @@ renderCmp("histPara",[
   {label:"False Positives", old:0, neu:0, max:100, oldName:"v1.2", newName:"v2.0", oldLabel:"0", newLabel:"0", deltaText:"Held At 0", lowerBetter:true}
 ]);
 renderCmp("histSize",[
-  {label:"Core File Size", old:0.60, neu:2.3, max:2.3, oldName:"v1.0", newName:"v2.1", oldLabel:"≈0.60 MB", newLabel:"≈2.3 MB (v2.0 ≈1.6 MB)", deltaText:"Still One File"}
+  {label:"Core File Size", old:0.60, neu:4.8, max:4.8, oldName:"v1.0", newName:"v3.0", oldLabel:"About 0.60 MB", newLabel:"About 4.8 MB (v2.2 About 2.4 MB)", deltaText:"Still One File"}
 ]);
 
 /* ---------- hash routing: overview <-> report ---------- */
