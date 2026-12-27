@@ -8,20 +8,17 @@ There is no real LLM inside and no trained model weights. The Core
 (about 4.8 MB) handles conversation, English and Japanese understanding,
 memory, and self-knowledge. Factual knowledge and domain engines live in
 optional cartridge packs (`.cpack`) that you import and swap in, like
-changing a cassette. No account, no install, no network. v3.0 is a
-foundation release: how the Core follows context and instructions, how it
-refuses unsafe requests and guides people in crisis to real support, and
-how official packs are verified have all been rebuilt. It is not a
+changing a cassette. No account, no install, no network. v3.1 improves how a request is owned from entry to final reply, how crisis guidance is kept attached to the judgment that required it, and how pack material is assembled into the centre of an answer. It is not a
 finished product and it does not beat a small local LLM at general
 conversation. Ask in Japanese and it answers in Japanese.
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v3.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0)
+[![Version](https://img.shields.io/badge/version-v3.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0)
+### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -55,9 +52,9 @@ conversation. Ask in Japanese and it answers in Japanese.
 
 All five packs are free: Atlas (Study), Groovebox (Music),
 Inkwell (Writing), Passport (English), and Workbench (Coding), at v1.6.0, redistributed with official signatures.
-The release has two downloads: [ComfyPrism-v3.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip)
+The release has two downloads: [ComfyPrism-v3.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Complete.zip)
 with the Core and all five packs together, and
-[ComfyPrism-v3.0-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Packs-Only.zip) with the five packs
+[ComfyPrism-v3.1-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Packs-Only.zip) with the five packs
 alone. Individual pack files also live in `packs/` in this repository.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics | Download |
@@ -72,19 +69,16 @@ Workbench additionally carries 59 composition operations used when
 assembling generated code and apps. The five packs hold 26,288
 knowledge entries in total.
 
-## What is new in v3.0
+## What is new in v3.1
 
-v3.0 is a foundation release. Since NeuroCore first rebuilt the middle
-layer, this is the next rebuild of the base: how the Core follows context
-and instructions, how it refuses unsafe requests and guides people in
-crisis to real support, and how official packs are verified. The five
-official packs stay at v1.6.0 and are redistributed with signatures.
+v3.1 is an improvement release on the v3.0 foundation. A request is now read once into a ticket with one owner, the parts that gather material no longer compete to write the final reply, and one finalisation path assembles refusal, crisis guidance, and body from the judgment fixed on that ticket. The five official packs stay at v1.6.0 and are redistributed with signatures.
 
-- **Official packs verified by signature**: official packs are verified by ECDSA P-256 signature with SHA-256, checked in the browser with WebCrypto, instead of a hash list baked into the Core. An official pack can therefore be updated on its own, without waiting for a new Core release. Tampered packs and unsigned packs claiming to be official are rejected whole, and your own packs still import as before. During the migration period, a pre-signature official pack still passes when its hash matches a known official release. The same verification runs on the packs Try Online fetches on a first visit
-- **Safety added**: clear refusals for unsafe requests and support-line guidance for self-harm consultations were added, in the language of the request
-- **Context and instructions**: how conditions handed over across turns and instructions inside a request are followed was rebuilt underneath. Consultation and multi-turn context are still weak; see Known Limitations
-- **Packs**: Atlas, Groovebox, Inkwell, Passport, and Workbench are at v1.6.0 in this release, redistributed with official signatures; download ComfyPrism-v3.0-Complete.zip for the Core and all five packs together, or ComfyPrism-v3.0-Packs-Only.zip for the packs alone
-- **Size**: the Core grew from about 2.4 MB to about 4.8 MB, still a single HTML file that runs offline with no account and no server
+- **One owner per request**: entry reading, material gathering, assembly, and inspection were rewired so a settled request is not handed back to older competing routes halfway through a reply
+- **Crisis guidance kept with the judgment**: a softer crisis signal that used to be read and then dropped is now carried as a crisis component, so support-line guidance stays attached when it is required, without adding it to unrelated replies
+- **Material assembled into the answer**: pack search material is carried into the assembled result, missing material is named in plain terms instead of internal labels, and the reply language decides which part types are eligible
+- **Provenance in Show reasoning**: source material is shown inside Show reasoning for each reply, including when no material was used, instead of leaking into the normal reply column
+- **Packs**: Atlas, Groovebox, Inkwell, Passport, and Workbench are at v1.6.0 in this release, redistributed with official signatures; download ComfyPrism-v3.1-Complete.zip for the Core and all five packs together, or ComfyPrism-v3.1-Packs-Only.zip for the packs alone
+- **Size**: the Core is about 4.5 MB, still a single HTML file that runs offline with no account and no server
 
 ### Safety, added in v3.0
 
@@ -104,11 +98,11 @@ Open the [live demo](https://thecomfyproject.github.io/ComfyPrism/) in a modern 
 
 ### Option 2: Download and run locally
 
-Download [ComfyPrism-v3.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip) from the [v3.0 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0), unzip it, and open `ComfyPrism-v3.0-Core.html` in a modern browser. That is the whole install: no server, no account, no API key, no network.
+Download [ComfyPrism-v3.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Complete.zip) from the [v3.1 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1), unzip it, and open `ComfyPrism-v3.1-Core.html` in a modern browser. That is the whole install: no server, no account, no API key, no network.
 
 ### Add a pack
 
-1. The five signed `.cpack` files (v1.6.0) are in the Complete zip next to the Core. To update packs alone, download ComfyPrism-v3.0-Packs-Only.zip, or take an individual pack from the table above or `packs/` in this repository.
+1. The five signed `.cpack` files (v1.6.0) are in the Complete zip next to the Core. To update packs alone, download ComfyPrism-v3.1-Packs-Only.zip, or take an individual pack from the table above or `packs/` in this repository.
 2. In the app, open **Select pack** at the bottom and import the `.cpack` file. You can import several at once, or drop `.cpack` files anywhere on the page. Re-importing a pack you already have replaces it with the new copy.
 3. Select the pack to use it, or choose **Core only** for conversation and memory without factual answers.
 
@@ -167,13 +161,13 @@ Verification: pack safety is checked at import time: an official claim must carr
 
 ## Known Limitations
 
-ComfyPrism is not an LLM, and v3.0 does not change that. This is not a finished product, and it does not beat a small local LLM at general conversation. It has no
+ComfyPrism is not an LLM, and v3.1 does not change that. This is not a finished product, and it does not beat a small local LLM at general conversation. It has no
 trained model weights and never connects to the internet. Please
 expect:
 
 - Most multi-condition requests still do not come back fully useful. Expect to rephrase, split the request, or finish the result by hand
 - Consultation and multi-turn context are still weak. Advice-style requests and conditions handed over across turns are often dropped or only partly followed, and remembering conditions across turns is still thin
-- Calculation slipped slightly in this release, even though everyday math stays deterministic. Check figures that matter
+- Everyday math stays deterministic, but figures that matter should still be checked
 - Safety cuts both ways: a few benign requests are now replaced by a refusal or guidance instead of an answer. Rephrasing the request usually gets through
 - Multi-part requests improved and still fail sometimes. A dependent part can lose its context, and a part Prism cannot do is named rather than completed. Check that every part you asked for is actually there
 - Free-form translation in Passport is weak. Set phrases, vocabulary, grammar, and scene expressions are covered, but translating an arbitrary Japanese passage into natural English, or the reverse, often comes back partial or not at all

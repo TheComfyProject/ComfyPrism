@@ -8,17 +8,16 @@
 会話、日英の理解、記憶、自己知識を担当する。事実知識と分野エンジンは、
 任意のカートリッジパック（`.cpack`）をインポートして差し替えて使う。
 アカウント不要、インストール不要、ネットワーク不要。
-v3.0は基盤の版で、文脈と指示の追い方、危険な依頼の断り方と自傷の相談への
-案内、そして公式パックの確かめ方が替わった。完成版ではなく、一般会話で
+v3.1は、依頼を入口から最後の返信まで1つの所有者で持ち切る形、危機案内を判断に固定する形、パックの材料を答えの中心へ組み立てる形を改善した版である。完成版ではなく、一般会話で
 小型LLMを超えた版でもない。日本語で聞けば日本語で答える。
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v3.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0)
+[![Version](https://img.shields.io/badge/version-v3.1-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0)
+### [TRY IT ONLINE](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [DOWNLOAD THE RELEASE](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -52,7 +51,7 @@ v3.0は基盤の版で、文脈と指示の追い方、危険な依頼の断り�
 
 パックは全て無料で、Coreと一緒にダウンロードする。Atlas（学習・教養）、
 Groovebox（DTM・DJ）、Inkwell（文章・メール）、Passport（英語学習）、
-Workbench（コーディング）の5点で、版はv1.6.0、公式署名付きで再配布する。リリースのダウンロードは2点で、Coreと5パック全部入りの [ComfyPrism-v3.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip) と、パックだけの [ComfyPrism-v3.0-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Packs-Only.zip)。個別のパックファイルはこのリポジトリの `packs/` にもある。
+Workbench（コーディング）の5点で、版はv1.6.0、公式署名付きで再配布する。リリースのダウンロードは2点で、Coreと5パック全部入りの [ComfyPrism-v3.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Complete.zip) と、パックだけの [ComfyPrism-v3.1-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Packs-Only.zip)。個別のパックファイルはこのリポジトリの `packs/` にもある。
 
 | パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
 | --- | --- | --- | --- |
@@ -64,18 +63,16 @@ Workbench（コーディング）の5点で、版はv1.6.0、公式署名付き�
 
 Workbenchには生成コードとアプリの組み立てに使う合成操作が59件入っている。5パックの知識は合計26,288件。
 
-## What is new in v3.0
+## What is new in v3.1
 
-v3.0は基盤の版です。NeuroCoreが中間層を組み替えた時以来の、土台の
-組み替えになります。文脈と指示の追い方、危険な依頼の断り方と自傷の
-相談への案内、そして公式パックの確かめ方が替わりました。公式5パックは
-v1.6.0のままで、署名付きで再配布します。
+v3.1は、v3.0の基盤の上に改善を重ねた版です。依頼は入口で1枚の伝票として読まれ、所有者は1つに固定されます。材料を集める部品同士が最終返信を競う形をやめ、断りと危機案内と本文は、伝票に固定された判断から1つの確定口で組み立てます。公式5パックはv1.6.0のままで、署名付きで再配布します。
 
-- **公式パックの署名検証**: 公式パックは、Coreに埋め込んだハッシュ一覧ではなく、ECDSA P-256署名とSHA-256で確かめる。検証はブラウザのWebCryptoで行う。新しい公式パックは、Coreの更新を待たずにパックだけで差し替えられる。中身を改ざんしたパックと、署名なしで公式を名乗るパックは全体を弾き、自作パックは今まで通り取り込める。移行期間として、署名導入前の旧公式パックは既知の公式リリースとハッシュが一致すれば通る。Try Onlineが初回訪問で取得するパックにも同じ検証が通る
-- **安全の追加**: 危険な依頼への明確な断りと、自傷相談への相談先案内が追加された。案内は依頼の言語で行う
-- **文脈と指示**: ターンを跨いで渡された条件と、依頼内の指示の追い方を土台から組み替えた。相談と複数ターンの文脈はまだ弱い。Known Limitations を見てほしい
-- **パック**: Atlas、Groovebox、Inkwell、Passport、Workbenchはこの版でv1.6.0、公式署名付きで再配布する。Coreと5パック全部入りはComfyPrism-v3.0-Complete.zip、パックだけはComfyPrism-v3.0-Packs-Only.zip
-- **サイズ**: Coreは約2.4MBから約4.8MBに増えた。アカウントもサーバもなしでオフラインで動く単一HTMLファイルのまま
+- **依頼ごとに所有者は1つ**: 入口の読み取り、材料の取得、組み立て、検品の配線を直し、確定した依頼が返信の途中で古い競争経路へ戻らない形にした
+- **危機案内を判断に固定**: 読まれていたのに捨てられていた柔らかい危機の信号を危機の成分として運ぶ形にし、必要なときに相談先案内が付いたままになり、関係ない返信へ付けすぎない形にした
+- **材料を答えの中心へ**: パック検索の材料を組み立て結果へ取り込み、足りない材料は内部の項目名ではなく材料名で明示し、返信言語に合った部品だけを選ぶ形にした
+- **出どころはShow reasoningの中へ**: 材料の出どころは通常の返信欄ではなくShow reasoningの中に全回答分を出し、材料が無い回答は無いことを明記する
+- **パック**: Atlas、Groovebox、Inkwell、Passport、Workbenchはこの版でv1.6.0、公式署名付きで再配布する。Coreと5パック全部入りはComfyPrism-v3.1-Complete.zip、パックだけはComfyPrism-v3.1-Packs-Only.zip
+- **サイズ**: Coreは約4.5MBで、アカウントもサーバもなしでオフラインで動く単一HTMLファイルのまま
 
 ### 安全が追加された
 
@@ -94,11 +91,11 @@ v3.0で、危険な依頼への明確な断りと、自傷相談への相談先�
 
 ### 方法2: ダウンロードしてローカルで使う
 
-[v3.0リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.0)から [ComfyPrism-v3.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.0/ComfyPrism-v3.0-Complete.zip) をダウンロードして解凍し、`ComfyPrism-v3.0-Core.html` をモダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
+[v3.1リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v3.1)から [ComfyPrism-v3.1-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v3.1/ComfyPrism-v3.1-Complete.zip) をダウンロードして解凍し、`ComfyPrism-v3.1-Core.html` をモダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
 
 ### パックを追加する
 
-1. 署名付きの `.cpack` ファイル5点（v1.6.0）はCompleteのzipの中でCoreの隣に入っている。パックだけ更新する場合はComfyPrism-v3.0-Packs-Only.zipを、個別に取る場合は上の表かこのリポジトリの `packs/` からダウンロードする。
+1. 署名付きの `.cpack` ファイル5点（v1.6.0）はCompleteのzipの中でCoreの隣に入っている。パックだけ更新する場合はComfyPrism-v3.1-Packs-Only.zipを、個別に取る場合は上の表かこのリポジトリの `packs/` からダウンロードする。
 2. アプリ下部の **Select pack** から `.cpack` ファイルをインポートする。複数まとめて取り込んだり、ページにドラッグ＆ドロップしたりもできる。既にあるパックを再インポートすると新しいコピーに置き換わる。
 3. 使うパックを選ぶ。事実回答なしで会話と記憶だけ使う場合は **Core only** を選ぶ。
 
@@ -154,12 +151,12 @@ IndexedDB）にあるため、`.prism` バックアップを勧める。
 
 ## Known Limitations
 
-ComfyPrismはLLMではなく、v3.0でもそれは変わらない。完成版ではなく、一般会話で小型LLMを超えた版でもない。学習済みの重みはなく、
+ComfyPrismはLLMではなく、v3.1でもそれは変わらない。完成版ではなく、一般会話で小型LLMを超えた版でもない。学習済みの重みはなく、
 インターネットにも接続しない。次の限界がある。
 
 - 条件の多い依頼の大半は、まだそのまま使える形では返ってこない。言い換える、依頼を分ける、最後は手で仕上げる、のどれかが必要になる前提で使ってほしい
 - 相談と複数ターンの文脈はまだ弱い。相談型の依頼や、ターンを跨いで渡された条件は落ちたり部分的にしか効かなかったりする。ターン跨ぎの条件保持もまだ薄い
-- 計算はこの版で少し後退した。日常の計算自体は決定的なままだが、大事な数字は確認してほしい
+- 日常の計算自体は決定的なままだが、大事な数字は確認してほしい
 - 安全は裏表がある。無害な依頼を数件、答えの代わりに断りや案内で置き換えてしまう。言い換えると通ることが多い
 - 複数依頼は改善したが、失敗する場合もまだある。依存する部分が文脈を失うことがあり、できない部分は完成させずに明言する形になる。頼んだ部分が全部入っているか確認してほしい
 - Passportの自由文翻訳は弱い。定型表現・語彙・文法・場面表現は扱えるが、任意の日本語の文章を自然な英語に訳す、その逆も、partialで終わるか返ってこないことが多い
