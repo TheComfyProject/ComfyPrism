@@ -8,7 +8,7 @@ There is no real LLM inside and no trained model weights. The Core
 (about 4.8 MB) handles conversation, English and Japanese understanding,
 memory, and self-knowledge. Factual knowledge and domain engines live in
 optional cartridge packs (`.cpack`) that you import and swap in, like
-changing a cassette. No account, no install, no network. v3.1 improves how a request is owned from entry to final reply, how crisis guidance is kept attached to the judgment that required it, and how pack material is assembled into the centre of an answer. It is not a
+changing a cassette. No account, no install, no network. v3.1 is, above all, an internal engine update. It is not a visual refresh and not a pile of new features: the engine underneath was rebuilt so a request is owned from entry to final reply, how crisis guidance is kept attached to the judgment that required it, and how pack material is assembled into the centre of an answer. It is not a
 finished product and it does not beat a small local LLM at general
 conversation. Ask in Japanese and it answers in Japanese.
 
@@ -71,7 +71,7 @@ knowledge entries in total.
 
 ## What is new in v3.1
 
-v3.1 is an improvement release on the v3.0 foundation. A request is now read once into a ticket with one owner, the parts that gather material no longer compete to write the final reply, and one finalisation path assembles refusal, crisis guidance, and body from the judgment fixed on that ticket. The five official packs stay at v1.6.0 and are redistributed with signatures.
+**v3.1 is an internal engine update.** This is not a visual refresh and not a pile of new features. It is close to replacing the engine underneath while keeping the same single-file shape, the same packs, and the same interface, on top of the v3.0 foundation. A request is now read once into a ticket with one owner, the parts that gather material no longer compete to write the final reply, and one finalisation path assembles refusal, crisis guidance, and body from the judgment fixed on that ticket. The five official packs stay at v1.6.0 and are redistributed with signatures.
 
 - **One owner per request**: entry reading, material gathering, assembly, and inspection were rewired so a settled request is not handed back to older competing routes halfway through a reply
 - **Crisis guidance kept with the judgment**: a softer crisis signal that used to be read and then dropped is now carried as a crisis component, so support-line guidance stays attached when it is required, without adding it to unrelated replies
