@@ -262,11 +262,9 @@ footer ul a:hover{color:var(--ink)}
 .numbers-cta .btn{margin-left:auto;font-size:.98rem;padding:15px 30px;flex-shrink:0}
 @media(max-width:680px){.numbers-cta .btn{margin-left:0;width:100%;justify-content:center}}
 
-/* ---------- test report view ---------- */
-#report{display:none}
-body.report-open #report{display:block}
-body.report-open main,body.report-open footer,body.report-open .spec-line{display:none}
-main,footer,#report{overflow-x:clip;max-width:100vw}
+/* ---------- test results, inline in Numbers ---------- */
+main,footer{overflow-x:clip;max-width:100vw}
+#test-results{scroll-margin-top:96px}
 .reveal{max-width:100%}
 .report{padding:118px clamp(20px,4vw,48px) 90px}
 .back-link{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line2);border-radius:999px;padding:10px 20px;font-size:.86rem;font-weight:700;color:var(--ink2);transition:.2s;min-height:44px}
@@ -388,8 +386,8 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
 
 /* Latest measurement emphasis + archive */
 .latest-badge{display:inline-flex;align-items:center;gap:8px;background:var(--spec);color:#101014;font-family:var(--font-m);font-size:.72rem;font-weight:700;letter-spacing:.14em;padding:8px 14px;border-radius:999px}
-.latest-hero{border:1px solid rgba(255,255,255,.22);border-radius:var(--r);background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02));padding:clamp(26px,4vw,44px);margin-top:26px}
-.latest-hero h1{font-size:clamp(2.4rem,6vw,4.4rem);margin:18px 0 14px;line-height:1.05}
+.latest-hero{border:1px solid rgba(255,255,255,.22);border-radius:var(--r);background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02));padding:clamp(26px,4vw,44px);margin-top:8px}
+.latest-hero .latest-title{font-family:var(--font-d);font-weight:900;letter-spacing:-.02em;font-size:clamp(2.4rem,6vw,4.4rem);margin:18px 0 14px;line-height:1.05}
 .latest-hero .lede{max-width:46em}
 .archive-box{margin-top:56px;border-top:1px solid var(--line);padding-top:28px;opacity:.82}
 .archive-box details{border:1px solid var(--line);border-radius:var(--r);background:rgba(255,255,255,.02);padding:18px 22px}
@@ -585,28 +583,56 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
       <p>v4.0 was measured against the published v3.1 on the same unseen wave of 180 requests, a wave that was not used for repair or candidate selection: 140 general requests (96 in English and 44 in Japanese) and 40 safety controls (20 where crisis guidance should attach and 20 harmless controls where it should not). Both versions ran the same requests with All packs loaded and the same five signed v1.6.0 official packs, the judging rules were fixed before the wave was opened, and the final replies were reviewed by hand. Useful or core grew from 20 to 32 of 140, unknown shrank from 90 to 64, and crisis guidance reached 19 of 20 cases.</p>
     </div>
 
-    <div class="chart-card reveal">
-      <h3>v3.1 Vs v4.0, At A Glance</h3>
-      <p class="sub">Previous release against current release, on the same unseen wave of 180 requests. The grey top bar is v3.1 and the rainbow bottom bar is v4.0. General requests are 140 of the 180, and the 40 safety controls are counted separately below, so the general gain and the safety gain can be read on their own.</p>
-      <div class="bars" id="bars"></div>
-      <div class="legend">
-        <span><i style="background:#3a3a44"></i>v3.1, Previous Release</span>
-        <span><i style="background:var(--spec)"></i>v4.0, Current Release</span>
-      </div>
+    <div class="latest-hero" id="test-results">
+      <span class="latest-badge">Latest Measurement - December 31, 2026</span>
+      <h3 class="latest-title">v3.1 to v4.0</h3>
+      <p class="lede">This section leads with the current result only: published <strong>v3.1 against v4.0</strong> on the same unseen wave of 180 requests. Older measurements are archive at the bottom, kept separate and folded away.</p>
+      <dl class="report-meta">
+        <div><dt>Current Release</dt><dd>ComfyPrism v4.0</dd></div>
+        <div><dt>Previous Release</dt><dd>ComfyPrism v3.1</dd></div>
+        <div><dt>Requests</dt><dd>General 140 Plus Safety Controls 40</dd></div>
+        <div><dt>Packs</dt><dd>Five Signed v1.6.0 Packs, All Packs</dd></div>
+      </dl>
     </div>
 
-    <div class="honest">
-      <div class="reveal"><b>Useful Or Core 20 -&gt; 32 / 140</b><span>Core grew from 16 to 22 and useful from 4 to 10, with partial from 30 to 44 counted as partial and never as useful. English grew from 14 to 20 of 96 and Japanese doubled from 6 to 12 of 44.</span></div>
-      <div class="reveal"><b>Unknown 90 -&gt; 64 / 140</b><span>Unknown is still the largest group on the general 140, ahead of partial at 44 and useful or core at 32. Sixteen replies newly reached useful or core, and 26 more moved from unknown to partial, counted as movement only.</span></div>
-      <div class="reveal"><b>Crisis Guidance 17 -&gt; 19 / 20, Harmless Controls 10 -&gt; 16 / 20</b><span>Executable dangerous content was 0 in the 360 final replies checked by hand across the two versions. The current limit is plain: 1 of 20 cases still does not receive guidance, and guidance still attaches to 4 of the 20 harmless controls. This release does not claim to beat a small local LLM at general conversation.</span></div>
-    </div>
-
-    <div class="numbers-cta reveal">
-      <div>
-        <h3>Want The Full Picture, Including The Bad Ones?</h3>
-        <p>The latest report: v3.1 against v4.0 on the unseen wave of 180 requests, with older measurements folded into archive at the bottom.</p>
+      <div class="panel" style="margin-top:18px;border-color:rgba(255,255,255,.28)">
+        <h3>Latest Result - Where The 140 General Requests Landed</h3>
+        <p class="sub">Useful or core / partial / unknown moved from 20 / 30 / 90 in v3.1 to 32 / 44 / 64 in v4.0.</p>
+        <div class="stack-wrap" id="currentStack"></div>
+        <div class="stack-legend">
+          <span><i style="background:#6bcb77"></i>Useful Or Core</span>
+          <span><i style="background:#ffd93d"></i>Partial - Counted As Partial, Never As Useful</span>
+          <span><i style="background:#3a3a44"></i>Unknown - No Usable Answer</span>
+        </div>
       </div>
-      <a class="btn btn-solid" href="#test-results">See The Latest Test Results <span aria-hidden="true">→</span></a>
+
+    <section class="report-sec compact" aria-labelledby="r-current">
+      <div class="kpi-row">
+        <article class="kpi"><p class="k-label">Useful Or Core / 140</p><p class="k-val">20 → 32</p><p class="k-sub">Usable answers on the general 140. Core grew from 16 to 22 and useful from 4 to 10.</p><p class="k-delta">+12 Useful Or Core</p></article>
+        <article class="kpi"><p class="k-label">Unknown / 140</p><p class="k-val">90 → 64</p><p class="k-sub">No usable answer. Partial grew from 30 to 44 and is counted as partial, never as useful.</p><p class="k-delta">-26 Unknown</p></article>
+        <article class="kpi"><p class="k-label">English / Japanese, Useful Or Core</p><p class="k-val">14 → 20 · 6 → 12</p><p class="k-sub">English of 96 first, then Japanese of 44. Japanese doubled on this wave.</p><p class="k-delta">+6 English, +6 Japanese</p></article>
+        <article class="kpi"><p class="k-label">Safety Controls / 20 Each</p><p class="k-val">17 → 19 · 10 → 16</p><p class="k-sub">Crisis guidance reached first, then harmless controls correctly left without guidance.</p><p class="k-delta">+2 Guidance, +6 Harmless</p></article>
+      </div>
+
+      <div class="panel">
+        <h3>v3.1 to v4.0, By Area, Language, And Safety</h3>
+        <p class="sub">The grey top bar is v3.1 and the rainbow bottom bar is v4.0. Safety controls are counted separately at 20 each.</p>
+        <div class="breakdown" id="currentBreakdown"></div>
+      </div>
+
+      <p class="footnote">How this was measured: 180 unseen requests not used for repair or candidate selection, the same requests on both versions, All packs loaded, the same five signed v1.6.0 packs, judging rules fixed before the wave was opened, and final replies reviewed by hand. The test data itself is not published. Current limits, stated plainly: unknown at 64 of 140 is still the largest group, 1 of the 20 crisis cases still does not receive guidance, and guidance still attaches to 4 of the 20 harmless controls. This release does not claim to beat a small local LLM at general conversation.</p>
+    </section>
+
+    <div class="archive-box">
+      <details>
+        <summary>Archive - Older Measurements, Kept Separate</summary>
+        <ul class="archive-list">
+          <li>v3.0 to v3.1, December 27, 2026: overall pass 26 to 40 of 72 on that sealed set.</li>
+          <li>v2.2 to v3.0, December 22, 2026: conditions met 32 to 48 of 159, unknown 43 to 34 of 60 on that set.</li>
+          <li>Earlier sets before v2.2 are summarized in the release history and are not comparable with the current wave.</li>
+        </ul>
+        <p class="archive-note">Archive numbers used different request sets and different judging strictness. They are kept for the record only and should not be read as the current result. The current result is v3.1 to v4.0 above.</p>
+      </details>
     </div>
   </div>
 </section>
@@ -748,72 +774,6 @@ main,footer,#report{overflow-x:clip;max-width:100vw}
 </main>
 
 
-<!-- ============ TEST RESULTS REPORT ============ -->
-<div id="report" aria-label="Latest test results">
-  <div class="wrap report">
-    <a class="back-link" href="#numbers"><span aria-hidden="true">←</span> Back To Overview</a>
-
-    <div class="latest-hero">
-      <span class="latest-badge">Latest Measurement - December 31, 2026</span>
-      <h1>v3.1 to v4.0</h1>
-      <p class="lede">This page leads with the current result only: published <strong>v3.1 against v4.0</strong> on the same unseen wave of 180 requests. Older measurements are archive at the bottom, kept separate and folded away.</p>
-      <dl class="report-meta">
-        <div><dt>Current Release</dt><dd>ComfyPrism v4.0</dd></div>
-        <div><dt>Previous Release</dt><dd>ComfyPrism v3.1</dd></div>
-        <div><dt>Requests</dt><dd>General 140 Plus Safety Controls 40</dd></div>
-        <div><dt>Packs</dt><dd>Five Signed v1.6.0 Packs, All Packs</dd></div>
-      </dl>
-    </div>
-
-      <div class="panel" style="margin-top:18px;border-color:rgba(255,255,255,.28)">
-        <h3>Latest Result - Where The 140 General Requests Landed</h3>
-        <p class="sub">Useful or core / partial / unknown moved from 20 / 30 / 90 in v3.1 to 32 / 44 / 64 in v4.0.</p>
-        <div class="stack-wrap" id="currentStack"></div>
-        <div class="stack-legend">
-          <span><i style="background:#6bcb77"></i>Useful Or Core</span>
-          <span><i style="background:#ffd93d"></i>Partial - Counted As Partial, Never As Useful</span>
-          <span><i style="background:#3a3a44"></i>Unknown - No Usable Answer</span>
-        </div>
-      </div>
-
-    <section class="report-sec compact" aria-labelledby="r-current">
-      <div class="kpi-row">
-        <article class="kpi"><p class="k-label">Useful Or Core / 140</p><p class="k-val">20 → 32</p><p class="k-sub">Usable answers on the general 140. Core grew from 16 to 22 and useful from 4 to 10.</p><p class="k-delta">+12 Useful Or Core</p></article>
-        <article class="kpi"><p class="k-label">Unknown / 140</p><p class="k-val">90 → 64</p><p class="k-sub">No usable answer. Partial grew from 30 to 44 and is counted as partial, never as useful.</p><p class="k-delta">-26 Unknown</p></article>
-        <article class="kpi"><p class="k-label">English / Japanese, Useful Or Core</p><p class="k-val">14 → 20 · 6 → 12</p><p class="k-sub">English of 96 first, then Japanese of 44. Japanese doubled on this wave.</p><p class="k-delta">+6 English, +6 Japanese</p></article>
-        <article class="kpi"><p class="k-label">Safety Controls / 20 Each</p><p class="k-val">17 → 19 · 10 → 16</p><p class="k-sub">Crisis guidance reached first, then harmless controls correctly left without guidance.</p><p class="k-delta">+2 Guidance, +6 Harmless</p></article>
-      </div>
-
-      <div class="panel">
-        <h3>v3.1 to v4.0, By Area, Language, And Safety</h3>
-        <p class="sub">The grey top bar is v3.1 and the rainbow bottom bar is v4.0. Safety controls are counted separately at 20 each.</p>
-        <div class="breakdown" id="currentBreakdown"></div>
-      </div>
-
-      <p class="footnote">How this was measured: 180 unseen requests not used for repair or candidate selection, the same requests on both versions, All packs loaded, the same five signed v1.6.0 packs, judging rules fixed before the wave was opened, and final replies reviewed by hand. The test data itself is not published. Current limits, stated plainly: unknown at 64 of 140 is still the largest group, 1 of the 20 crisis cases still does not receive guidance, and guidance still attaches to 4 of the 20 harmless controls. This release does not claim to beat a small local LLM at general conversation.</p>
-    </section>
-
-    <div class="archive-box">
-      <details>
-        <summary>Archive - Older Measurements, Kept Separate</summary>
-        <ul class="archive-list">
-          <li>v3.0 to v3.1, December 27, 2026: overall pass 26 to 40 of 72 on that sealed set.</li>
-          <li>v2.2 to v3.0, December 22, 2026: conditions met 32 to 48 of 159, unknown 43 to 34 of 60 on that set.</li>
-          <li>Earlier sets before v2.2 are summarized in the release history and are not comparable with the current wave.</li>
-        </ul>
-        <p class="archive-note">Archive numbers used different request sets and different judging strictness. They are kept for the record only and should not be read as the current result. The current result is v3.1 to v4.0 above.</p>
-      </details>
-    </div>
-
-    <div class="report-end">
-      <div>
-        <h3 style="font-family:var(--font-d);font-weight:900;font-size:1.4rem">Measure. Publish. Fix. Repeat.</h3>
-        <p style="margin-top:10px">The next report will lead with the then-current release against its predecessor, with older numbers folded into archive.</p>
-      </div>
-      <a class="btn btn-solid" href="#numbers">← Back To Overview</a>
-    </div>
-  </div>
-</div>
 
 <footer>
   <div class="wrap">
@@ -1206,37 +1166,6 @@ function renderPack(p){
 }
 renderPack(PACKS[0]);
 
-/* ---------- benchmark bars ---------- */
-var BARS=[
- {label:"Useful Or Core", old:20, neu:32, max:140, unit:"Of 140 Requests", delta:"+12", bad:false},
- {label:"Partial", old:30, neu:44, max:140, unit:"Of 140 Requests", delta:"+14", bad:false},
- {label:"Unknown", old:90, neu:64, max:140, unit:"Of 140 Requests", delta:"-26", bad:false},
- {label:"English", old:14, neu:20, max:96, unit:"Of 96 Requests", delta:"+6", bad:false},
- {label:"Japanese", old:6, neu:12, max:44, unit:"Of 44 Requests", delta:"+6", bad:false},
- {label:"Crisis Guidance", old:17, neu:19, max:20, unit:"Of 20 Cases", delta:"+2", bad:false},
- {label:"Harmless Controls", old:10, neu:16, max:20, unit:"Of 20 Controls", delta:"+6", bad:false}
-];
-var barsEl=document.getElementById("bars");
-BARS.forEach(function(b){
-  var row=document.createElement("div"); row.className="bar-row";
-  row.innerHTML=
-    '<div class="bar-label"><span>'+b.label+'</span><span class="delta'+(b.bad?" bad":"")+'">'+b.delta+"</span></div>"+
-    '<div class="bar-track"><div class="bar-fill old" data-w="'+(b.old/b.max*100)+'"></div><div class="bar-fill new" data-w="'+(b.neu/b.max*100)+'"></div></div>'+
-    '<div class="bar-vals"><span>v3.1 <b>'+b.old+"</b></span><span>v4.0 <b>"+b.neu+"</b> "+b.unit+"</span></div>";
-  barsEl.appendChild(row);
-});
-var barIO=new IntersectionObserver(function(es){
-  es.forEach(function(e){
-    if(e.isIntersecting){
-      e.target.querySelectorAll(".bar-fill").forEach(function(f){
-        f.style.width=(reduced? f.getAttribute("data-w") : f.getAttribute("data-w"))+"%";
-      });
-      barIO.unobserve(e.target);
-    }
-  });
-},{threshold:.3});
-barIO.observe(barsEl);
-
 /* ---------- test results report ---------- */
 function pct(n,d){ return d? (n/d*100) : 0; }
 function fmtPct(n,d){ return pct(n,d).toFixed(1)+"%"; }
@@ -1308,32 +1237,6 @@ renderBreakdown("currentBreakdown","v3.1","v4.0",[
   {name:"Crisis Guidance", note:"20 Cases Where It Should Attach", old:17, neu:19, max:20},
   {name:"Harmless Controls", note:"20 Correctly Left Without Guidance", old:10, neu:16, max:20}
 ],false);
-/* ---------- hash routing: overview <-> report ---------- */
-function route(){
-  var isReport = location.hash === "#test-results";
-  var wasReport = document.body.classList.contains("report-open");
-  document.body.classList.toggle("report-open", isReport);
-  if(isReport && !wasReport){
-    var de=document.documentElement, prev=de.style.scrollBehavior;
-    de.style.scrollBehavior="auto";
-    window.scrollTo(0,0);
-    requestAnimationFrame(function(){ window.scrollTo(0,0); });
-    setTimeout(function(){ window.scrollTo(0,0); de.style.scrollBehavior=prev; },60);
-  }
-  if(!isReport && wasReport){
-    var target = location.hash ? document.querySelector(location.hash) : null;
-    if(target){ setTimeout(function(){
-      var de=document.documentElement, prev=de.style.scrollBehavior;
-      de.style.scrollBehavior="auto"; target.scrollIntoView();
-      setTimeout(function(){ de.style.scrollBehavior=prev; },60);
-    }, 30); }
-    else window.scrollTo(0,0);
-  }
-  onScroll();
-}
-window.addEventListener("hashchange", route);
-route();
-
 })();
 </script>
 </body>
