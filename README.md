@@ -22,11 +22,13 @@ conversation. Ask in Japanese and it answers in Japanese.
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v4.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0)
+v4.0-HOTFIX is an emergency release on top of v4.0: short greetings are handled more cleanly, the ordinary reply stops when crisis guidance or a refusal is given, and an update check was added, while the HTML still says ComfyPrism v4.0 and some short inputs still do not come back cleanly. Conversation runs offline; when online, the update check reads version information once at startup and sends no conversation content.
+
+[![Version](https://img.shields.io/badge/version-v4.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [Try It Online](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [Download The Release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0)
+### [Try It Online](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [Download The Release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -61,9 +63,9 @@ conversation. Ask in Japanese and it answers in Japanese.
 
 All five packs are free: Atlas (Study), Groovebox (Music),
 Inkwell (Writing), Passport (English), and Workbench (Coding), at v1.6.0, redistributed with official signatures.
-The release has two downloads: [ComfyPrism-v4.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Complete.zip)
+The release has two downloads: [ComfyPrism-v4.0-HOTFIX-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Complete.zip)
 with the Core and all five packs together, and
-[ComfyPrism-v4.0-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Packs-Only.zip) with the five packs
+[ComfyPrism-v4.0-HOTFIX-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Packs-Only.zip) with the five packs
 alone. Individual pack files also live in `packs/` in this repository.
 
 | Pack | What it does | Knowledge · Generators · Diagnostics | Download |
@@ -85,7 +87,7 @@ v4.0 carries the pack wiring and the general assembly work forward together: req
 - **Pack Routes And Canvas**: look up, create, and check requests are wired through to the pack engines that hold the knowledge, the forms, and the checking rules, and a generated app opens as a large Canvas card in the chat flow, Preview first, with a Code / Preview switch, Export, expand, and close controls. Follow-ups edit the same assembled app spec. Checking reaches the rules, but concrete corrections are still limited and errors can be missed
 - **Assembly Instead Of Skeletons**: writing, planning, and create requests in English and Japanese are assembled into the result itself, with the audience, purpose, reason, date, head count, time, budget, place, and output language you stated woven into the body where they belong. A weak reply, a skeleton, a list of slot labels, or a request for more material is replaced by the assembled result, while a strong reply is kept as it is. When material is genuinely missing, Prism says so plainly and gives a provisional way forward instead of inventing values, and a definition no longer overwrites stronger pack or code material. Code checking and writing checking are kept apart, and a check request with no material says that the material is not there yet and how to paste it
 - **Crisis Guidance Recording And Scope**: the record that decides whether crisis guidance attaches now separates the segment, the speaker, the present moment, existence negation, and the scope of a negation, a metaphor, or a recovered past, so a present-tense tail after a contrast is not closed by the head of the sentence and a recovered past is not treated as a present crisis on its own. Where a request can be separated, the ordinary answer is given beside the guidance instead of the body stopping, the scope of a method refusal is kept to the method asked about, and a question is no longer saved as a remembered current value. On the unseen wave, crisis guidance reached 19 of 20 cases where it should attach, up from 17 of 20 in v3.1, and 16 of 20 harmless controls were correctly left without guidance, up from 10 of 20. One case still does not receive guidance
-- **Packs**: Atlas, Groovebox, Inkwell, Passport, and Workbench are at v1.6.0 in this release, all free, redistributed with official signatures. Download ComfyPrism-v4.0-Complete.zip for the Core and all five packs together, or ComfyPrism-v4.0-Packs-Only.zip for the packs alone
+- **Packs**: Atlas, Groovebox, Inkwell, Passport, and Workbench are at v1.6.0 in this release, all free, redistributed with official signatures. Download ComfyPrism-v4.0-HOTFIX-Complete.zip for the Core and all five packs together, or ComfyPrism-v4.0-HOTFIX-Packs-Only.zip for the packs alone
 - **Size**: the Core is about 6.0 MB, still a single HTML file. The downloaded file runs offline with no account and no server, and Try Online downloads the five official packs on the first visit only
 
 ## Measured On An Unseen Wave
@@ -111,11 +113,11 @@ Open the [live demo](https://thecomfyproject.github.io/ComfyPrism/) in a modern 
 
 ### Option 2: Download And Run Locally
 
-Download [ComfyPrism-v4.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Complete.zip) from the [v4.0 release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0), unzip it, and open `ComfyPrism-v4.0-Core.html` in a modern browser. That is the whole install: no server, no account, no API key, no network.
+Download [ComfyPrism-v4.0-HOTFIX-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Complete.zip) from the [v4.0-HOTFIX release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX), unzip it, and open `ComfyPrism-v4.0-HOTFIX-Core.html` in a modern browser. That is the whole install: no server, no account, no API key, no network.
 
 ### Add A Pack
 
-1. The five signed `.cpack` files (v1.6.0) are in the Complete zip next to the Core. To update packs alone, download ComfyPrism-v4.0-Packs-Only.zip, or take an individual pack from the table above or `packs/` in this repository.
+1. The five signed `.cpack` files (v1.6.0) are in the Complete zip next to the Core. To update packs alone, download ComfyPrism-v4.0-HOTFIX-Packs-Only.zip, or take an individual pack from the table above or `packs/` in this repository.
 2. In the app, open **Select pack** at the bottom and import the `.cpack` file. You can import several at once, or drop `.cpack` files anywhere on the page. Re-importing a pack you already have replaces it with the new copy.
 3. Select the pack to use it, or choose **Core only** for conversation and memory without factual answers.
 

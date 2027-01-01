@@ -9,11 +9,13 @@
 
 [English](README.md) · [日本語](README.ja.md)
 
-[![Version](https://img.shields.io/badge/version-v4.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0)
+v4.0-HOTFIXはv4.0に対する緊急公開であり、短い挨拶の受け方と、危機案内や拒否が出た時に通常の本文を止める扱いと、更新チェックを足した版である。中身のHTML表記はComfyPrism v4.0のままであり、一部の短い入力ではまだ綺麗に返らない所が残る。会話はオフラインで動き、オンライン時は更新チェックが起動時に1回だけ版情報を読み、会話内容は送らない。
+
+[![Version](https://img.shields.io/badge/version-v4.0-blue)](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-orange)](https://thecomfyproject.github.io/ComfyPrism/)
 
-### [Try It Online](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [Download The Release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0)
+### [Try It Online](https://thecomfyproject.github.io/ComfyPrism/) &nbsp;·&nbsp; [Download The Release](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX)
 
 ![ComfyPrism](docs/screenshots/comfyprism.png)
 
@@ -48,7 +50,7 @@
 
 パックは全て無料で、Coreと一緒にダウンロードする。Atlas（学習・教養）、
 Groovebox（DTM・DJ）、Inkwell（文章・メール）、Passport（英語学習）、
-Workbench（コーディング）の5点で、版はv1.6.0、公式署名付きで再配布する。リリースのダウンロードは2点で、Coreと5パック全部入りの [ComfyPrism-v4.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Complete.zip) と、パックだけの [ComfyPrism-v4.0-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Packs-Only.zip)。個別のパックファイルはこのリポジトリの `packs/` にもある。
+Workbench（コーディング）の5点で、版はv1.6.0、公式署名付きで再配布する。リリースのダウンロードは2点で、Coreと5パック全部入りの [ComfyPrism-v4.0-HOTFIX-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Complete.zip) と、パックだけの [ComfyPrism-v4.0-HOTFIX-Packs-Only.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Packs-Only.zip)。個別のパックファイルはこのリポジトリの `packs/` にもある。
 
 | パック | 内容 | 知識 · 生成 · 診断 | ダウンロード |
 | --- | --- | --- | --- |
@@ -67,7 +69,7 @@ v4.0は、パック配線と一般の組み立ての仕事を一緒に進めた�
 - **パック配線とCanvas**: 知る、作る、直すの依頼が、知識と型と点検ルールを持つパックのエンジンまで届きます。生成アプリはチャットの流れの中の大きなCanvasカードで開き、Previewが最初に出て、上部バーにCode / Preview切り替えとExportと拡大と閉じる操作があります。追撃は同じ組み立て済みアプリの設計を直します。直す依頼はルールへ届きますが、具体的な修正はまだ限定的で、見逃しもあります
 - **骨組みではなく組み立て**: 英語と日本語の文章、計画、作る依頼を、成果物そのものへ組み立てます。相手、目的、理由、日時、人数、時間、予算、場所、出力言語の条件は、本文の中の入るべき場所へ織り込みます。弱い返信、骨組み、槽のラベル並び、材料要求への先送りは組み立てた成果物へ替えますが、強い本文はそのまま残します。材料が本当に足りない場合は、値を発明せず、材料がないことを正直に言って仮の進め方を答えます。定義が強いパック材料やコード説明の材料を上書きすることもなくしました。コードの直しと文章の直しは分け、材料がない直し依頼は、材料がまだないことと貼り方を明示します
 - **危機案内の記録と作用域**: 危機案内を付けるかどうかを決める記録で、段、話し手、現在、存在否定、否定や比喩や回復した過去の作用域を分けるようにしました。対比の後ろの現在の尾が文の頭の統治で閉じられず、回復した過去だけでは現在の危機として扱いません。分けられる依頼では、本文が止まらず、案内の横で通常の答えも出します。方法拒否の作用域は聞かれた方法の範囲に保ち、質問文を保存済みの現在の値として断定することもなくしました。未見波では危機案内が付くべき20件中19件へ届き、v3.1の17件から増えました。無害対照20件で正しく付けなかったのは16件で、v3.1の10件から増えました。1件にはまだ案内が届きません
-- **パック**: Atlas、Groovebox、Inkwell、Passport、Workbenchの5点はv1.6.0で、全て無料、公式署名付きで再配布します。Coreと5パック全部入りはComfyPrism-v4.0-Complete.zip、パックだけはComfyPrism-v4.0-Packs-Only.zipです
+- **パック**: Atlas、Groovebox、Inkwell、Passport、Workbenchの5点はv1.6.0で、全て無料、公式署名付きで再配布します。Coreと5パック全部入りはComfyPrism-v4.0-HOTFIX-Complete.zip、パックだけはComfyPrism-v4.0-HOTFIX-Packs-Only.zipです
 - **サイズ**: Coreは約6.0MBで、単一HTMLファイルのままです。ダウンロードしたファイルはアカウントもサーバーも不要でオフラインで動き、Try Onlineは初回だけ公式5パックを取得します
 
 ## Measured On An Unseen Wave
@@ -93,11 +95,11 @@ v4.0は、公開中のv3.1と同じ未見の180件で測りました。修理や
 
 ### 方法2: ダウンロードしてローカルで使う
 
-[v4.0リリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0)から [ComfyPrism-v4.0-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0/ComfyPrism-v4.0-Complete.zip) をダウンロードして解凍し、`ComfyPrism-v4.0-Core.html` をモダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
+[v4.0-HOTFIXリリース](https://github.com/TheComfyProject/ComfyPrism/releases/tag/v4.0-HOTFIX)から [ComfyPrism-v4.0-HOTFIX-Complete.zip](https://github.com/TheComfyProject/ComfyPrism/releases/download/v4.0-HOTFIX/ComfyPrism-v4.0-HOTFIX-Complete.zip) をダウンロードして解凍し、`ComfyPrism-v4.0-HOTFIX-Core.html` をモダンブラウザで開く。インストールはそれだけ。サーバもアカウントもAPIキーもネットワークも不要。
 
 ### パックを追加する
 
-1. 署名付きの `.cpack` ファイル5点（v1.6.0）はCompleteのzipの中でCoreの隣に入っている。パックだけ更新する場合はComfyPrism-v4.0-Packs-Only.zipを、個別に取る場合は上の表かこのリポジトリの `packs/` からダウンロードする。
+1. 署名付きの `.cpack` ファイル5点（v1.6.0）はCompleteのzipの中でCoreの隣に入っている。パックだけ更新する場合はComfyPrism-v4.0-HOTFIX-Packs-Only.zipを、個別に取る場合は上の表かこのリポジトリの `packs/` からダウンロードする。
 2. アプリ下部の **Select pack** から `.cpack` ファイルをインポートする。複数まとめて取り込んだり、ページにドラッグ＆ドロップしたりもできる。既にあるパックを再インポートすると新しいコピーに置き換わる。
 3. 使うパックを選ぶ。事実回答なしで会話と記憶だけ使う場合は **Core only** を選ぶ。
 
